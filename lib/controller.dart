@@ -1,0 +1,1856 @@
+// App/game state machine: lobby -> squad -> toss -> game.
+import 'package:flutter/services.dart';
+import 'dart:async';
+import 'dart:math';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'club.dart';
+import 'engine.dart';
+import 'match_model.dart';
+import 'services/backend.dart';
+
+enum AppPhase { lobby, squad, toss, game }
+
+const aiNames = [
+  'Royal Strikers', 'Harbour Titans', 'Desert Falcons', 'Coastal Kings', 'Mountain Warriors',
+  'Thunder Riders', 'Silver Panthers', 'Capital Lions', 'Ocean Hawks', 'Storm Chasers',
+];
+
+const batPlans = {
+  'balanced': 'Balanced',
+  'aggressive': 'Aggressive',
+  'rotate': 'Rotate strike',
+  'defensive': 'Defensive',
+  'shield': 'Shield tail (keep strike)',
+};
+const bowlPlans = {
+  'attacking': 'Attack for wickets',
+  'yorker': 'Yorkers',
+  'contain': 'Contain runs',
+};
+
+/// A batter reaching 50 / 100 / 150 / 200…  Shown by MilestonePopup.
+class Milestone {
+  final String name;
+  final int mark, runs, balls, fours, sixes;
+  const Milestone(this.name, this.mark, this.runs, this.balls, this.fours, this.sixes);
+}
+
+class AiChoice {
+  final String? bowler;
+  final String plan;
+  const AiChoice(this.bowler, this.plan);
+}
+
+String _clean(String s) {
+  const bad = '<>&"\'`\\§';
+  return s.split('').where((c) => !bad.contains(c)).join().trim();
+}
+
+/// International T20 data eras offered for Play vs System.
+class Era {
+  final String label, sub, asset;
+  const Era(this.label, this.sub, this.asset);
+}
+
+const eras = [
+  Era('2005–15', 'Early T20I', 'assets/player_stats_till_2014.json'),
+  Era('2016–22', 'Middle era', 'assets/player_stats_2015_2022.json'),
+  Era('2023–26', 'Modern era', 'assets/player_stats_2023_2026.json'),
+];
+const defaultEra = 2;
+
+class GameController extends ChangeNotifier {
+  GameController({required this.eraWorlds, required this.onlineWorld});
+
+  /// One World per entry of [eras]; used by Play vs System.
+  final List<World> eraWorlds;
+
+  /// Online matches keep using the server's player catalog data.
+  final World onlineWorld;
+
+  int eraIdx = defaultEra;
+  World get world => isOnline ? onlineWorld : eraWorlds[eraIdx];
+
+  AppPhase phase = AppPhase.lobby;
+
+  // ---- online (two players, the server runs the match) ----
+  bool onlineAvailable = false;
+  String? matchId;
+  String mySide = 'A';
+  List<String> onlinePool = []; // the allotted players this user may pick from
+  String oppName = '', onlineStatus = '';
+  String myServerName = ''; // our team name as the server shows it to the opponent
+
+  // ---- online decision timer ----
+  static const turnSecs = 30, turnWarnSecs = 10; // openers / over / batter / XI
+  static const tossSecs = 5; // toss winner's bat/bowl call
+  static const offlineSecs = 60; // no contact for this long = forfeit
+  int? turnLeft; // seconds left for MY pending decision; null when it's not my move
+  int turnTotal = turnSecs;
+  String _turnType = '';
+  bool get turnWarning => turnLeft != null && turnLeft! <= (_turnType == 'toss' ? tossSecs : turnWarnSecs);
+  DateTime? _turnEnds;
+  Timer? _turnT, _oppT;
+  String _turnKey = '', _oppKey = '';
+  int _seenTimeoutAt = -1; // -1 until the first update, so an old timeout isn't announced
+
+  // ---- online connection (pings / forfeit) ----
+  Timer? _pingT, _presT;
+  int _clockOffset = 0; // server clock minus ours, from ccPing
+  int _oppSeen = 0; // when the server last heard from the opponent (server ms)
+  bool _presenceOn = false; // lineup / toss / live
+  int _forfeitNextTry = 0;
+  int? oppOfflineLeft; // seconds until the opponent forfeits, while they seem offline
+  bool netLost = false; // our own pings are failing
+  String forfeitMsg = ''; // set when the match ended by forfeit
+  bool get forfeitNoGame => forfeitMsg.isNotEmpty && match == null;
+  int get _serverNow => DateTime.now().millisecondsSinceEpoch + _clockOffset;
+  String? syncMsg; // non-null while waiting on the opponent / server
+  bool _sending = false, _animating = false, _tossShown = false;
+  int _seenSeq = -1, _seenInnings = 0;
+  StreamSubscription<dynamic>? _sub;
+  Future<void> _queue = Future<void>.value();
+  bool get isOnline => matchId != null;
+
+  // ---- lobby ----
+  int overs = 20;
+  int groundIdx = 0;
+  String myName = '';
+  String aiName = '';
+  String get myTeam {
+    var c = _clean(myName);
+    if (c.isEmpty && isOnline) c = _clean(myServerName.isNotEmpty ? myServerName : (Backend.googleName ?? ''));
+    if (c.isEmpty) return 'Your XI';
+    return c.length > 24 ? c.substring(0, 24) : c;
+  }
+
+  /// The team name the user typed this session ('' if none). Sent with online matchmaking; when
+  /// empty the server uses the saved profile name, or the Google account name.
+  String get givenTeamName {
+    final c = _clean(myName);
+    return c.length > 24 ? c.substring(0, 24).trim() : c;
+  }
+
+  /// Name for a new online profile: the team name entered, else the Google account name.
+  String get onlineTeamName {
+    var c = givenTeamName;
+    if (c.isEmpty) c = _clean(Backend.googleName ?? '');
+    return c.length > 24 ? c.substring(0, 24).trim() : c;
+  }
+
+  // ---- squad ----
+  List<List<String>> selected = [[], []]; // 0 = you, 1 = the system
+  bool manualOrd = false, locked = false, showXI = true, hideTaken = false;
+  String sqMsg = '';
+  int? swapIdx;
+  String query = '', roleFilter = 'all';
+
+  /// Pool sort: 'price' (high -> low), 'name' (A -> Z) or 'role' (bat -> keeper -> all-rounder -> bowl).
+  String sortBy = 'price';
+
+  /// Country filter for the vs System pool: 'all' or a country name from [filterCountries].
+  String countryFilter = 'all';
+
+  // ---- milestones (50 / 100 …) ----
+  Milestone? milestone;
+  int msSeq = 0;
+  final Map<String, int> _msSeen = {}; // 'innings|batter' -> highest mark already announced
+  Timer? _msT;
+
+  /// Call for every ball with the batter's running totals AFTER that ball.
+  void _checkMilestone(BallEvent e, int runs, int balls, int fours, int sixes) {
+    if (!e.legal || e.wicket || e.runs <= 0) return;
+    final mark = (runs ~/ 50) * 50;
+    final key = '${match?.innings ?? 0}|${e.batter}';
+    if (mark < 50 || mark <= (_msSeen[key] ?? 0)) return;
+    _msSeen[key] = mark; // always record, so autoplay can't cause a late/wrong popup
+    if (autoOn) return;
+    final m = Milestone(e.batter, mark, runs, balls, fours, sixes);
+    _msT?.cancel();
+    // let the ball's own flash / six effect play first
+    _msT = Timer(Duration(milliseconds: e.runs == 6 ? 1050 : 650), () {
+      milestone = m;
+      msSeq++;
+      notifyListeners();
+    });
+  }
+
+  void _resetMilestones() {
+    _msT?.cancel();
+    _msSeen.clear();
+    milestone = null;
+  }
+
+  // ---- toss ----
+  int tossWinner = 0; // 0 = you, 1 = opponent / System
+  String tossNote = '';
+  // Coin-flip toss screen support.
+  DateTime? tossStartedAt;
+  String? aiTossChoice; // vs System: what the System chose when it wins the toss
+  static const tossRevealMs = 4500; // online: keep the toss screen up at least this long
+  /// Heads belongs to you vs System; online it belongs to side 'A' so both phones show the same coin result.
+  bool get tossHeadsIsMe => !isOnline || mySide == 'A';
+  bool get tossHeadsWon => (tossWinner == 0) == tossHeadsIsMe;
+  String get oppLabel => isOnline ? (oppName.isEmpty ? 'Opponent' : oppName) : aiName;
+
+  // ---- game ----
+  String? tossPopupTitle, tossPopupMsg;
+  bool openersOpen = false;
+  List<String> openerChosen = [];
+  bool _openerPending = false;
+  MatchState? match;
+  List<String> eligible = [];
+  String? selBowler;
+  String selBatPlan = 'balanced', selBowlPlan = 'attacking';
+  List<BallEvent> shownBalls = [];
+  String ballsNote = 'Ball-by-ball results will appear here.';
+  String overLabel = 'No deliveries yet', overSummary = '', gameMsg = '';
+  String? flashText;
+  String flashKind = '';
+  // Fires full-screen ball effects (six ball+banners / wicket stumps). Bump seq to replay.
+  int fxSeq = 0;
+  String fxKind = '';
+  List<String>? batterOpts;
+  String batterMsg = '';
+  Completer<String>? _batterC;
+  bool autoOn = false, _autoRunning = false;
+  int _gen = 0;
+  Timer? _flashT;
+
+  int get ballMs => autoOn ? 120 : 650;
+
+  void _n() => notifyListeners();
+  Future<void> _wait(int ms) => Future<void>.delayed(Duration(milliseconds: ms));
+
+  // ===================== lobby =====================
+  void setOvers(int v) {
+    overs = v == 5 ? 5 : 20; // only 20- and 5-over matches are offered
+    _n();
+  }
+
+  void setGround(int v) {
+    groundIdx = v;
+    _n();
+  }
+
+  /// Online keeps its own stadium choice: its indexes refer to the online data's venues.
+  int onlineGroundIdx = 0;
+  void setOnlineGround(int v) {
+    onlineGroundIdx = v;
+    _n();
+  }
+
+  void setEra(int v) {
+    if (v == eraIdx) return;
+    eraIdx = v;
+    groundIdx = 0; // each era has its own grounds
+    _n();
+  }
+
+  // ===================== my club / transfer market =====================
+  /// One club per era (players differ between eras); null until loaded or created.
+  final Map<int, Club> _clubs = {};
+  static String _clubKey(int era) => 'cc-club-era$era';
+
+  /// Matches picked only from the user's club squad (no purse: the players are already paid for).
+  bool clubMode = false;
+
+  ClubRules get clubRules => ClubRules(eraWorlds[eraIdx]);
+
+  /// The club for the selected era, created (with a starter squad) on first use.
+  Club get club => _clubs.putIfAbsent(eraIdx, () {
+        final c = clubRules.starter();
+        _saveClub(eraIdx, c);
+        return c;
+      });
+
+  /// Restores saved clubs; call once before the app starts.
+  Future<void> loadClubs() async {
+    try {
+      final sp = await SharedPreferences.getInstance();
+      for (var i = 0; i < eraWorlds.length; i++) {
+        final c = Club.decode(sp.getString(_clubKey(i)));
+        if (c == null) continue;
+        if (ClubRules(eraWorlds[i]).prune(c) > 0) _saveClub(i, c);
+        _clubs[i] = c;
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveClub(int era, Club c) async {
+    try {
+      final sp = await SharedPreferences.getInstance();
+      await sp.setString(_clubKey(era), c.encode());
+    } catch (_) {}
+  }
+
+  /// Buys [n] for the current era's club. Returns an error, or '' on success.
+  String buyPlayer(String n) {
+    final c = club;
+    final err = clubRules.buy(c, n);
+    if (err.isEmpty) {
+      _saveClub(eraIdx, c);
+      _n();
+    }
+    return err;
+  }
+
+  /// Sells [n] from the current era's club; the price goes back to the balance.
+  String sellPlayer(String n) {
+    final c = club;
+    final err = clubRules.sell(c, n);
+    if (err.isEmpty) {
+      _saveClub(eraIdx, c);
+      _n();
+    }
+    return err;
+  }
+
+  /// Starts the current era's club over with a new starter squad and balance.
+  void resetClub() {
+    final c = clubRules.starter();
+    _clubs[eraIdx] = c;
+    _saveClub(eraIdx, c);
+    _n();
+  }
+
+  /// Online and club matches pick from a fixed pool with no purse.
+  bool get poolLimited => isOnline || clubMode;
+
+  void startVsSystem({bool withClub = false}) {
+    clubMode = withClub;
+    aiName = aiNames[rnd.nextInt(aiNames.length)];
+    selected = [[], []];
+    final r = world.completeXIFull(selected, 1, jitter: 9, aiQuota: true);
+    selected[1] = world.orderXI(r.xi);
+    locked = false;
+    manualOrd = false;
+    swapIdx = null;
+    sqMsg = '';
+    query = '';
+    roleFilter = 'all';
+    countryFilter = 'all';
+    hideTaken = false;
+    showXI = true;
+    phase = AppPhase.squad;
+    _n();
+  }
+
+  // ===================== online =====================
+  Map<String, dynamic> _mp(dynamic v) => v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
+  List<String> _strs(dynamic v) => v is List ? v.map((e) => e.toString()).toList() : <String>[];
+  int _i(dynamic v) => (v as num?)?.toInt() ?? 0;
+  String _err(Object e) => e is FirebaseFunctionsException ? (e.message ?? e.code) : '$e';
+
+  /// Same squad screen as vs System, but the pool is only the user's allotted players.
+  void startOnline({required String id, required String side, required List<String> pool}) {
+    _sub?.cancel();
+    _stopTurnTimers();
+    _stopPresence();
+    forfeitMsg = '';
+    _seenTimeoutAt = -1;
+    _resetMilestones();
+    matchId = id;
+    mySide = side;
+    onlinePool = pool;
+    oppName = '';
+    myServerName = '';
+    onlineStatus = 'Opponent found — pick your XI.';
+    syncMsg = null;
+    _sending = false;
+    _animating = false;
+    _tossShown = false;
+    _seenSeq = -1;
+    _seenInnings = 0;
+    _queue = Future<void>.value();
+    match = null;
+    selected = [[], []];
+    locked = false;
+    manualOrd = false;
+    swapIdx = null;
+    sqMsg = '';
+    query = '';
+    roleFilter = 'all';
+    countryFilter = 'all';
+    hideTaken = false;
+    showXI = true;
+    gameMsg = '';
+    selBatPlan = 'balanced';
+    selBowlPlan = 'attacking';
+    selBowler = null;
+    shownBalls = [];
+    ballsNote = 'Ball-by-ball results will appear here.';
+    overLabel = 'No deliveries yet';
+    overSummary = '';
+    phase = AppPhase.squad;
+    _n();
+    _sub = Backend.ccStream(id).listen(
+      (snap) {
+        final d = snap.data();
+        if (d != null) _queue = _queue.then((_) => _applyServer(d)).catchError((_) {});
+      },
+      onError: (Object e) {
+        onlineStatus = 'Connection problem: ${_err(e)}';
+        _n();
+      },
+    );
+    _startPresence();
+  }
+
+  /// Runs a server call while the controls are disabled; errors show in the message line.
+  Future<void> _call(Future<void> Function() f) async {
+    _sending = true;
+    _n();
+    try {
+      await f();
+    } catch (e) {
+      gameMsg = _err(e);
+    }
+    _sending = false;
+    _n();
+  }
+
+  Future<void> _applyServer(Map<String, dynamic> d) async {
+    final gen = _gen;
+    if (!isOnline) return;
+    final status = (d['status'] ?? '').toString();
+    final other = mySide == 'A' ? 'B' : 'A';
+    final on = _mp(_mp(d['players'])[other])['name']?.toString();
+    oppName = (on == null || on.isEmpty) ? 'Opponent' : on;
+    myServerName = (_mp(_mp(d['players'])[mySide])['name'] ?? '').toString();
+    final forfeited = _applyPresence(d, status, other);
+    final lk = _mp(d['locked']);
+    if (status == 'abandoned') {
+      _stopTurnTimers();
+      syncMsg = null;
+      onlineStatus = 'Your opponent left the match.';
+      gameMsg = 'Your opponent left the match.';
+      _n();
+      return;
+    }
+    if (forfeited && d['game'] == null) {
+      // ended before play started (XI / toss): no scorecard, just the message and a way out
+      syncMsg = null;
+      onlineStatus = forfeitMsg;
+      gameMsg = forfeitMsg;
+      _n();
+      return;
+    }
+    if (status == 'waiting' || status == 'lineup') {
+      locked = lk[mySide] == true;
+      onlineStatus = status == 'waiting'
+          ? 'Finding an opponent…'
+          : (locked ? 'XI locked. Waiting for $oppName…' : (lk[other] == true ? '$oppName has locked their XI.' : 'Playing against $oppName — pick your XI.'));
+      _noteTimeout(d);
+      _syncTurnTimers(status == 'lineup' ? 'lineup' : '', status == 'lineup' && !locked, _i(d['deadlineMs']));
+      _n();
+      return;
+    }
+    final xi = _mp(d['xi']);
+    selected = [_strs(xi[mySide]), _strs(xi[other])];
+    locked = true;
+    if (status == 'toss') {
+      final mine = _mp(d['awaiting'])['side'] == mySide;
+      tossWinner = mine ? 0 : 1;
+      onlineStatus = mine ? '' : '$oppName won the toss and is choosing…';
+      if (phase != AppPhase.toss) tossStartedAt = DateTime.now();
+      phase = AppPhase.toss; // both players watch the coin flip; only the winner gets the bat/bowl buttons
+      _noteTimeout(d);
+      _syncTurnTimers('toss', mine, _i(d['deadlineMs']),
+          total: tossSecs, startAt: tossStartedAt!.add(const Duration(milliseconds: tossRevealMs)));
+      _n();
+      return;
+    }
+    await _applyLive(d, gen);
+  }
+
+  Future<void> _applyLive(Map<String, dynamic> d, int gen) async {
+    if (phase == AppPhase.toss && tossStartedAt != null) {
+      final rem = tossRevealMs - DateTime.now().difference(tossStartedAt!).inMilliseconds;
+      if (rem > 0) {
+        await _wait(rem);
+        if (gen != _gen) return;
+      }
+    }
+    final gm = _mp(d['game']);
+    final cfg = _mp(d['config']);
+    overs = _i(cfg['overs']);
+    groundIdx = _i(cfg['ground']);
+    final ms = _mirror(d);
+    final chunk = _mp(gm['chunk']);
+    final seq = _i(gm['seq']);
+    final first = match == null;
+    onlineStatus = '';
+    phase = AppPhase.game;
+
+    if (first) {
+      if (!_tossShown) {
+        _tossShown = true;
+        if (d['tossWinner'] != mySide) {
+          tossPopupTitle = '$oppName won the toss';
+          tossPopupMsg = '$oppName chose to ${d['tossChoice']} first.';
+        }
+      }
+      if (chunk.isNotEmpty) {
+        shownBalls = (chunk['all'] as List? ?? []).map(_ev).toList();
+        overLabel = (chunk['label'] ?? '').toString();
+        overSummary = (chunk['summary'] ?? '').toString();
+      }
+    } else if (seq > _seenSeq && chunk.isNotEmpty) {
+      await _animate(chunk, gen); // replay the over on the old scoreboard, then show the new one
+      if (gen != _gen) return;
+      if (ms.innings != _seenInnings) {
+        gameMsg = 'First innings complete. Second innings begins — target ${ms.inn.target}.';
+        _n();
+        await _wait(1200);
+        if (gen != _gen) return;
+        shownBalls = [];
+        ballsNote = 'Second innings started.';
+        overSummary = '';
+        overLabel = 'No deliveries yet';
+      }
+    }
+    _seenSeq = seq;
+    _seenInnings = ms.innings;
+    match = ms;
+    _refreshBowler();
+
+    // ---- what is the game waiting for? ----
+    final aw = _mp(d['awaiting']);
+    final type = (aw['type'] ?? '').toString();
+    final mine = aw['side'] == mySide;
+    final wt = _mp(d['waiting']);
+    syncMsg = null;
+    gameMsg = '';
+    batterOpts = null;
+    if (ms.done) {
+      openersOpen = false;
+      gameMsg = 'Match completed.';
+    } else if (type == 'openers') {
+      if (mine) {
+        if (!openersOpen) {
+          openerChosen = [ms.inn.bat[0], ms.inn.bat[1]];
+          openersOpen = true;
+        }
+      } else {
+        openersOpen = false;
+        syncMsg = '${ms.teams[ms.batTeam]} is choosing openers…';
+      }
+    } else if (type == 'batter') {
+      openersOpen = false;
+      ms.waitBat = true;
+      if (mine) {
+        final w = ms.lastWicket;
+        batterMsg = (w != null && w.inn == ms.innings ? 'OUT: ${w.batter} ${w.how} — ${w.runs} (${w.balls}). ' : '') +
+            '${ms.inn.wickets} wicket(s) down · ${ms.inn.runs}/${ms.inn.wickets}. Select the next batter.';
+        batterOpts = ms.inn.remaining;
+        gameMsg = 'Select the incoming batter to continue this over.';
+      } else {
+        syncMsg = '${ms.teams[ms.batTeam]} is choosing the next batter…';
+      }
+    } else if (type == 'over') {
+      openersOpen = false;
+      final role = userBowling ? 'bowl' : 'bat';
+      final otherRole = userBowling ? 'bat' : 'bowl';
+      if (wt[role] == true) {
+        syncMsg = 'Choice locked. Waiting for your opponent…';
+      } else if (wt[otherRole] == true) {
+        gameMsg = 'Your opponent has chosen. Your turn!';
+      }
+    }
+    if (syncMsg != null) gameMsg = syncMsg!;
+    _noteTimeout(d);
+    final myTurn = !ms.done &&
+        (((type == 'openers' || type == 'batter') && mine) || (type == 'over' && wt[userBowling ? 'bowl' : 'bat'] != true));
+    _syncTurnTimers(ms.done ? '' : type, myTurn, _i(d['deadlineMs']));
+    _n();
+  }
+
+  // ===================== online decision timer =====================
+  void _stopTurnTimers() {
+    _turnT?.cancel();
+    _oppT?.cancel();
+    _turnT = _oppT = null;
+    _turnKey = _oppKey = _turnType = '';
+    _turnEnds = null;
+    turnLeft = null;
+  }
+
+  /// Called after every server update (for play: once any over animation has finished).
+  /// My move: a local countdown (`total` seconds from `startAt`) that auto-picks at 0.
+  /// Either way: once the server deadline passes, ask the server to auto-pick for whoever is late,
+  /// so the match never stalls (covers the opponent, and us if our timer was paused in the background).
+  void _syncTurnTimers(String type, bool myTurn, int deadlineMs, {int total = turnSecs, DateTime? startAt}) {
+    final key = '$type|$deadlineMs';
+    if (type.isEmpty || deadlineMs == 0) {
+      _stopTurnTimers();
+      return;
+    }
+    if (myTurn) {
+      if (_turnKey != key) {
+        _turnT?.cancel();
+        _turnKey = key;
+        _turnType = type;
+        turnTotal = total;
+        _turnEnds = (startAt ?? DateTime.now()).add(Duration(seconds: total));
+        turnLeft = total;
+        _turnT = Timer.periodic(const Duration(milliseconds: 250), (_) => _tickTurn());
+      }
+    } else {
+      _turnT?.cancel();
+      _turnT = null;
+      _turnKey = '';
+      _turnEnds = null;
+      turnLeft = null;
+    }
+    if (_oppKey != key) {
+      _oppT?.cancel();
+      _oppKey = key;
+      final wait = deadlineMs - _serverNow + 1000;
+      _oppT = Timer(Duration(milliseconds: max(0, wait)), () => _callTimeout(key));
+    }
+  }
+
+  void _tickTurn() {
+    final ends = _turnEnds;
+    if (ends == null) return;
+    final ms = ends.difference(DateTime.now()).inMilliseconds;
+    final left = (ms / 1000).ceil().clamp(0, turnTotal).toInt();
+    if (ms <= 0) {
+      _turnT?.cancel();
+      _turnT = null;
+      _turnEnds = null;
+      turnLeft = null;
+      _autoPick();
+      _n();
+    } else if (left != turnLeft) {
+      turnLeft = left;
+      _n();
+    }
+  }
+
+  Future<void> _callTimeout(String key) async {
+    final id = matchId;
+    if (id == null || _oppKey != key) return;
+    try {
+      final r = await Backend.ccTimeout(id);
+      final waitMs = (r['waitMs'] as num?)?.toInt();
+      if (r['done'] != true && waitMs != null && _oppKey == key) {
+        _oppT = Timer(Duration(milliseconds: max(1000, waitMs + 500)), () => _callTimeout(key)); // our clock was early
+      }
+    } catch (_) {
+      if (_oppKey == key) _oppT = Timer(const Duration(seconds: 5), () => _callTimeout(key));
+    }
+  }
+
+  /// Time is up on my move: send what is selected now (or sensible defaults).
+  void _autoPick() {
+    if (!isOnline) return;
+    switch (_turnType) {
+      case 'lineup':
+        if (locked) return;
+        autoFill();
+        if (world.validate(selected[0], budget: false).isEmpty) {
+          _flash('⏱ Time up — your XI was completed and locked automatically.', 'four', 2400);
+          lockSquad();
+        } else {
+          _callTimeout(_oppKey); // can't make a legal XI here: the server picks one
+        }
+        return;
+      case 'toss':
+        _flash('⏱ Time up — you bat first.', 'four', 2200);
+        chooseToss('bat');
+        return;
+    }
+    final m = match;
+    if (m == null || m.done) return;
+    switch (_turnType) {
+      case 'openers':
+        if (openerChosen.length != 2) openerChosen = [m.inn.bat[0], m.inn.bat[1]];
+        _flash('⏱ Time up — openers picked automatically.', 'four', 2200);
+        confirmOpeners();
+      case 'batter':
+        final opts = batterOpts ?? m.inn.remaining;
+        if (opts.isEmpty) return;
+        _flash('⏱ Time up — ${opts.first} sent in automatically.', 'four', 2200);
+        chooseBatter(opts.first);
+      case 'over':
+        if (userBowling && selBowler == null) {
+          _callTimeout(_oppKey); // no eligible bowler on our side: let the server choose
+          return;
+        }
+        _flash(
+            userBowling ? '⏱ Time up — $selBowler bowls ($selBowlPlan).' : '⏱ Time up — batting $selBatPlan.', 'four', 2200);
+        playOver();
+    }
+  }
+
+  /// Tells the player when the server auto-picked for someone who ran out of time.
+  void _noteTimeout(Map<String, dynamic> d) {
+    final t = _mp(d['timedOut']);
+    final at = _i(t['at']);
+    if (_seenTimeoutAt == -1) {
+      _seenTimeoutAt = at;
+      return;
+    }
+    if (at == 0 || at == _seenTimeoutAt) return;
+    _seenTimeoutAt = at;
+    final who = t['side'] == 'both' ? 'Both captains' : (t['side'] == mySide ? 'You' : oppName);
+    final what = switch ((t['type'] ?? '').toString()) {
+      'lineup' => 'XI was',
+      'toss' => 'toss call (bat first) was',
+      'openers' => 'openers were',
+      'batter' => 'next batter was',
+      _ => 'over choices were',
+    };
+    final msg = '⏱ $who ran out of time — $what picked automatically.';
+    if (phase != AppPhase.game) onlineStatus = msg;
+    _flash(msg, 'four', 2200);
+  }
+
+  // ===================== online connection =====================
+  void _startPresence() {
+    _stopPresence();
+    _ping();
+    _pingT = Timer.periodic(const Duration(seconds: 15), (_) => _ping());
+    _presT = Timer.periodic(const Duration(seconds: 1), (_) => _checkOpponent());
+  }
+
+  void _stopPresence() {
+    _pingT?.cancel();
+    _presT?.cancel();
+    _pingT = _presT = null;
+    _oppSeen = 0;
+    _presenceOn = false;
+    _forfeitNextTry = 0;
+    oppOfflineLeft = null;
+    netLost = false;
+  }
+
+  Future<void> _ping() async {
+    final id = matchId;
+    if (id == null) return;
+    final t0 = DateTime.now().millisecondsSinceEpoch;
+    try {
+      final r = await Backend.ccPing(id);
+      final t1 = DateTime.now().millisecondsSinceEpoch;
+      final now = (r['now'] as num?)?.toInt();
+      if (now != null) _clockOffset = now - (t0 + t1) ~/ 2;
+      if (netLost) {
+        netLost = false;
+        _n();
+      }
+    } catch (_) {
+      if (id == matchId && !netLost) {
+        netLost = true;
+        _n();
+      }
+    }
+  }
+
+  /// Every second: is the opponent still there? After [offlineSecs] without contact, claim the win.
+  void _checkOpponent() {
+    int? left;
+    if (_presenceOn && _oppSeen > 0) {
+      final age = _serverNow - _oppSeen;
+      if (age > 20000) left = max(0, offlineSecs - age ~/ 1000);
+      if (age > offlineSecs * 1000 + 1000 && !netLost && _serverNow >= _forfeitNextTry) _callForfeit();
+    }
+    if (left != oppOfflineLeft) {
+      oppOfflineLeft = left;
+      _n();
+    }
+  }
+
+  Future<void> _callForfeit() async {
+    final id = matchId;
+    if (id == null) return;
+    _forfeitNextTry = _serverNow + 5000;
+    try {
+      final r = await Backend.ccForfeit(id);
+      final waitMs = (r['waitMs'] as num?)?.toInt();
+      if (waitMs != null) _forfeitNextTry = _serverNow + max(1000, waitMs + 500);
+    } catch (_) {}
+  }
+
+  /// Presence bookkeeping from each server update. Returns true if the match ended by forfeit.
+  bool _applyPresence(Map<String, dynamic> d, String status, String other) {
+    _oppSeen = _i(_mp(d['seen'])[other]);
+    _presenceOn = status == 'lineup' || status == 'toss' || status == 'live';
+    final result = _mp(d['result']);
+    final loser = result['forfeit']?.toString();
+    if (status == 'finished' || status == 'abandoned') {
+      _stopPresence();
+      _stopTurnTimers();
+    }
+    if (status != 'finished' || loser == null) return false;
+    forfeitMsg = loser == mySide
+        ? 'You lost connection for over a minute, so the match was forfeited.'
+        : '$oppName lost connection — you win by forfeit.';
+    return true;
+  }
+
+  /// Replays the balls the server just played, using the same flashes as vs System.
+  Future<void> _animate(Map<String, dynamic> chunk, int gen) async {
+    _animating = true;
+    final all = (chunk['all'] as List? ?? []).map(_ev).toList();
+    final start = _i(chunk['start']);
+    final over = _i(chunk['over']);
+    final bowler = (chunk['bowler'] ?? '').toString();
+    final label = (chunk['label'] ?? '').toString();
+    shownBalls = all.take(start).toList();
+    overLabel = label;
+    gameMsg = '';
+    int legal = all.take(start).where((e) => e.legal).length;
+    // Running batter totals for milestone detection (the scoreboard still shows pre-over stats here).
+    final stats = match?.inn.batStats;
+    final rr = <String, int>{}, bb = <String, int>{}, ff = <String, int>{}, ss = <String, int>{};
+    void acc(BallEvent e) {
+      if (!e.legal) return;
+      final b = e.batter, o = stats?[b];
+      final scored = !e.wicket;
+      rr[b] = (rr[b] ?? o?.runs ?? 0) + (scored ? e.runs : 0);
+      bb[b] = (bb[b] ?? o?.balls ?? 0) + 1;
+      ff[b] = (ff[b] ?? o?.fours ?? 0) + (scored && e.runs == 4 ? 1 : 0);
+      ss[b] = (ss[b] ?? o?.sixes ?? 0) + (scored && e.runs == 6 ? 1 : 0);
+    }
+    for (final e in all.take(start)) {
+      acc(e);
+    }
+    _n();
+    for (int i = start; i < all.length; i++) {
+      final e = all[i];
+      if (e.legal) legal++;
+      acc(e);
+      _checkMilestone(e, rr[e.batter] ?? 0, bb[e.batter] ?? 0, ff[e.batter] ?? 0, ss[e.batter] ?? 0);
+      shownBalls = all.take(i + 1).toList();
+      overSummary = '${over - 1}.$legal  $bowler to ${e.batter} — ${ballText(e)}';
+      _flashFor(e);
+      _n();
+      await _wait(e.wicket ? max(900, ballMs) : ballMs);
+      if (gen != _gen) {
+        _animating = false;
+        return;
+      }
+    }
+    if (chunk['overDone'] == true) overSummary = (chunk['summary'] ?? '').toString();
+    _animating = false;
+  }
+
+  void _flashFor(BallEvent e) {
+    if (e.outcome == 'noBall') {
+      _flash('NO BALL! FREE HIT next ball', 'fhf', 1600);
+      _buzz();
+      return;
+    }
+    if ((e.wicket || e.runs == 6) && !autoOn) {
+      fxSeq++;
+      fxKind = e.wicket ? 'wkt' : 'six';
+    }
+    if (e.wicket || e.runs == 4 || e.runs == 6) {
+      _flash(
+        '${e.freeHit ? 'FREE HIT · ' : ''}${e.wicket ? 'WICKET! ' : e.runs == 6 ? 'SIX! ' : 'FOUR! '}${e.batter}${e.wicket ? '  ${e.how}' : ''}',
+        e.wicket ? 'wkt' : (e.runs == 6 ? 'six' : 'four'),
+        1400,
+      );
+      _buzz();
+    }
+  }
+
+  BallEvent _ev(dynamic j) {
+    final m = _mp(j);
+    return BallEvent(
+      outcome: (m['outcome'] ?? '').toString(),
+      desc: (m['desc'] ?? '').toString(),
+      runs: _i(m['runs']),
+      legal: m['legal'] == true,
+      wicket: m['wicket'] == true,
+      batter: (m['batter'] ?? '').toString(),
+      freeHit: m['freeHit'] == true,
+      how: (m['how'] ?? '').toString(),
+    );
+  }
+
+  Innings _inn(dynamic j) {
+    final m = _mp(j);
+    final s = Innings(_strs(m['bat']), _strs(m['bowl']), _i(m['num']), m['target'] == null ? null : _i(m['target']));
+    s.runs = _i(m['runs']);
+    s.wickets = _i(m['wickets']);
+    s.legal = _i(m['legal']);
+    s.striker = (m['striker'] ?? '').toString();
+    s.non = (m['non'] ?? '').toString();
+    s.used = _strs(m['used']);
+    s.freeHit = m['freeHit'] == true;
+    s.lastBowler = m['lastBowler']?.toString();
+    s.batStats.clear();
+    s.bowlStats.clear();
+    for (final b in (m['batStats'] as List? ?? [])) {
+      final x = _mp(b);
+      final st = BatStat()
+        ..runs = _i(x['runs'])
+        ..balls = _i(x['balls'])
+        ..fours = _i(x['fours'])
+        ..sixes = _i(x['sixes'])
+        ..out = x['out'] == true
+        ..how = (x['how'] ?? '').toString();
+      s.batStats[x['name'].toString()] = st;
+    }
+    for (final b in (m['bowlStats'] as List? ?? [])) {
+      final x = _mp(b);
+      final st = BowlStat()
+        ..runs = _i(x['runs'])
+        ..balls = _i(x['balls'])
+        ..wickets = _i(x['wickets']);
+      s.bowlStats[x['name'].toString()] = st;
+    }
+    for (final o in (m['overHistory'] as List? ?? [])) {
+      final x = _mp(o);
+      s.overHistory.add(OverRecord(_i(x['over']), _i(x['runs']), _i(x['wickets']), (x['bowler'] ?? '').toString(),
+          (x['batPlan'] ?? '').toString(), (x['bowlPlan'] ?? '').toString(), (x['events'] as List? ?? []).map(_ev).toList()));
+    }
+    s.fow.addAll(_strs(m['fow']));
+    return s;
+  }
+
+  /// Builds the same MatchState the vs-System game uses, from the server's copy.
+  MatchState _mirror(Map<String, dynamic> d) {
+    final g = _mp(d['game']);
+    final cfg = _mp(d['config']);
+    final xi = _mp(d['xi']);
+    final teams = _mp(g['teams']);
+    final o = mySide == 'A' ? 'B' : 'A';
+    final v = world.venues[_i(cfg['ground']).clamp(0, world.venues.length - 1).toInt()];
+    final ms = MatchState(
+      groundName: v.name,
+      par: v.par,
+      fx: world.groundFactor(v.par),
+      teams: [teams[mySide].toString(), teams[o].toString()],
+      xi: [_strs(xi[mySide]), _strs(xi[o])],
+      maxOvers: _i(cfg['overs']),
+      pitch: 'balanced',
+      firstBat: g['firstBatSide'] == mySide ? 0 : 1,
+    );
+    ms.innings = _i(g['innings']);
+    ms.inn = _inn(g['inn']);
+    for (final f in (g['finished'] as List? ?? [])) {
+      final fm = _mp(f);
+      ms.finished.add(_inn(fm));
+      ms.finishedTeams.add(teams[fm['batSide']].toString());
+    }
+    ms.done = g['done'] == true;
+    ms.resultTitle = (g['resultTitle'] ?? '').toString();
+    ms.resultDetail = (g['resultDetail'] ?? '').toString();
+    final lw = _mp(g['lastWicket']);
+    if (lw.isNotEmpty) {
+      ms.lastWicket = LastWicket(_i(lw['inn']), (lw['batter'] ?? '').toString(), (lw['how'] ?? '').toString(),
+          _i(lw['runs']), _i(lw['balls']), (lw['score'] ?? '').toString());
+    }
+    return ms;
+  }
+
+  /// Online / club: complete the XI from the fixed pool only (keeper, 5 bowlers).
+  void _autoFillOnline() {
+    final sel = selected[0];
+    final rest = stableSorted(poolSource.where((n) => !sel.contains(n)), (a, b) => world.priceOf(b).compareTo(world.priceOf(a)));
+    void add(String n) {
+      if (sel.length < 11 && !sel.contains(n)) sel.add(n);
+    }
+
+    if (!sel.any(world.isKeeper)) {
+      for (final n in rest) {
+        if (world.isKeeper(n)) {
+          add(n);
+          break;
+        }
+      }
+    }
+    for (final n in rest) {
+      if (sel.where(world.canBowl).length >= 5) break;
+      if (world.canBowl(n)) add(n);
+    }
+    for (final n in rest) {
+      add(n);
+    }
+    swapIdx = null;
+    sqMsg = sel.length < 11 ? 'Your ${clubMode ? 'club squad' : 'allotted players'} cannot fill a legal XI.' : '';
+    _reorder();
+    _n();
+  }
+
+  void backToLobby() {
+    final id = matchId;
+    if (id != null) Backend.ccLeave(id).catchError((_) {}); // tells the opponent; harmless if already finished
+    _sub?.cancel();
+    _sub = null;
+    _stopTurnTimers();
+    _stopPresence();
+    forfeitMsg = '';
+    matchId = null;
+    clubMode = false;
+    onlinePool = [];
+    onlineStatus = '';
+    syncMsg = null;
+    _sending = false;
+    _animating = false;
+    _queue = Future<void>.value();
+    _gen++;
+    autoOn = false;
+    _flashT?.cancel();
+    flashText = null;
+    final c = _batterC;
+    if (c != null && !c.isCompleted) c.complete('');
+    _batterC = null;
+    batterOpts = null;
+    openersOpen = false;
+    tossPopupTitle = null;
+    _resetMilestones();
+    _openerPending = false;
+    match = null;
+    selected = [[], []];
+    locked = false;
+    phase = AppPhase.lobby;
+    gameMsg = '';
+    shownBalls = [];
+    ballsNote = 'Ball-by-ball results will appear here.';
+    overLabel = 'No deliveries yet';
+    overSummary = '';
+    _n();
+  }
+
+  // ===================== squad =====================
+  double get purseLeft => teamBudget - world.teamCost(selected[0]);
+
+  void _reorder() {
+    if (!manualOrd && selected[0].length > 1) selected[0] = world.orderXI(selected[0]);
+  }
+
+  void setQuery(String v) {
+    query = v;
+    _n();
+  }
+
+  void setRole(String v) {
+    roleFilter = v;
+    _n();
+  }
+
+  void setCountry(String v) {
+    countryFilter = v;
+    _n();
+  }
+
+  void setSortBy(String v) {
+    sortBy = v;
+    _n();
+  }
+
+  /// The names this user may pick from (the allotted pool online, the era's players vs System).
+  List<String> get poolSource =>
+      isOnline ? onlinePool : (clubMode ? club.squad.toList() : world.players.map((p) => p.name).toList());
+
+  /// Players in the current pool from country [c].
+  int countryCount(String c) => poolSource.where((n) => world.countryOf(n) == c).length;
+
+  /// Does player [n] pass the role chip [key]?
+  bool roleMatches(String n, String key) => switch (key) {
+        'all' => true,
+        'wk' => world.isKeeper(n),
+        'bowl' => world.canBowl(n),
+        _ => world.roleOf(n) == key,
+      };
+
+  /// How many players in the pool pass the role chip [key].
+  int roleCount(String key) => poolSource.where((n) => roleMatches(n, key)).length;
+
+  void setHide(bool v) {
+    hideTaken = v;
+    _n();
+  }
+
+  void toggleXI() {
+    showXI = !showXI;
+    _n();
+  }
+
+  bool takenByOpponent(String n) => selected[1].contains(n) && !selected[0].contains(n);
+
+  /// vs System only: adding [n] would take the XI over the purse.
+  bool overBudget(String n) =>
+      !poolLimited && !selected[0].contains(n) && world.teamCost([...selected[0], n]) > teamBudget + 1e-9;
+
+  /// Why the XI cannot be locked yet, in a few words; '' when it can.
+  String get lockBlocker {
+    final xi = selected[0];
+    final parts = <String>[];
+    if (xi.length < 11) parts.add('Need ${11 - xi.length} more');
+    if (!xi.any(world.isKeeper)) parts.add('a keeper');
+    final b = xi.where(world.canBowl).length;
+    if (b < 5) parts.add('${5 - b} bowling option${5 - b > 1 ? 's' : ''}');
+    if (parts.isEmpty) return world.validate(xi, budget: !poolLimited);
+    if (xi.length >= 11) parts[0] = 'Need ${parts[0]}';
+    return parts.join(' · ');
+  }
+
+  void clearXI() {
+    if (locked) return;
+    selected[0] = [];
+    manualOrd = false;
+    swapIdx = null;
+    sqMsg = '';
+    _n();
+  }
+
+  void togglePlayer(String n) {
+    if (locked) return;
+    final sel = selected[0];
+    swapIdx = null;
+    if (sel.contains(n)) {
+      sel.remove(n);
+      sqMsg = '';
+      _reorder();
+      _n();
+      return;
+    }
+    if (selected[1].contains(n)) {
+      sqMsg = '$n is already in the other XI.';
+    } else if (sel.length >= 11) {
+      sqMsg = 'An XI has exactly 11 players. Untick someone first.';
+    } else if (!poolLimited && world.teamCost([...sel, n]) > teamBudget + 1e-9) {
+      sqMsg = 'Adding $n would exceed the ₹${money(teamBudget)} Cr team budget.';
+    } else {
+      sel.add(n);
+      sqMsg = '';
+      _reorder();
+    }
+    _n();
+  }
+
+  void removeAt(int i) {
+    if (locked || i >= selected[0].length) return;
+    selected[0].removeAt(i);
+    swapIdx = null;
+    sqMsg = '';
+    _reorder();
+    _n();
+  }
+
+  void tapOrder(int i) {
+    if (locked) return;
+    if (swapIdx == null) {
+      swapIdx = i;
+    } else if (swapIdx == i) {
+      swapIdx = null;
+    } else {
+      final a = swapIdx!;
+      final l = selected[0];
+      final t = l[a];
+      l[a] = l[i];
+      l[i] = t;
+      manualOrd = true;
+      swapIdx = null;
+    }
+    _n();
+  }
+
+  /// Drag-and-drop: move the player at [from] to position [to].
+  void moveInOrder(int from, int to) {
+    if (locked || from == to) return;
+    final l = selected[0];
+    if (from < 0 || from >= l.length || to < 0 || to >= l.length) return;
+    final x = l.removeAt(from);
+    l.insert(to, x);
+    manualOrd = true;
+    swapIdx = null;
+    _n();
+  }
+
+  void autoOrder() {
+    if (locked) return;
+    manualOrd = false;
+    swapIdx = null;
+    _reorder();
+    _n();
+  }
+
+  void autoFill() {
+    if (locked) return;
+    if (poolLimited) {
+      _autoFillOnline();
+      return;
+    }
+    final r = world.completeXIFull(selected, 0);
+    selected[0] = r.xi;
+    _reorder();
+    swapIdx = null;
+    sqMsg = r.dropped > 0
+        ? 'Auto-fill removed ${r.dropped} of your most expensive pick${r.dropped > 1 ? 's' : ''} to fit the purse and squad rules.'
+        : '';
+    _n();
+  }
+
+  static const _roleRank = {'Batter': 0, 'All-rounder': 2, 'Bowling option': 3, 'Bowler': 3};
+
+  List<String> filteredPool() {
+    final q = query.trim().toLowerCase();
+    final names = poolSource.where((n) {
+      final countryOk = countryFilter == 'all' || world.countryOf(n) == countryFilter;
+      return (q.isEmpty || n.toLowerCase().contains(q)) &&
+          roleMatches(n, roleFilter) &&
+          countryOk &&
+          !(hideTaken && takenByOpponent(n));
+    }).toList();
+    int byPrice(String a, String b) => world.priceOf(b).compareTo(world.priceOf(a));
+    int rank(String n) => world.isKeeper(n) ? 1 : (_roleRank[world.roleOf(n)] ?? 0);
+    names.sort((a, b) {
+      final c = switch (sortBy) {
+        'name' => 0,
+        'role' => rank(a).compareTo(rank(b)) != 0 ? rank(a).compareTo(rank(b)) : byPrice(a, b),
+        _ => byPrice(a, b),
+      };
+      return c != 0 ? c : a.compareTo(b);
+    });
+    return names;
+  }
+
+  void lockSquad() {
+    if (locked) return;
+    final bad = world.validate(selected[0], budget: !poolLimited);
+    if (bad.isNotEmpty) {
+      sqMsg = bad;
+      _n();
+      return;
+    }
+    _reorder();
+    locked = true;
+    sqMsg = '';
+    if (isOnline) {
+      _lockOnline();
+      return;
+    }
+    _beginToss();
+  }
+
+  Future<void> _lockOnline() async {
+    onlineStatus = 'Locking your XI…';
+    _n();
+    try {
+      await Backend.ccLineup(matchId!, selected[0]);
+    } catch (e) {
+      locked = false;
+      onlineStatus = '';
+      sqMsg = _err(e);
+      _n();
+    }
+  }
+
+  // ===================== toss =====================
+  void _beginToss() {
+    tossWinner = rnd.nextBool() ? 0 : 1;
+    aiTossChoice = rnd.nextBool() ? 'bat' : 'bowl';
+    tossStartedAt = DateTime.now();
+    phase = AppPhase.toss; // the toss screen shows the result either way
+    _n();
+  }
+
+  /// vs System: the System won the toss; the toss screen has shown its choice, so start the match.
+  void confirmAiToss() => _startMatch(aiTossChoice ?? 'bat');
+
+  Future<void> chooseToss(String choice) async {
+    if (isOnline) {
+      await _call(() => Backend.ccToss(matchId!, choice));
+      return;
+    }
+    _startMatch(choice);
+  }
+
+  void _startMatch(String choice) {
+    final firstBat = choice == 'bat' ? tossWinner : 1 - tossWinner;
+    final teams = [myTeam, aiName];
+    final v = world.venues[groundIdx.clamp(0, world.venues.length - 1)];
+    _resetMilestones();
+    match = MatchState(
+      groundName: v.name,
+      par: v.par,
+      fx: world.groundFactor(v.par),
+      teams: teams,
+      xi: [selected[0].toList(), selected[1].toList()],
+      maxOvers: overs,
+      pitch: 'balanced',
+      firstBat: firstBat,
+    );
+    tossNote = '${teams[tossWinner]} won the toss and chose to $choice first.';
+    shownBalls = [];
+    ballsNote = 'Ball-by-ball results will appear here.';
+    overLabel = 'No deliveries yet';
+    overSummary = '';
+    gameMsg = '';
+    selBatPlan = 'balanced';
+    selBowlPlan = 'attacking';
+    selBowler = null;
+    autoOn = false;
+    phase = AppPhase.game;
+    _refreshBowler();
+    tossPopupTitle = null; // the toss result is already shown on the coin-flip screen
+    _offerOpeners();
+    _n();
+  }
+
+  // ---- toss popup / openers ----
+  void dismissToss() {
+    tossPopupTitle = null;
+    tossPopupMsg = null;
+    if (_openerPending) {
+      _openerPending = false;
+      _offerOpeners();
+    }
+    _n();
+  }
+
+  void _offerOpeners() {
+    final m = match;
+    if (m == null || m.done || m.batTeam != 0) return;
+    final s = m.inn;
+    if (s.legal > 0 || s.balls.isNotEmpty || m.pending != null) return;
+    if (tossPopupTitle != null) {
+      _openerPending = true;
+      return;
+    }
+    openerChosen = [s.bat[0], s.bat[1]];
+    openersOpen = true;
+  }
+
+  void toggleOpener(String n) {
+    final i = openerChosen.indexOf(n);
+    if (i >= 0) {
+      openerChosen.removeAt(i);
+    } else {
+      if (openerChosen.length >= 2) openerChosen.removeAt(0);
+      openerChosen.add(n);
+    }
+    _n();
+  }
+
+  void swapOpeners() {
+    if (openerChosen.length != 2) return;
+    openerChosen = openerChosen.reversed.toList();
+    _n();
+  }
+
+  void confirmOpeners() {
+    final m = match;
+    if (m == null || openerChosen.length != 2) return;
+    if (isOnline) {
+      openersOpen = false;
+      _call(() => Backend.ccOpeners(matchId!, openerChosen[0], openerChosen[1]));
+      return;
+    }
+    final s = m.inn;
+    final a = openerChosen[0], b = openerChosen[1];
+    final rest = s.bat.where((p) => p != a && p != b).toList();
+    s.bat = [a, b, ...rest];
+    s.striker = a;
+    s.non = b;
+    s.used = [a, b];
+    openersOpen = false;
+    _n();
+  }
+
+  int get bowlCap => match == null ? 4 : (match!.maxOvers / 5).ceil();
+
+  // ===================== game helpers =====================
+  String get curPhase {
+    final m = match;
+    if (m == null) return 'powerplay';
+    return phaseOf(min(m.maxOvers - 1, m.inn.legal ~/ 6), m.maxOvers);
+  }
+
+  bool get userBowling => match != null && match!.batTeam != 0;
+  bool get busy => match?.pending != null || syncMsg != null || _sending || _animating;
+
+  String bowlerLabel(String p) {
+    final st = match!.inn.bowlStats[p];
+    return '$p (${fmtOvers(st?.balls ?? 0)} ov)${world.bowlerBlurb(p, curPhase)}';
+  }
+
+  bool _canFinish(List<int> caps, int last, int r, Map<String, bool> memo) {
+    if (r <= 0) return true;
+    if (caps.fold<int>(0, (a, b) => a + max(0, b)) < r) return false;
+    final key = '${caps.join(',')}|$last|$r';
+    final hit = memo[key];
+    if (hit != null) return hit;
+    var ok = false;
+    for (int i = 0; i < caps.length && !ok; i++) {
+      if (i == last || caps[i] <= 0) continue;
+      caps[i]--;
+      ok = _canFinish(caps, i, r - 1, memo);
+      caps[i]++;
+    }
+    memo[key] = ok;
+    return ok;
+  }
+
+  void _refreshBowler() {
+    final m = match!;
+    final s = m.inn;
+    final cap = (m.maxOvers / 5).ceil();
+    final pool = s.bowl.where(world.canBowl).toList();
+    int oversOf(String p) => (s.bowlStats[p]?.balls ?? 0) ~/ 6;
+    var el = pool.where((p) => oversOf(p) < cap && p != s.lastBowler).toList();
+    final r = m.maxOvers - (s.legal ~/ 6) - 1;
+    final safe = el.where((p) {
+      final caps = pool.map((q) => cap - oversOf(q) - (q == p ? 1 : 0)).toList();
+      return _canFinish(caps, pool.indexOf(p), r, {});
+    }).toList();
+    if (safe.isNotEmpty) el = safe;
+    el = stableSorted(el, (a, b) {
+      final c = world.priceOf(b).compareTo(world.priceOf(a));
+      if (c != 0) return c;
+      return (world.pmap[b]?.bowling.wickets ?? 0).compareTo(world.pmap[a]?.bowling.wickets ?? 0);
+    });
+    eligible = el;
+    if (selBowler == null || !el.contains(selBowler)) selBowler = el.isNotEmpty ? el.first : null;
+  }
+
+  void setBowler(String? v) {
+    selBowler = v;
+    _n();
+  }
+
+  void setBatPlan(String v) {
+    selBatPlan = v;
+    _n();
+  }
+
+  void setBowlPlan(String v) {
+    selBowlPlan = v;
+    _n();
+  }
+
+  // ---- the system's decisions ----
+  AiChoice aiChoice(bool aiBowling) {
+    final m = match!;
+    final s = m.inn;
+    final ph = curPhase;
+    final r = rnd.nextDouble();
+    if (aiBowling) {
+      String? best;
+      double bestScore = 1e9;
+      for (final n in eligible) {
+        final sc = world.aiBowlerEco(n, ph) + rnd.nextDouble() * 1.6;
+        if (sc < bestScore) {
+          bestScore = sc;
+          best = n;
+        }
+      }
+      final plan = ph == 'death'
+          ? (r < .6 ? 'yorker' : 'attacking')
+          : ph == 'powerplay'
+              ? (r < .7 ? 'attacking' : 'contain')
+              : (r < .5 ? 'contain' : 'attacking');
+      return AiChoice(best, plan);
+    }
+    final left = m.maxOvers * 6 - s.legal;
+    final rr = (s.target != null && left > 0) ? (s.target! - s.runs) / (left / 6) : 0.0;
+    String plan;
+    if (s.target != null) {
+      plan = rr > 11 ? 'aggressive' : (rr < 6.5 ? 'rotate' : 'balanced');
+    } else {
+      plan = ph == 'powerplay'
+          ? (r < .4 ? 'aggressive' : 'balanced')
+          : ph == 'death'
+              ? (r < .6 ? 'aggressive' : 'balanced')
+              : (r < .3 ? 'rotate' : 'balanced');
+    }
+    if (s.wickets >= 7 && plan == 'aggressive' && r < .5) plan = 'balanced';
+    return AiChoice(null, plan);
+  }
+
+  // ===================== playing an over =====================
+  Future<void> playOver() async {
+    final m = match;
+    if (isOnline) {
+      if (m == null || m.done || busy) return;
+      if (userBowling) {
+        if (selBowler == null) {
+          gameMsg = 'No eligible bowler available. Check your XI and bowling limits.';
+          _n();
+          return;
+        }
+        await _call(() => Backend.ccOver(matchId!, selBowlPlan, bowler: selBowler));
+      } else {
+        await _call(() => Backend.ccOver(matchId!, selBatPlan));
+      }
+      return;
+    }
+    if (m == null || m.done || m.pending != null) return;
+    if (m.inn.legal >= m.maxOvers * 6) {
+      _finishInnings();
+      return;
+    }
+    String? bowler;
+    String batPlan, bowlPlan;
+    if (userBowling) {
+      bowler = selBowler;
+      bowlPlan = selBowlPlan;
+      batPlan = aiChoice(false).plan;
+    } else {
+      batPlan = selBatPlan;
+      final c = aiChoice(true);
+      bowler = c.bowler;
+      bowlPlan = c.plan;
+    }
+    await _startOver(bowler, batPlan, bowlPlan);
+  }
+
+  Future<void> _startOver(String? bowler, String batPlan, String bowlPlan) async {
+    final m = match!;
+    final s = m.inn;
+    if (bowler == null || !eligible.contains(bowler)) {
+      gameMsg = 'No eligible bowler available. Check your XI and bowling limits.';
+      _n();
+      return;
+    }
+    final ctx = OverCtx(
+      bowler: bowler,
+      batPlan: batPlan,
+      bowlPlan: bowlPlan,
+      phase: phaseOf(s.legal ~/ 6, m.maxOvers),
+      runsBefore: s.runs,
+      wkBefore: s.wickets,
+      overIdx: s.legal ~/ 6,
+    );
+    m.pending = ctx;
+    gameMsg = '';
+    _n();
+    await _runOver(ctx);
+  }
+
+  Future<void> _runOver(OverCtx ctx) async {
+    final gen = _gen;
+    final m = match!;
+    final s = m.inn;
+    final bstat = s.bowlStats[ctx.bowler]!;
+    bool goOn() =>
+        ctx.legalThis < 6 &&
+        s.wickets < 10 &&
+        s.legal < m.maxOvers * 6 &&
+        ctx.attempts < 20 &&
+        !(s.target != null && s.runs >= s.target!);
+
+    while (true) {
+      if (gen != _gen || m.pending != ctx || !identical(m.inn, s)) return;
+      if (!goOn()) {
+        _finishOver(ctx);
+        return;
+      }
+      ctx.attempts++;
+      for (final p in [s.striker, s.non]) {
+        s.batStats.putIfAbsent(p, () => BatStat());
+      }
+      final batter = s.striker;
+      final freeHit = s.freeHit;
+      final bx = s.batStats[batter]!;
+      final outcome = world.chooseOutcome(
+        fx: m.fx,
+        pitch: m.pitch,
+        maxOvers: m.maxOvers,
+        batterBalls: bx.balls,
+        batter: batter,
+        bowler: ctx.bowler,
+        batPlan: ctx.batPlan,
+        bowlPlan: ctx.bowlPlan,
+        phase: ctx.phase,
+        ballNo: ctx.legalThis + 1,
+        non: s.non,
+        freeHit: freeHit,
+      );
+      int runs = 0;
+      bool legal = true, wicket = false;
+      String desc = '';
+      if (outcome == 'wide') {
+        runs = 1;
+        legal = false;
+        desc = 'Wd';
+        bstat.runs++;
+        s.runs++;
+      } else if (outcome == 'noBall') {
+        runs = 1;
+        legal = false;
+        desc = 'Nb';
+        bstat.runs++;
+        s.runs++;
+        s.freeHit = true;
+      } else {
+        ctx.legalThis++;
+        s.legal++;
+        bstat.balls++;
+        bx.balls++;
+        s.freeHit = false;
+        if (outcome == 'wicket') {
+          wicket = true;
+          s.wickets++;
+          desc = 'W';
+          final dm = world.dismissal(s.bowl, ctx.bowler);
+          if (dm.credit) bstat.wickets++;
+          bx.out = true;
+          bx.how = dm.text;
+          s.fow.add('${s.runs}-${s.wickets} ($batter, ${fmtOvers(s.legal)} ov)');
+          m.lastWicket = LastWicket(m.innings, batter, dm.text, bx.runs, bx.balls, '${s.runs}/${s.wickets}');
+        } else {
+          const map = {'dot': 0, 'one': 1, 'two': 2, 'three': 3, 'four': 4, 'six': 6};
+          runs = map[outcome] ?? 1;
+          s.runs += runs;
+          bx.runs += runs;
+          bstat.runs += runs;
+          if (runs == 4) bx.fours++;
+          if (runs == 6) bx.sixes++;
+          desc = runs == 0 ? '·' : '$runs';
+          if (runs.isOdd) s.swap();
+        }
+      }
+      final ev = BallEvent(
+        outcome: outcome,
+        desc: desc,
+        runs: runs,
+        legal: legal,
+        wicket: wicket,
+        batter: batter,
+        freeHit: freeHit,
+        how: wicket ? bx.how : '',
+      );
+      ctx.events.add(ev);
+      s.balls.add(ev);
+      _showBall(ev, ctx);
+      final d = ballMs;
+      if (wicket) {
+        if (s.wickets >= 10) {
+          _n();
+          await _wait(d);
+          if (gen != _gen) return;
+          _finishOver(ctx);
+          return;
+        }
+        m.waitBat = true;
+        _n();
+        await _wait(max(900, d));
+        if (gen != _gen) return;
+        final opts = s.remaining;
+        if (opts.isEmpty) {
+          m.waitBat = false;
+          continue;
+        }
+        final pick = await _askBatter(opts);
+        if (gen != _gen) return;
+        final p = opts.contains(pick) ? pick : opts.first;
+        s.striker = p;
+        s.used.add(p);
+        s.batStats.putIfAbsent(p, () => BatStat());
+        m.waitBat = false;
+        gameMsg = '';
+        _n();
+        continue;
+      }
+      _n();
+      await _wait(d);
+      if (gen != _gen) return;
+    }
+  }
+
+  Future<String> _askBatter(List<String> opts) async {
+    final m = match!;
+    if (m.batTeam == 1 || autoOn) return opts.first; // the system / autoplay sends in the next batter
+    final w = m.lastWicket;
+    batterMsg = (w != null && w.inn == m.innings ? 'OUT: ${w.batter} ${w.how} — ${w.runs} (${w.balls}). ' : '') +
+        '${m.inn.wickets} wicket(s) down · ${m.inn.runs}/${m.inn.wickets}. Select the next batter.';
+    batterOpts = opts;
+    gameMsg = 'Select the incoming batter to continue this over.';
+    final c = Completer<String>();
+    _batterC = c;
+    _n();
+    final pick = await c.future;
+    batterOpts = null;
+    _batterC = null;
+    return pick;
+  }
+
+  void chooseBatter(String name) {
+    if (isOnline) {
+      batterOpts = null;
+      _call(() => Backend.ccBatter(matchId!, name));
+      return;
+    }
+    final c = _batterC;
+    if (c != null && !c.isCompleted) c.complete(name);
+  }
+
+  String ballText(BallEvent e) {
+    if (e.wicket) return 'OUT! ${e.how}';
+    const t = {
+      'wide': 'wide', 'noBall': 'no ball', 'dot': 'no run', 'one': '1 run', 'two': '2 runs',
+      'three': '3 runs', 'four': 'FOUR!', 'six': 'SIX!',
+    };
+    return t[e.outcome] ?? e.outcome;
+  }
+
+  /// Small vibration that goes with every ball animation (four / six / wicket / free hit).
+  /// Skipped during autoplay so fast-forwarding doesn't buzz constantly.
+  void _buzz() {
+    if (!autoOn) HapticFeedback.lightImpact();
+  }
+
+  void _flash(String text, String kind, int ms) {
+    _flashT?.cancel();
+    flashText = text;
+    flashKind = kind;
+    _flashT = Timer(Duration(milliseconds: ms), () {
+      flashText = null;
+      notifyListeners();
+    });
+  }
+
+  void _showBall(BallEvent e, OverCtx ctx) {
+    shownBalls = List.of(ctx.events);
+    overLabel = 'Over ${ctx.overIdx + 1} · ${ctx.bowler}';
+    overSummary = '${ctx.overIdx}.${ctx.legalThis}  ${ctx.bowler} to ${e.batter} — ${ballText(e)}';
+    final bx = match?.inn.batStats[e.batter];
+    if (bx != null) _checkMilestone(e, bx.runs, bx.balls, bx.fours, bx.sixes);
+    if (e.outcome == 'noBall') {
+      _flash('NO BALL! FREE HIT next ball', 'fhf', 1600);
+      _buzz();
+      return;
+    }
+    if ((e.wicket || e.runs == 6) && !autoOn) {
+      fxSeq++;
+      fxKind = e.wicket ? 'wkt' : 'six';
+    }
+    if (e.wicket || e.runs == 4 || e.runs == 6) {
+      _flash(
+        '${e.freeHit ? 'FREE HIT · ' : ''}${e.wicket ? 'WICKET! ' : e.runs == 6 ? 'SIX! ' : 'FOUR! '}${e.batter}${e.wicket ? '  ${e.how}' : ''}',
+        e.wicket ? 'wkt' : (e.runs == 6 ? 'six' : 'four'),
+        1400,
+      );
+      _buzz();
+    }
+  }
+
+  void _finishOver(OverCtx ctx) {
+    final m = match!;
+    final s = m.inn;
+    if (m.pending != ctx) return;
+    if (ctx.legalThis == 6) s.swap();
+    s.lastBowler = ctx.bowler;
+    final overNo = (s.legal + 5) ~/ 6;
+    final runs = s.runs - ctx.runsBefore, wk = s.wickets - ctx.wkBefore;
+    s.overHistory.add(OverRecord(overNo, runs, wk, ctx.bowler, ctx.batPlan, ctx.bowlPlan, ctx.events.toList()));
+    shownBalls = ctx.events.toList();
+    overLabel = 'Over $overNo · ${ctx.bowler}';
+    overSummary = '$runs runs · $wk wicket(s) · ${ctx.batPlan} batting · ${ctx.bowlPlan} bowling';
+    s.freeHit = false;
+    m.pending = null;
+    m.waitBat = false;
+    if (s.wickets >= 10 || s.legal >= m.maxOvers * 6 || (s.target != null && s.runs >= s.target!)) {
+      _finishInnings();
+    } else {
+      _refreshBowler();
+      gameMsg = '';
+      _n();
+    }
+  }
+
+  void _finishInnings() {
+    final m = match!;
+    final s = m.inn;
+    m.finished.add(s);
+    m.finishedTeams.add(m.teams[m.batTeam]);
+    if (m.innings == 1) {
+      final second = 1 - m.firstBat;
+      m.innings = 2;
+      m.inn = Innings(m.xi[second], m.xi[m.firstBat], 2, s.runs + 1);
+      gameMsg = 'First innings complete. Second innings begins — target ${s.runs + 1}.';
+      shownBalls = [];
+      ballsNote = 'Second innings started.';
+      overSummary = '';
+      overLabel = 'No deliveries yet';
+      _refreshBowler();
+      _offerOpeners();
+      _n();
+      return;
+    }
+    m.done = true;
+    final a = m.finished[0], b = m.finished[1];
+    String pl(int n, String w) => '$n $w${n == 1 ? '' : 's'}';
+    final defend = m.teams[m.firstBat], chase = m.teams[1 - m.firstBat];
+    String title, detail;
+    if (b.runs >= a.runs + 1) {
+      final left = m.maxOvers * 6 - b.legal;
+      title = '$chase won by ${pl(10 - b.wickets, 'wicket')}';
+      detail = 'Chased ${a.runs + 1} with ${pl(left, 'ball')} to spare.';
+    } else if (b.runs == a.runs) {
+      title = 'Match tied';
+      detail = 'Scores level at ${a.runs}.';
+    } else {
+      title = '$defend won by ${pl(a.runs - b.runs, 'run')}';
+      detail = b.wickets >= 10
+          ? '$chase were all out for ${b.runs}.'
+          : '$chase finished on ${b.runs}/${b.wickets} after ${m.maxOvers} overs.';
+    }
+    m.resultTitle = title;
+    m.resultDetail = '$detail Final scores: ${a.runs}/${a.wickets} and ${b.runs}/${b.wickets}.';
+    autoOn = false;
+    gameMsg = 'Match completed.';
+    _n();
+  }
+
+  // ===================== autoplay =====================
+  void _stopAuto(String? msg) {
+    final was = autoOn;
+    autoOn = false;
+    if (msg != null && was) gameMsg = msg;
+    _n();
+  }
+
+  Future<void> toggleAuto() async {
+    if (isOnline) return; // autoplay is for the system match only
+    if (autoOn) {
+      _stopAuto('Autoplay stopped.');
+      return;
+    }
+    final m = match;
+    if (m == null || m.done || m.pending != null || _autoRunning) return;
+    autoOn = true;
+    _autoRunning = true;
+    final inn = m.inn;
+    final gen = _gen;
+    gameMsg = 'Autoplay on: playing this innings automatically…';
+    _n();
+    int fails = 0;
+    try {
+      while (autoOn && gen == _gen && match != null && !match!.done && identical(match!.inn, inn)) {
+        final mm = match!;
+        if (mm.pending != null) {
+          await _wait(100);
+          continue;
+        }
+        if (mm.inningsOver) break;
+        final bowl = aiChoice(true), bat = aiChoice(false);
+        if (bowl.bowler == null) {
+          if (++fails >= 3) {
+            _stopAuto('Autoplay stopped: no eligible bowler available.');
+            break;
+          }
+          await _wait(100);
+          continue;
+        }
+        selBowler = bowl.bowler;
+        await _startOver(bowl.bowler, bat.plan, bowl.plan);
+      }
+    } finally {
+      _autoRunning = false;
+    }
+    if (gen == _gen && autoOn) {
+      _stopAuto(match != null && match!.done ? null : 'Innings complete — autoplay stopped.');
+    }
+  }
+}

@@ -1,0 +1,84 @@
+import 'dart:convert';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'controller.dart';
+import 'engine.dart';
+import 'game_screen.dart';
+import 'lobby_screen.dart';
+import 'models.dart';
+import 'squad_screen.dart';
+import 'stadiums.dart';
+import 'theme.dart';
+import 'toss_screen.dart';
+import 'widgets.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
+  Future<Dataset> parse(String asset) async =>
+      Dataset.fromJson(jsonDecode(await rootBundle.loadString(asset)) as Map<String, dynamic>);
+  Future<World> load(String asset) async => World(await parse(asset));
+  final eraData = await Future.wait([for (final e in eras) parse(e.asset)]);
+  // vs System offers the same featured stadiums in every era, with stats across all eras.
+  final featured = combinedFeaturedVenues([for (final d in eraData) d.venues]);
+  final eraWorlds = [
+    for (final d in eraData) World(featured.isEmpty ? d : Dataset(d.players, featured, d.leaguePar)),
+  ];
+  // Online play maps its server catalog onto the last two T20I eras combined (2015–2026),
+  // built by functions/buildOnlineDataset.js; vs System uses the eras one at a time.
+  final onlineWorld = await load('assets/player_stats_online.json');
+  final theme = await ThemeController.load();
+  final controller = GameController(eraWorlds: eraWorlds, onlineWorld: onlineWorld);
+  await controller.loadClubs();
+  try {
+    await Firebase.initializeApp();
+    controller.onlineAvailable = true;
+  } catch (_) {
+    // No Firebase config on this platform: Play Online stays hidden, vs System still works.
+  }
+  runApp(CaptainsCallApp(controller: controller, themeCtl: theme));
+}
+
+class CaptainsCallApp extends StatelessWidget {
+  final GameController controller;
+  final ThemeController themeCtl;
+  const CaptainsCallApp({super.key, required this.controller, required this.themeCtl});
+
+  @override
+  Widget build(BuildContext context) {
+    // GameScope sits above MaterialApp so pushed routes (scorecard, online lobby) can reach it too.
+    return GameScope(
+      controller: controller,
+      child: ListenableBuilder(
+        listenable: themeCtl,
+        builder: (context, _) => MaterialApp(
+          title: 'Captain’s Call',
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme(themeCtl.dark),
+          home: _Root(themeCtl: themeCtl),
+        ),
+      ),
+    );
+  }
+}
+
+class _Root extends StatelessWidget {
+  final ThemeController themeCtl;
+  const _Root({required this.themeCtl});
+
+  @override
+  Widget build(BuildContext context) {
+    final g = GameScope.of(context);
+    switch (g.phase) {
+      case AppPhase.lobby:
+        return LobbyScreen(themeCtl: themeCtl);
+      case AppPhase.squad:
+        return const SquadScreen();
+      case AppPhase.toss:
+        return const TossScreen();
+      case AppPhase.game:
+        return const GameScreen();
+    }
+  }
+}

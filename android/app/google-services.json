@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "536416971185",
+    "project_id": "captains-call-83638",
+    "storage_bucket": "captains-call-83638.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:536416971185:android:7f8364d4ba92ae5127f590",
+        "android_client_info": {
+          "package_name": "com.captainscall.game"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAX0XU3rq1F9-KzHuKz-W87iDZPd7ZQC1M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

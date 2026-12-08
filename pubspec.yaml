@@ -1,0 +1,32 @@
+name: captains_call
+description: Captain's Call - T20 cricket strategy game (native Flutter port).
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  cloud_firestore: ^7.2.0
+  cloud_functions: ^7.1.0
+  firebase_auth: ^7.1.0
+  firebase_core: ^5.2.0
+  google_sign_in: 6.2.1
+  flutter:
+    sdk: flutter
+  shared_preferences: ^2.2.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/player_stats.json
+    - assets/player_stats_till_2014.json
+    - assets/player_stats_2015_2022.json
+    - assets/player_stats_2023_2026.json
+    - assets/player_stats_online.json
+    - assets/icon/app_icon_256.png

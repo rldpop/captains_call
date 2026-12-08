@@ -1,0 +1,44 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function signedIn() { return request.auth != null; }
+
+    // Card catalog: everyone reads, only admin (console / Admin SDK) writes
+    match /catalog/{id} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // Profile, cards, teams: owner reads. ALL writes go through Cloud Functions.
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+      match /{sub=**} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow write: if false;
+      }
+    }
+
+    // Matches: only the two players can watch. No client writes.
+    match /matches/{id} {
+      allow read: if signedIn() && request.auth.uid in resource.data.playerUids;
+      allow write: if false;
+
+      match /balls/{ball} {
+        allow read: if signedIn() &&
+          request.auth.uid in get(/databases/$(db)/documents/matches/$(id)).data.playerUids;
+        allow write: if false;
+      }
+    }
+
+    // Hidden per-ball choices: nobody on the client can read or write
+    match /matchSecrets/{id} {
+      allow read, write: if false;
+    }
+    match /ccMatches/{id} {
+  allow read: if request.auth != null && request.auth.uid in resource.data.playerUids;
+  allow write: if false;
+}
+  }
+}

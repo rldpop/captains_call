@@ -1,0 +1,18 @@
+// Add inside `match /databases/{database}/documents { ... }` in your Firestore rules.
+// Online rooms are written directly by the two players' phones.
+match /rooms/{code} {
+  allow read: if request.auth != null;
+  allow create: if request.auth != null && request.resource.data.host.uid == request.auth.uid;
+  allow update: if request.auth != null && (
+    resource.data.host.uid == request.auth.uid ||
+    ('guest' in resource.data && resource.data.guest.uid == request.auth.uid) ||
+    (!('guest' in resource.data) && request.resource.data.guest.uid == request.auth.uid)
+  );
+  match /events/{key} {
+    allow read: if request.auth != null;
+    allow create: if request.auth != null && (
+      get(/databases/$(database)/documents/rooms/$(code)).data.host.uid == request.auth.uid ||
+      get(/databases/$(database)/documents/rooms/$(code)).data.guest.uid == request.auth.uid
+    );
+  }
+}
