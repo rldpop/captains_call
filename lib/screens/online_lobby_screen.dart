@@ -37,6 +37,16 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
 
   bool get _signedIn => Backend.signedIn && !Backend.isAnonymous;
 
+  int? _today; // online matches started today, null until loaded
+  bool get _limitReached => (_today ?? 0) >= Backend.maxOnlineMatchesPerDay;
+
+  Future<void> _loadToday() async {
+    try {
+      final n = await Backend.onlineMatchesToday();
+      if (mounted) setState(() => _today = n);
+    } catch (_) {} // the server still enforces the limit
+  }
+
   @override
   void initState() {
     super.initState();
@@ -71,6 +81,7 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
       _savedName = (pr != null && pr.reserved) ? pr.name : '';
       _nameC.text = _savedName.isNotEmpty ? _savedName : (google.isNotEmpty ? google : (pr?.name ?? ''));
       g.myName = _savedName;
+      await _loadToday();
     } on FirebaseFunctionsException catch (e) {
       _error = e.message ?? e.code;
     } catch (e) {
@@ -183,7 +194,8 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
       g.startOnline(id: r.id, side: r.side, pool: pool);
       if (mounted) Navigator.of(context).pop();
     } on FirebaseFunctionsException catch (e) {
-      _fail('${e.code}: ${e.message}', run);
+      if (e.code == 'resource-exhausted') _loadToday(); // daily limit: refresh the counter
+      _fail(e.code == 'resource-exhausted' ? (e.message ?? 'Daily limit reached.') : '${e.code}: ${e.message}', run);
     } catch (e) {
       _fail('$e', run);
     }
@@ -287,7 +299,8 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
                           if (_error != null)
                             Padding(
                               padding: const EdgeInsets.only(top: 12),
-                              child: SelectableText(_error!, textAlign: TextAlign.center, style: TextStyle(color: p.red)),
+                              child:
+                                  SelectableText(_error!, textAlign: TextAlign.center, style: TextStyle(color: p.red)),
                             ),
                         ],
                       ),
@@ -344,7 +357,9 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
                             ),
                             const SizedBox(width: 8),
                             PBtn(
-                              _nameBusy ? 'Saving…' : (_tidy(_nameC.text) == _savedName && _savedName.isNotEmpty ? 'Saved ✓' : 'Save'),
+                              _nameBusy
+                                  ? 'Saving…'
+                                  : (_tidy(_nameC.text) == _savedName && _savedName.isNotEmpty ? 'Saved ✓' : 'Save'),
                               _nameBusy || _searching || (_tidy(_nameC.text) == _savedName && _savedName.isNotEmpty)
                                   ? null
                                   : _saveName,
@@ -356,7 +371,8 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(_nameMsg!,
-                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _nameMsgOk ? p.green : p.red)),
+                              style: TextStyle(
+                                  fontSize: 12, fontWeight: FontWeight.w600, color: _nameMsgOk ? p.green : p.red)),
                         ),
                       const SizedBox(height: 14),
                       const SmallLabel('Overs per innings'),
@@ -373,7 +389,10 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
                       ),
                       const SizedBox(height: 18),
                       if (!_searching)
-                        PBtn('Find opponent (${g.overs} overs)', _profileBusy || _nameBusy ? null : () => _find(g))
+                        PBtn(
+                          _limitReached ? 'Daily limit reached' : 'Find opponent (${g.overs} overs)',
+                          _profileBusy || _nameBusy || _limitReached ? null : () => _find(g),
+                        )
                       else ...[
                         const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: LinearProgressIndicator()),
                         Text('Looking for an online opponent…',
@@ -381,6 +400,18 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
                         const SizedBox(height: 14),
                         PBtn('Cancel', _cancel, secondary: true),
                       ],
+                      if (_today != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            _limitReached
+                                ? 'You have played all ${Backend.maxOnlineMatchesPerDay} online matches for today. '
+                                    'Come back tomorrow!'
+                                : 'Online matches today: $_today/${Backend.maxOnlineMatchesPerDay}',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.muted),
+                          ),
+                        ),
                       if (_error != null)
                         Padding(
                           padding: const EdgeInsets.only(top: 12),

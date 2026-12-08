@@ -8,6 +8,8 @@ import { getFirestore, FieldValue, Transaction } from "firebase-admin/firestore"
 import { emptyStats, performancePoints } from "../engine";
 import { BAT_PLANS, BOWL_PLANS, rndInt } from "./world";
 import { world } from "./dataset";
+import { payMatchRewards } from "./club";
+import { onlineToday, onlineTodayNow, assertUnderLimit, countMatch, MAX_ONLINE_PER_DAY } from "./limits";
 import {
   Game, Side, other, newGame, applyOpeners, eligibleBowlers, remaining, startOver, runOver,
   resumeAfterBatter, coinFlip, compactFinished,
@@ -185,6 +187,7 @@ function saveGame(tx: Transaction, ref: FirebaseFirestore.DocumentReference, m: 
     upd.status = "finished";
     upd.result = { winner: g.winner, title: g.resultTitle };
     upd.awards = awards;
+    upd.clubRewards = payMatchRewards(tx, m, g.winner, null); // lakhs, 20-over matches only
     upd.settled = true;
     for (const s of ["A", "B"] as Side[]) {
       tx.update(db().doc(`users/${m.players[s].uid}`), {
@@ -237,6 +240,7 @@ export const ccCreate = onCall(OPTS, async (req) => {
   const overs = Number(req.data?.overs), ground = Number(req.data?.ground);
   if (![5, 10, 20].includes(overs)) throw new HttpsError("invalid-argument", "Overs must be 5, 10 or 20.");
   if (!Number.isInteger(ground) || ground < 0 || ground >= world().venues.length) throw new HttpsError("invalid-argument", "Bad stadium.");
+  assertUnderLimit(await onlineTodayNow(uid)); // counted when someone joins (ccJoin)
   const name = await displayName(req);
   const doc = {
     status: "waiting", createdAt: FieldValue.serverTimestamp(), config: { overs, ground },
@@ -290,13 +294,24 @@ export const ccFindMatch = onCall(OPTS, async (req) => {
     // Already paired (or finished/abandoned) since last call: just report it.
     if (own && own.data()!.status !== "waiting") return { matchId: own.id, status: own.data()!.status as string, side: "A" };
 
+    // Daily limit: no new search (or pairing) once today's matches are used up.
+    const mine = await onlineToday(tx, uid);
+    assertUnderLimit(mine);
+
     const now = Date.now();
     const q = await tx.get(
       db().collection("ccMatches").where("quick", "==", true).where("status", "==", "waiting")
         .where("config.overs", "==", overs).limit(25));
-    const cand = q.docs
+    const fresh = q.docs
       .filter((d) => d.data().players?.A?.uid !== uid && now - Number(d.data().queuedAtMs ?? 0) < QUEUE_FRESH_MS)
-      .sort((a, b) => Number(a.data().queuedAtMs) - Number(b.data().queuedAtMs))[0];
+      .sort((a, b) => Number(a.data().queuedAtMs) - Number(b.data().queuedAtMs));
+    // The oldest waiting player who still has a match left today.
+    let cand: FirebaseFirestore.QueryDocumentSnapshot | undefined;
+    let theirs = 0;
+    for (const d of fresh) {
+      const n = await onlineToday(tx, d.data().players.A.uid);
+      if (n < MAX_ONLINE_PER_DAY) { cand = d; theirs = n; break; }
+    }
 
     let freeCode = "";
     if (!cand && !own) {
@@ -314,6 +329,8 @@ export const ccFindMatch = onCall(OPTS, async (req) => {
         status: "lineup", awaiting: { type: "lineup" },
         deadlineMs: now + XI_MS + GRACE_MS, seen: { A: now, B: now },
       });
+      countMatch(tx, uid, mine);
+      countMatch(tx, cand.data().players.A.uid, theirs);
       if (own) tx.delete(own.ref); // we were queued ourselves; the other player's match wins
       return { matchId: cand.id, status: "lineup", side: "B" };
     }
@@ -341,11 +358,18 @@ export const ccJoin = onCall(OPTS, async (req) => {
     if (m.players?.B?.uid === uid || m.players?.A?.uid === uid) return; // already in: idempotent
     if (m.quick) throw new HttpsError("failed-precondition", "That match is not joinable by code.");
     if (m.status !== "waiting") throw new HttpsError("failed-precondition", "That match already has two players.");
+    const mine = await onlineToday(tx, uid), theirs = await onlineToday(tx, m.players.A.uid);
+    assertUnderLimit(mine);
+    if (theirs >= MAX_ONLINE_PER_DAY) {
+      throw new HttpsError("resource-exhausted", "The other player has used up today's online matches.");
+    }
     const now = Date.now();
     tx.update(mref(id), {
       "players.B": { uid, name }, playerUids: [m.players.A.uid, uid], status: "lineup",
       deadlineMs: now + XI_MS + GRACE_MS, seen: { A: now, B: now },
     });
+    countMatch(tx, uid, mine);
+    countMatch(tx, m.players.A.uid, theirs);
   });
   return { ok: true };
 });
@@ -608,6 +632,7 @@ export const ccForfeit = onCall(OPTS, async (req) => {
       const awards = { [side]: sideAward(scored, side, m.xi[side]), [o]: 0 } as Record<Side, number>;
       upd.game = clean(compactFinished(g));
       upd.awards = awards;
+      upd.clubRewards = payMatchRewards(tx, m, side, o); // the player who dropped gets nothing
       for (const s of ["A", "B"] as Side[]) {
         tx.update(db().doc(`users/${m.players[s].uid}`), {
           points: FieldValue.increment(awards[s]),

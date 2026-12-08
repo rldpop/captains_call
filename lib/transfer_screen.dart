@@ -1,4 +1,5 @@
-// Transfer Market: buy players into "My Club" and sell them back for their market price.
+// Transfer Market: buy players into "My Club", sell them back for their market price, or exchange
+// them for a player of the same price or cheaper. Each is limited per day (see club.dart).
 import 'package:flutter/material.dart';
 import 'club.dart';
 import 'controller.dart';
@@ -16,6 +17,17 @@ class TransferScreen extends StatefulWidget {
 
 class _TransferScreenState extends State<TransferScreen> {
   String _query = '', _role = 'all', _sort = 'price';
+
+  @override
+  void initState() {
+    super.initState();
+    // Always refresh from the server: the balance may have grown from online matches.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final g = GameScope.of(context);
+      if (g.clubReady) g.loadClub();
+    });
+  }
 
   static const _roles = {'all': 'All', 'bat': 'BAT', 'ar': 'AR', 'bowl': 'BWL', 'wk': 'WK'};
   static const _sorts = {'price': 'Price ↓', 'cheap': 'Price ↑', 'name': 'Name'};
@@ -48,45 +60,57 @@ class _TransferScreenState extends State<TransferScreen> {
   }
 
   Future<void> _buy(GameController g, String n) async {
-    final price = g.clubRules.buyPrice(n);
+    final price = g.clubRules.price(n);
     final ok = await _confirm(
       context,
       title: 'Buy $n?',
-      body: 'Price ₹${money(price)} Cr\nBalance after: ₹${money(g.club.balance - price)} Cr',
+      body: 'Price ${fmtMoney(price)}\nBalance after: ${fmtMoney(g.wallet.balance - price)}\n'
+          'Buys left today after this: ${maxBuysPerDay - g.todayWallet.buys - 1}',
       action: 'Buy',
     );
     if (ok != true || !mounted) return;
-    final err = g.buyPlayer(n);
-    _toast(err.isEmpty ? '$n joined your club for ₹${money(price)} Cr' : err, err.isNotEmpty);
+    final err = await g.buyPlayer(n);
+    if (!mounted) return;
+    _toast(err.isEmpty ? '$n joined your club for ${fmtMoney(price)}' : err, err.isNotEmpty);
   }
 
   Future<void> _sell(GameController g, String n) async {
-    final price = g.clubRules.sellPrice(n);
+    final price = g.clubRules.price(n);
     final ok = await _confirm(
       context,
       title: 'Sell $n?',
-      body: 'You receive ₹${money(price)} Cr\nBalance after: ₹${money(g.club.balance + price)} Cr',
+      body: 'You receive ${fmtMoney(price)}\nBalance after: ${fmtMoney(g.wallet.balance + price)}\n'
+          'Sells left today after this: ${maxSellsPerDay - g.todayWallet.sells - 1}',
       action: 'Sell',
       danger: true,
     );
     if (ok != true || !mounted) return;
-    final err = g.sellPlayer(n);
-    _toast(err.isEmpty ? 'Sold $n · ₹${money(price)} Cr added to your balance' : err, err.isNotEmpty);
+    final err = await g.sellPlayer(n);
+    if (!mounted) return;
+    _toast(err.isEmpty ? 'Sold $n · ${fmtMoney(price)} added to your balance' : err, err.isNotEmpty);
   }
 
-  Future<void> _reset(GameController g) async {
+  Future<void> _exchange(GameController g, String out) async {
+    final inn = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => GameScope(controller: g, child: _ExchangeSheet(out: out)),
+    );
+    if (inn == null || !mounted) return;
+    final rules = g.clubRules;
     final ok = await _confirm(
       context,
-      title: 'Start a new club?',
-      body: 'Your squad and balance for the ${eras[g.eraIdx].label} era are replaced by a new starter squad '
-          'and ₹${money(clubStartBalance)} Cr. This cannot be undone.',
-      action: 'Reset',
-      danger: true,
+      title: 'Exchange $out?',
+      body: '$out (${fmtMoney(rules.price(out))}) leaves and $inn (${fmtMoney(rules.price(inn))}) joins.\n'
+          'No money changes hands.\n'
+          'Exchanges left today after this: ${maxExchangesPerDay - g.todayWallet.exchanges - 1}',
+      action: 'Exchange',
     );
-    if (ok == true && mounted) {
-      g.resetClub();
-      _toast('New club created', false);
-    }
+    if (ok != true || !mounted) return;
+    final err = await g.exchangePlayer(out, inn);
+    if (!mounted) return;
+    _toast(err.isEmpty ? '$out exchanged for $inn' : err, err.isNotEmpty);
   }
 
   void _toast(String msg, bool bad) {
@@ -105,6 +129,7 @@ class _TransferScreenState extends State<TransferScreen> {
   Widget build(BuildContext context) {
     final g = GameScope.of(context);
     final p = context.pal;
+    if (g.clubOrNull == null) return _Gate(g);
     final club = g.club;
     final squad = _filter(g, club.squad);
     final market = _filter(g, g.world.players.map((x) => x.name).where((n) => !club.owns(n)));
@@ -122,15 +147,6 @@ class _TransferScreenState extends State<TransferScreen> {
                   style: TextStyle(fontSize: 11.5, color: p.muted, fontWeight: FontWeight.w600)),
             ],
           ),
-          actions: [
-            PopupMenuButton<String>(
-              tooltip: 'Club options',
-              onSelected: (v) {
-                if (v == 'reset') _reset(g);
-              },
-              itemBuilder: (_) => const [PopupMenuItem(value: 'reset', child: Text('Start a new club'))],
-            ),
-          ],
           bottom: TabBar(
             labelColor: p.green,
             unselectedLabelColor: p.muted,
@@ -151,6 +167,7 @@ class _TransferScreenState extends State<TransferScreen> {
                 children: [
                   const SizedBox(height: 8),
                   _ClubHeader(g),
+                  if (g.clubBusy) const LinearProgressIndicator(minHeight: 2),
                   const SizedBox(height: 8),
                   _filters(p),
                   const SizedBox(height: 4),
@@ -256,13 +273,19 @@ class _TransferScreenState extends State<TransferScreen> {
       itemBuilder: (_, i) {
         final n = names[i];
         final rules = g.clubRules;
-        final blocker = owned ? rules.sellBlocker(g.club, n) : rules.buyBlocker(g.club, n);
+        final w = g.todayWallet;
+        final busy = g.clubBusy ? 'Saving…' : '';
+        final blocker =
+            busy.isNotEmpty ? busy : (owned ? rules.sellBlocker(w, g.club, n) : rules.buyBlocker(w, g.club, n));
+        final swapBlocker = busy.isNotEmpty ? busy : (owned ? rules.exchangeOutBlocker(w, g.club, n) : '');
         return _TransferTile(
           g: g,
           name: n,
           owned: owned,
           blocker: blocker,
+          swapBlocker: swapBlocker,
           onTap: () => owned ? _sell(g, n) : _buy(g, n),
+          onSwap: owned ? () => _exchange(g, n) : null,
         );
       },
     );
@@ -300,6 +323,7 @@ class _ClubHeader extends StatelessWidget {
     final club = g.club;
     final rules = g.clubRules;
     final c = rules.counts(club.squad);
+    final w = g.todayWallet;
     Widget stat(String value, String label, {Color? color}) => Expanded(
           child: Column(
             children: [
@@ -340,8 +364,8 @@ class _ClubHeader extends StatelessWidget {
         children: [
           Row(
             children: [
-              stat('₹${money(club.balance)} Cr', 'BALANCE', color: p.green),
-              stat('₹${money(rules.squadValue(club))} Cr', 'SQUAD VALUE'),
+              stat(fmtMoney(w.balance), 'BALANCE', color: p.green),
+              stat(fmtMoney(rules.squadValue(club)), 'SQUAD VALUE'),
               stat('${club.squad.length}', 'PLAYERS ($squadMin–$squadMax)'),
             ],
           ),
@@ -357,6 +381,20 @@ class _ClubHeader extends StatelessWidget {
               quota('WK', c.keepers, minKeepers),
             ],
           ),
+          const SizedBox(height: 8),
+          Text(
+            'Today: Buys ${w.buys}/$maxBuysPerDay · Sells ${w.sells}/$maxSellsPerDay · '
+            'Exchanges ${w.exchanges}/$maxExchangesPerDay',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: p.text),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'Earn money in online $rewardOvers-over matches: win +${fmtMoney(winReward)}, '
+            'loss +${fmtMoney(lossReward)}',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 10.5, color: p.muted, fontWeight: FontWeight.w600),
+          ),
         ],
       ),
     );
@@ -365,15 +403,18 @@ class _ClubHeader extends StatelessWidget {
 
 class _TransferTile extends StatelessWidget {
   final GameController g;
-  final String name, blocker;
+  final String name, blocker, swapBlocker;
   final bool owned;
   final VoidCallback onTap;
+  final VoidCallback? onSwap;
   const _TransferTile({
     required this.g,
     required this.name,
     required this.owned,
     required this.blocker,
     required this.onTap,
+    this.swapBlocker = '',
+    this.onSwap,
   });
 
   @override
@@ -383,7 +424,9 @@ class _TransferTile extends StatelessWidget {
     final country = countryByName(w.countryOf(name));
     final price = w.priceOf(name);
     final blocked = blocker.isNotEmpty;
-    final sub = blocked ? blocker : w.statLine(name);
+    // Owned players show the sell blocker only when exchanging is blocked too.
+    final note = owned && blocked && swapBlocker.isEmpty ? 'Sell: $blocker' : blocker;
+    final sub = blocked ? note : w.statLine(name);
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
@@ -428,37 +471,197 @@ class _TransferTile extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text('₹${money(price)} Cr', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: p.orange)),
+              Text(fmtMoney(price), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: p.orange)),
               const SizedBox(height: 4),
-              SizedBox(
-                height: 32,
-                width: 74,
-                child: FilledButton(
-                  onPressed: blocked ? null : onTap,
-                  style: FilledButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    backgroundColor: owned ? p.red : p.green,
-                    foregroundColor: owned ? Colors.white : p.onGreen,
-                    disabledBackgroundColor: p.panel2,
-                    disabledForegroundColor: p.muted,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-                    textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (onSwap != null) ...[
+                    _ActionBtn(
+                      label: 'Swap',
+                      icon: Icons.swap_horiz,
+                      color: p.blue,
+                      fg: Colors.white,
+                      onTap: swapBlocker.isEmpty ? onSwap : null,
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  _ActionBtn(
+                    label: owned ? 'Sell' : 'Buy',
+                    icon: owned ? Icons.sell_outlined : Icons.add_shopping_cart,
+                    color: owned ? p.red : p.green,
+                    fg: owned ? Colors.white : p.onGreen,
+                    onTap: blocked ? null : onTap,
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(blocked ? Icons.lock_outline : (owned ? Icons.sell_outlined : Icons.add_shopping_cart),
-                          size: 15),
-                      const SizedBox(width: 4),
-                      Text(owned ? 'Sell' : 'Buy'),
-                    ],
-                  ),
-                ),
+                ],
               ),
             ],
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ActionBtn extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Color color, fg;
+  final VoidCallback? onTap;
+  const _ActionBtn({required this.label, required this.icon, required this.color, required this.fg, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return SizedBox(
+      height: 32,
+      width: 70,
+      child: FilledButton(
+        onPressed: onTap,
+        style: FilledButton.styleFrom(
+          padding: EdgeInsets.zero,
+          backgroundColor: color,
+          foregroundColor: fg,
+          disabledBackgroundColor: p.panel2,
+          disabledForegroundColor: p.muted,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(onTap == null ? Icons.lock_outline : icon, size: 14),
+            const SizedBox(width: 3),
+            Text(label),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Picks the market player to exchange [out] for: same price or cheaper, keeping every quota.
+class _ExchangeSheet extends StatefulWidget {
+  final String out;
+  const _ExchangeSheet({required this.out});
+  @override
+  State<_ExchangeSheet> createState() => _ExchangeSheetState();
+}
+
+class _ExchangeSheetState extends State<_ExchangeSheet> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final g = GameScope.of(context);
+    final p = context.pal;
+    final w = g.world;
+    final q = _query.trim().toLowerCase();
+    final targets = stableSorted(
+      g.clubRules
+          .exchangeTargets(g.todayWallet, g.club, widget.out)
+          .where((n) => q.isEmpty || n.toLowerCase().contains(q)),
+      (a, b) => w.priceOf(b).compareTo(w.priceOf(a)),
+    );
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * .8,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Exchange ${widget.out}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 2),
+            Text('Pick a player worth ${fmtMoney(w.priceOf(widget.out))} or less. Squad quotas still apply.',
+                style: TextStyle(fontSize: 12, color: p.muted)),
+            const SizedBox(height: 8),
+            TextField(
+              onChanged: (v) => setState(() => _query = v),
+              decoration: InputDecoration(
+                hintText: 'Search players',
+                prefixIcon: const Icon(Icons.search, size: 20),
+                isDense: true,
+                filled: true,
+                fillColor: p.panel2,
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: p.line)),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: targets.isEmpty
+                  ? Center(child: Text('No player fits this exchange.', style: TextStyle(color: p.muted)))
+                  : ListView.builder(
+                      itemCount: targets.length,
+                      itemBuilder: (_, i) {
+                        final n = targets[i];
+                        return ListTile(
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                          leading: PlayerPhoto(g, n, size: 40),
+                          title: Text(n, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                          subtitle: RoleTags(g, n),
+                          trailing: Text(fmtMoney(w.priceOf(n)),
+                              style: TextStyle(fontWeight: FontWeight.w900, color: p.orange)),
+                          onTap: () => Navigator.pop(context, n),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown until the club has come from the server: sign in, loading, or an error with a retry.
+class _Gate extends StatelessWidget {
+  final GameController g;
+  const _Gate(this.g);
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final Widget body;
+    if (!g.onlineAvailable) {
+      body = Text('The transfer market needs an internet connection to the game server.',
+          textAlign: TextAlign.center, style: TextStyle(color: p.muted));
+    } else if (!g.clubReady) {
+      body = Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('💱', style: TextStyle(fontSize: 46)),
+        const SizedBox(height: 10),
+        const Text('Sign in to open your club',
+            textAlign: TextAlign.center, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 6),
+        Text(
+            'Your squad and balance are kept on the server with your Google account, so they follow you '
+            'to any phone. Win online 20-over matches to earn money for transfers.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: p.muted)),
+        if (g.clubError.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(g.clubError, textAlign: TextAlign.center, style: TextStyle(color: p.red)),
+          ),
+        const SizedBox(height: 14),
+        PBtn('Sign in with Google', g.clubBusy ? null : g.clubSignIn),
+      ]);
+    } else if (g.clubError.isNotEmpty && !g.clubBusy) {
+      body = Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(g.clubError, textAlign: TextAlign.center, style: TextStyle(color: p.red)),
+        const SizedBox(height: 12),
+        PBtn('Try again', g.loadClub),
+      ]);
+    } else {
+      body = const CircularProgressIndicator();
+    }
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: p.bg,
+        surfaceTintColor: Colors.transparent,
+        title: const Text('Transfer Market', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 19)),
+      ),
+      body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Narrow(max: 420, child: body))),
     );
   }
 }

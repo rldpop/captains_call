@@ -30,7 +30,6 @@ Future<void> main() async {
   final onlineWorld = await load('assets/player_stats_online.json');
   final theme = await ThemeController.load();
   final controller = GameController(eraWorlds: eraWorlds, onlineWorld: onlineWorld);
-  await controller.loadClubs();
   try {
     await Firebase.initializeApp();
     controller.onlineAvailable = true;

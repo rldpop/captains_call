@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'controller.dart';
-import 'engine.dart';
 import 'models.dart';
 import 'stadiums.dart';
 import 'theme.dart';
 import 'screens/online_lobby_screen.dart';
+import 'club.dart';
 import 'transfer_screen.dart';
 import 'widgets.dart';
+
+void _openTransfers(BuildContext context) =>
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TransferScreen()));
 
 class LobbyScreen extends StatelessWidget {
   final ThemeController themeCtl;
@@ -69,36 +72,41 @@ class LobbyScreen extends StatelessWidget {
               ),
               const SizedBox(height: 18),
               _MenuCard(icon: '🖥️', title: 'Play vs System', onTap: g.startVsSystem),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: _MenuCard(
-                      icon: '💱',
-                      title: 'Transfer Market',
-                      subtitle: 'Buy & sell · ₹${money(g.club.balance)} Cr',
-                      height: 130,
-                      onTap: () =>
-                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TransferScreen())),
+              if (g.onlineAvailable) ...[
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _MenuCard(
+                        icon: '💱',
+                        title: 'Transfer Market',
+                        subtitle: g.clubOrNull == null
+                            ? 'Buy · sell · swap'
+                            : 'Buy · sell · swap · ${fmtMoney(g.wallet.balance)}',
+                        height: 130,
+                        onTap: () => _openTransfers(context),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _MenuCard(
-                      icon: '🛡️',
-                      title: 'Play with My Club',
-                      subtitle: '${g.club.squad.length} players · no purse',
-                      height: 130,
-                      onTap: () => g.startVsSystem(withClub: true),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _MenuCard(
+                        icon: '🛡️',
+                        title: 'Play with My Club',
+                        subtitle:
+                            g.clubOrNull == null ? 'Open your club first' : '${g.club.squad.length} players · no purse',
+                        height: 130,
+                        // The squad comes from the server: open the market (sign-in / load) if it isn't here yet.
+                        onTap: () => g.clubOrNull == null ? _openTransfers(context) : g.startVsSystem(withClub: true),
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              ],
               if (g.onlineAvailable) ...[
                 const SizedBox(height: 14),
                 _MenuCard(
                   icon: '🌐',
-                  title: 'Play Online (2 players)',
+                  title: 'Play Online',
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const OnlineLobbyScreen())),
                 ),
               ],

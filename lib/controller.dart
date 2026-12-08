@@ -4,7 +4,6 @@ import 'dart:async';
 import 'dart:math';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'club.dart';
 import 'engine.dart';
 import 'match_model.dart';
@@ -13,8 +12,16 @@ import 'services/backend.dart';
 enum AppPhase { lobby, squad, toss, game }
 
 const aiNames = [
-  'Royal Strikers', 'Harbour Titans', 'Desert Falcons', 'Coastal Kings', 'Mountain Warriors',
-  'Thunder Riders', 'Silver Panthers', 'Capital Lions', 'Ocean Hawks', 'Storm Chasers',
+  'Royal Strikers',
+  'Harbour Titans',
+  'Desert Falcons',
+  'Coastal Kings',
+  'Mountain Warriors',
+  'Thunder Riders',
+  'Silver Panthers',
+  'Capital Lions',
+  'Ocean Hawks',
+  'Storm Chasers',
 ];
 
 const batPlans = {
@@ -250,71 +257,93 @@ class GameController extends ChangeNotifier {
   }
 
   // ===================== my club / transfer market =====================
-  /// One club per era (players differ between eras); null until loaded or created.
+  // The server owns the wallet, daily limits and squads (functions/src/cc/club.ts); this is the
+  // app's copy of what it last reported. Every change is a callable that returns the new state.
+
+  /// Club server access; tests swap in a fake.
+  ClubApi clubApi = BackendClubApi();
+
+  /// Squads the server has sent, by era.
   final Map<int, Club> _clubs = {};
-  static String _clubKey(int era) => 'cc-club-era$era';
+
+  /// Money and today's transfer counts, shared by every era's club.
+  Wallet wallet = Wallet();
+
+  bool clubBusy = false;
+  String clubError = '';
 
   /// Matches picked only from the user's club squad (no purse: the players are already paid for).
   bool clubMode = false;
 
+  /// Set when the last online match paid a club reward, e.g. " Win reward: +₹50 L …".
+  String rewardMsg = '';
+
   ClubRules get clubRules => ClubRules(eraWorlds[eraIdx]);
 
-  /// The club for the selected era, created (with a starter squad) on first use.
-  Club get club => _clubs.putIfAbsent(eraIdx, () {
-        final c = clubRules.starter();
-        _saveClub(eraIdx, c);
-        return c;
-      });
+  /// Club features need Firebase and a Google sign-in.
+  bool get clubReady => onlineAvailable && clubApi.signedIn;
 
-  /// Restores saved clubs; call once before the app starts.
-  Future<void> loadClubs() async {
-    try {
-      final sp = await SharedPreferences.getInstance();
-      for (var i = 0; i < eraWorlds.length; i++) {
-        final c = Club.decode(sp.getString(_clubKey(i)));
-        if (c == null) continue;
-        if (ClubRules(eraWorlds[i]).prune(c) > 0) _saveClub(i, c);
-        _clubs[i] = c;
-      }
-    } catch (_) {}
+  /// The selected era's squad, or null until loaded.
+  Club? get clubOrNull => clubReady ? _clubs[eraIdx] : null;
+  Club get club => _clubs[eraIdx] ?? Club([]);
+
+  /// The wallet with today's counts (zeroed after IST midnight until the server reports again).
+  Wallet get todayWallet {
+    wallet.rollDay(DateTime.now());
+    return wallet;
   }
 
-  Future<void> _saveClub(int era, Club c) async {
+  void _applyClub(Map<String, dynamic> st) {
+    wallet = Wallet.fromServer(st);
+    _clubs[(st['era'] as num?)?.toInt() ?? eraIdx] = Club.fromServer(st);
+  }
+
+  /// Runs one club callable; returns '' or the error message.
+  Future<String> _clubCall(String fn, Map<String, dynamic> data) async {
+    if (!clubReady) return 'Sign in with Google to use your club.';
+    clubBusy = true;
+    _n();
+    var err = '';
     try {
-      final sp = await SharedPreferences.getInstance();
-      await sp.setString(_clubKey(era), c.encode());
-    } catch (_) {}
+      _applyClub(await clubApi.call(fn, {'era': eraIdx, ...data}));
+      clubError = '';
+    } catch (e) {
+      err = e is String ? e : 'Could not reach the server. Check your connection.';
+    }
+    clubBusy = false;
+    _n();
+    return err;
+  }
+
+  /// Fetches the selected era's club (the server creates a free starter squad the first time).
+  Future<void> loadClub() async {
+    final err = await _clubCall('clubGet', {});
+    if (err.isNotEmpty) {
+      clubError = err;
+      _n();
+    }
+  }
+
+  /// Google sign-in for the club; loads it on success.
+  Future<void> clubSignIn() async {
+    try {
+      if (!await clubApi.signIn()) return;
+    } catch (e) {
+      clubError = 'Sign-in failed: $e';
+      _n();
+      return;
+    }
+    await loadClub();
   }
 
   /// Buys [n] for the current era's club. Returns an error, or '' on success.
-  String buyPlayer(String n) {
-    final c = club;
-    final err = clubRules.buy(c, n);
-    if (err.isEmpty) {
-      _saveClub(eraIdx, c);
-      _n();
-    }
-    return err;
-  }
+  Future<String> buyPlayer(String n) => _clubCall('clubBuy', {'name': n});
 
-  /// Sells [n] from the current era's club; the price goes back to the balance.
-  String sellPlayer(String n) {
-    final c = club;
-    final err = clubRules.sell(c, n);
-    if (err.isEmpty) {
-      _saveClub(eraIdx, c);
-      _n();
-    }
-    return err;
-  }
+  /// Sells [n]; its full price goes back to the wallet.
+  Future<String> sellPlayer(String n) => _clubCall('clubSell', {'name': n});
 
-  /// Starts the current era's club over with a new starter squad and balance.
-  void resetClub() {
-    final c = clubRules.starter();
-    _clubs[eraIdx] = c;
-    _saveClub(eraIdx, c);
-    _n();
-  }
+  /// Swaps owned [out] for market player [inn] (same price or cheaper, no money changes hands).
+  Future<String> exchangePlayer(String out, String inn) => _clubCall('clubExchange', {'out': out, 'in': inn});
 
   /// Online and club matches pick from a fixed pool with no purse.
   bool get poolLimited => isOnline || clubMode;
@@ -322,9 +351,10 @@ class GameController extends ChangeNotifier {
   void startVsSystem({bool withClub = false}) {
     clubMode = withClub;
     aiName = aiNames[rnd.nextInt(aiNames.length)];
-    selected = [[], []];
-    final r = world.completeXIFull(selected, 1, jitter: 9, aiQuota: true);
-    selected[1] = world.orderXI(r.xi);
+    // With a club, the System picks around the user's whole squad (completeXI skips players in
+    // either list), so none of the user's players is ever taken by the opponent.
+    final r = world.completeXIFull([withClub ? club.squad.toList() : [], []], 1, jitter: 9, aiQuota: true);
+    selected = [[], world.orderXI(r.xi)];
     locked = false;
     manualOrd = false;
     swapIdx = null;
@@ -350,6 +380,7 @@ class GameController extends ChangeNotifier {
     _stopTurnTimers();
     _stopPresence();
     forfeitMsg = '';
+    rewardMsg = '';
     _seenTimeoutAt = -1;
     _resetMilestones();
     matchId = id;
@@ -442,7 +473,9 @@ class GameController extends ChangeNotifier {
       locked = lk[mySide] == true;
       onlineStatus = status == 'waiting'
           ? 'Finding an opponent…'
-          : (locked ? 'XI locked. Waiting for $oppName…' : (lk[other] == true ? '$oppName has locked their XI.' : 'Playing against $oppName — pick your XI.'));
+          : (locked
+              ? 'XI locked. Waiting for $oppName…'
+              : (lk[other] == true ? '$oppName has locked their XI.' : 'Playing against $oppName — pick your XI.'));
       _noteTimeout(d);
       _syncTurnTimers(status == 'lineup' ? 'lineup' : '', status == 'lineup' && !locked, _i(d['deadlineMs']));
       _n();
@@ -527,7 +560,9 @@ class GameController extends ChangeNotifier {
     batterOpts = null;
     if (ms.done) {
       openersOpen = false;
-      gameMsg = 'Match completed.';
+      final paid = _i(_mp(d['clubRewards'])[mySide]); // lakhs, paid by the server
+      rewardMsg = paid > 0 ? ' Club reward: +${fmtMoney(paid / 100)} added to your balance.' : '';
+      gameMsg = 'Match completed.$rewardMsg';
     } else if (type == 'openers') {
       if (mine) {
         if (!openersOpen) {
@@ -563,7 +598,8 @@ class GameController extends ChangeNotifier {
     if (syncMsg != null) gameMsg = syncMsg!;
     _noteTimeout(d);
     final myTurn = !ms.done &&
-        (((type == 'openers' || type == 'batter') && mine) || (type == 'over' && wt[userBowling ? 'bowl' : 'bat'] != true));
+        (((type == 'openers' || type == 'batter') && mine) ||
+            (type == 'over' && wt[userBowling ? 'bowl' : 'bat'] != true));
     _syncTurnTimers(ms.done ? '' : type, myTurn, _i(d['deadlineMs']));
     _n();
   }
@@ -681,8 +717,8 @@ class GameController extends ChangeNotifier {
           _callTimeout(_oppKey); // no eligible bowler on our side: let the server choose
           return;
         }
-        _flash(
-            userBowling ? '⏱ Time up — $selBowler bowls ($selBowlPlan).' : '⏱ Time up — batting $selBatPlan.', 'four', 2200);
+        _flash(userBowling ? '⏱ Time up — $selBowler bowls ($selBowlPlan).' : '⏱ Time up — batting $selBatPlan.',
+            'four', 2200);
         playOver();
     }
   }
@@ -816,6 +852,7 @@ class GameController extends ChangeNotifier {
       ff[b] = (ff[b] ?? o?.fours ?? 0) + (scored && e.runs == 4 ? 1 : 0);
       ss[b] = (ss[b] ?? o?.sixes ?? 0) + (scored && e.runs == 6 ? 1 : 0);
     }
+
     for (final e in all.take(start)) {
       acc(e);
     }
@@ -907,8 +944,14 @@ class GameController extends ChangeNotifier {
     }
     for (final o in (m['overHistory'] as List? ?? [])) {
       final x = _mp(o);
-      s.overHistory.add(OverRecord(_i(x['over']), _i(x['runs']), _i(x['wickets']), (x['bowler'] ?? '').toString(),
-          (x['batPlan'] ?? '').toString(), (x['bowlPlan'] ?? '').toString(), (x['events'] as List? ?? []).map(_ev).toList()));
+      s.overHistory.add(OverRecord(
+          _i(x['over']),
+          _i(x['runs']),
+          _i(x['wickets']),
+          (x['bowler'] ?? '').toString(),
+          (x['batPlan'] ?? '').toString(),
+          (x['bowlPlan'] ?? '').toString(),
+          (x['events'] as List? ?? []).map(_ev).toList()));
     }
     s.fow.addAll(_strs(m['fow']));
     return s;
@@ -953,7 +996,8 @@ class GameController extends ChangeNotifier {
   /// Online / club: complete the XI from the fixed pool only (keeper, 5 bowlers).
   void _autoFillOnline() {
     final sel = selected[0];
-    final rest = stableSorted(poolSource.where((n) => !sel.contains(n)), (a, b) => world.priceOf(b).compareTo(world.priceOf(a)));
+    final rest =
+        stableSorted(poolSource.where((n) => !sel.contains(n)), (a, b) => world.priceOf(b).compareTo(world.priceOf(a)));
     void add(String n) {
       if (sel.length < 11 && !sel.contains(n)) sel.add(n);
     }
@@ -1688,8 +1732,14 @@ class GameController extends ChangeNotifier {
   String ballText(BallEvent e) {
     if (e.wicket) return 'OUT! ${e.how}';
     const t = {
-      'wide': 'wide', 'noBall': 'no ball', 'dot': 'no run', 'one': '1 run', 'two': '2 runs',
-      'three': '3 runs', 'four': 'FOUR!', 'six': 'SIX!',
+      'wide': 'wide',
+      'noBall': 'no ball',
+      'dot': 'no run',
+      'one': '1 run',
+      'two': '2 runs',
+      'three': '3 runs',
+      'four': 'FOUR!',
+      'six': 'SIX!',
     };
     return t[e.outcome] ?? e.outcome;
   }
