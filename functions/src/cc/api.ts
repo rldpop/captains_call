@@ -154,12 +154,12 @@ function sideAward(g: Game, side: Side, names: string[]): number {
 }
 
 // ---------------------------------------------------------------- decision timer
-// Each online decision (openers, the over's bat plan / bowler + plan, next batter) has 30s.
+// Each online decision (openers, the over's bat plan / bowler + plan, next batter) has 30s; the XI has 60s.
 // The phones count down locally and auto-pick at 0; `deadlineMs` is the server-side backstop:
 // once it passes, either player may call ccTimeout and the server auto-picks for whoever is late.
 // The deadline also covers the time the phones spend animating the balls just played, plus a grace.
 export const DECISION_MS = 30_000;
-const XI_MS = 30_000; // picking the XI
+const XI_MS = 60_000; // picking the XI (GameController.xiSecs)
 const TOSS_MS = 5_000; // toss winner's bat/bowl call (after the coin has landed)
 export const OFFLINE_MS = 60_000; // no ping for this long = lost connection -> forfeit
 const GRACE_MS = 5_000; // network + clock differences

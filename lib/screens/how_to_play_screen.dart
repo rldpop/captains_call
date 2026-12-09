@@ -61,8 +61,8 @@ final _topics = [
         'Bowling (low-scoring) or Balanced. Pick your XI and plans to suit the ground.',
   ]),
   const _Topic('🌐', 'Playing online', [
-    'You have 30 seconds for each choice, and 5 seconds to choose bat or bowl after winning the toss. '
-        'When time runs out, a choice is made for you.',
+    'You have 1 minute to pick your XI, 30 seconds for each choice in the match, and 5 seconds to choose '
+        'bat or bowl after winning the toss. When time runs out, a choice is made for you.',
     'A player who loses connection for a minute forfeits the match.',
   ]),
   const _Topic('💡', 'Tips', [

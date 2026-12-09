@@ -97,7 +97,8 @@ class GameController extends ChangeNotifier {
   String myServerName = ''; // our team name as the server shows it to the opponent
 
   // ---- online decision timer ----
-  static const turnSecs = 30, turnWarnSecs = 10; // openers / over / batter / XI
+  static const turnSecs = 30, turnWarnSecs = 10; // openers / over / batter
+  static const xiSecs = 60; // picking the XI (XI_MS on the server)
   static const tossSecs = 5; // toss winner's bat/bowl call
   static const offlineSecs = 60; // no contact for this long = forfeit
   int? turnLeft; // seconds left for MY pending decision; null when it's not my move
@@ -566,7 +567,8 @@ class GameController extends ChangeNotifier {
               ? 'XI locked. Waiting for $oppName…'
               : (lk[other] == true ? '$oppName has locked their XI.' : 'Playing against $oppName — pick your XI.'));
       _noteTimeout(d);
-      _syncTurnTimers(status == 'lineup' ? 'lineup' : '', status == 'lineup' && !locked, _i(d['deadlineMs']));
+      _syncTurnTimers(status == 'lineup' ? 'lineup' : '', status == 'lineup' && !locked, _i(d['deadlineMs']),
+          total: xiSecs);
       _n();
       return;
     }
