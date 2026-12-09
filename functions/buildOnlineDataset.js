@@ -2,6 +2,7 @@
 //
 // Usage (from the functions folder):
 //   node buildOnlineDataset.js
+//   node buildClubCatalog.js            (then: the club prices must cover the same players)
 // Writes:
 //   ../assets/player_stats_online.json  (loaded by the app for online play)
 //   ./player_stats.json                 (loaded by the Cloud Functions, see src/cc/dataset.ts)

@@ -1,23 +1,24 @@
-import 'dart:convert';
-import 'dart:io';
 import 'package:captains_call/club.dart';
 import 'package:captains_call/controller.dart';
-import 'package:captains_call/engine.dart';
-import 'package:captains_call/models.dart';
 import 'package:captains_call/theme.dart';
 import 'package:captains_call/transfer_screen.dart';
 import 'package:captains_call/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+
+import 'club_world.dart';
+import 'fake_club_server.dart';
 
 void main() {
-  testWidgets('buy then sell through the Transfer Market page', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    World load(String a) => World(Dataset.fromJson(jsonDecode(File(a).readAsStringSync()) as Map<String, dynamic>));
-    final worlds = [for (final e in eras) load(e.asset)];
-    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last);
-    await g.loadClubs();
+  testWidgets('sign in, then exchange, buy and sell through the server', (tester) async {
+    final clubWorld = loadClubWorld();
+    final server = FakeClubServer(clubWorld);
+    final g = GameController(eraWorlds: loadEraWorlds(), onlineWorld: clubWorld, clubWorld: clubWorld)
+      ..onlineAvailable = true
+      ..clubApi = server;
+    // The balance stat in the header (a player in the list may cost the same amount).
+    Finder balance(String v) => find.descendant(
+        of: find.ancestor(of: find.text('BALANCE'), matching: find.byType(Column)).first, matching: find.text(v));
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 2.6;
     addTearDown(tester.view.reset);
@@ -26,27 +27,65 @@ void main() {
       controller: g,
       child: MaterialApp(theme: buildTheme(false), home: const TransferScreen()),
     ));
-    expect(find.text('Transfer Market'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in to open your club'), findsOneWidget);
+    await tester.tap(find.text('Sign in with Google'));
+    await tester.pumpAndSettle();
+    expect(server.calls, ['clubGet']);
     expect(find.text('My Squad ($squadMin)'), findsOneWidget);
-    // At the minimum squad size every Sell button is locked.
-    expect(find.text('Squad minimum is $squadMin'), findsWidgets);
+    expect(balance('₹0 L'), findsOneWidget); // balance starts at zero
+    expect(find.text('Your squad for online and My Club matches'), findsOneWidget);
+    // The allotted squad is listed with its card prices: one ₹12-15 Cr player, three at ₹8-12 Cr.
+    final allotted = g.club.squad.toList();
+    expect(allotted.where((n) => priceTier(clubWorld.priceOf(n)) == 'top').length, 1);
+    expect(allotted.where((n) => priceTier(clubWorld.priceOf(n)) == 'mid').length, 3);
+    expect(find.text(fmtMoney(clubWorld.priceOf(allotted.first))), findsWidgets);
 
-    // Buy the cheapest player shown in the market.
+    // The Play vs System era does not change the squad, or the players the market offers.
+    for (var era = 0; era < eras.length; era++) {
+      g.setEra(era);
+      await g.loadClub();
+      await tester.pumpAndSettle();
+      expect(g.club.squad, allotted);
+      expect(find.text('My Squad ($squadMin)'), findsOneWidget);
+    }
+    g.setEra(0); // the oldest era: most of the squad's players are not in its data
+    await tester.pumpAndSettle();
+    expect(server.sent.every((d) => !d.containsKey('era')), isTrue);
+
+    // Exchange the first player for the first offered target.
+    await tester.tap(find.text('Swap').first);
+    await tester.pumpAndSettle();
+    final before = g.club.squad.toList();
+    await tester.tap(find.byType(ListTile).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Exchange'));
+    await tester.pumpAndSettle();
+    expect(server.calls.last, 'clubExchange');
+    expect(server.exchanges, 1);
+    expect(g.club.squad, isNot(equals(before)));
+    expect(g.wallet.balance, 0);
+
+    // Online wins credit the server balance; reopening the page picks it up.
+    server.balanceL = 1000;
+    await g.loadClub();
+    await tester.pumpAndSettle();
+    expect(balance('₹10 Cr'), findsOneWidget);
+
     await tester.tap(find.text('Buy Players'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Sort'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Price ↑').last);
     await tester.pumpAndSettle();
-    final start = g.club.balance;
     await tester.tap(find.text('Buy').first);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Buy').last); // confirm dialog
     await tester.pumpAndSettle();
-    expect(g.club.squad.length, squadMin + 1);
+    expect(server.calls.last, 'clubBuy');
     final bought = g.club.squad.last;
-    expect(g.club.balance, closeTo(start - g.world.priceOf(bought), 1e-9));
-    expect(find.text('My Squad (${squadMin + 1})'), findsOneWidget);
+    expect(g.club.squad.length, squadMin + 1);
+    expect(server.balanceL, 1000 - (clubWorld.priceOf(bought) * 100).round());
 
     // Sell them back: the money returns.
     await tester.tap(find.text('My Squad (${squadMin + 1})'));
@@ -57,11 +96,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Sell').last);
     await tester.pumpAndSettle();
+    expect(server.calls.last, 'clubSell');
     expect(g.club.owns(bought), isFalse);
-    expect(g.club.balance, closeTo(start, 1e-9));
+    expect(server.balanceL, 1000);
+    expect(find.textContaining(
+        'Today: Buys 1/$maxBuysPerDay · Sells 1/$maxSellsPerDay · Exchanges 1/$maxExchangesPerDay'), findsOneWidget);
 
-    // Saved between launches.
-    final sp = await SharedPreferences.getInstance();
-    expect(Club.decode(sp.getString('cc-club-era${g.eraIdx}'))!.squad.length, squadMin);
+    // A server refusal is shown, and nothing changes locally.
+    server.sells = maxSellsPerDay;
+    expect(await g.sellPlayer(g.club.squad.first), contains('Daily sell limit'));
   });
 }

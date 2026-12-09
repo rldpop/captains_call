@@ -1,45 +1,105 @@
-// "My Club": a persistent squad you buy and sell players for, like a FIFA-style transfer market.
-// Pure rules (no Flutter) so they can be unit-tested; GameController persists and exposes it.
-import 'dart:convert';
+// "My Club": the user's squad, which they buy, sell and exchange players for, like a FIFA-style transfer market.
+// One squad per user, whatever era Play vs System is set to: it is the squad they play online and with My Club.
+// The server enforces these rules and stores the club (functions/src/cc/clubRules.ts mirrors this file);
+// the app uses them to show what is allowed before it asks. Pure Dart, so they can be unit-tested.
 import 'dart:math';
 import 'engine.dart';
-
-/// Money a brand-new club starts with, on top of its free starter squad (₹ Cr).
-const double clubStartBalance = 100;
 
 /// Squad size limits.
 const int squadMin = 15, squadMax = 25;
 
-/// Minimum players of each kind a club must always keep.
+/// Minimum players of each kind a club must keep: a transfer may not take the squad below one, or further
+/// below it (an allotted squad has 1 keeper, so it can never let that keeper go).
 /// Batters count Batters and All-rounders; bowlers count anyone who can bowl (All-rounders too).
 const int minBatters = 6, minBowlers = 6, minKeepers = 2;
 
-/// Starter players are drawn from the cheaper end of the market.
-const double _starterPriceCap = 6;
+/// Transfers allowed per day (India time).
+const int maxBuysPerDay = 5, maxSellsPerDay = 5, maxExchangesPerDay = 5;
 
+/// Online match rewards (₹ Cr), paid by the server. Only full 20-over matches pay; 5-over matches pay nothing.
+const int rewardOvers = 20;
+const double winReward = .5, lossReward = .15; // 50 lakhs / 15 lakhs
+
+/// The allotted squad: 15 players dealt at random under these rules, and always able to field a legal XI.
+///   roles:  1 keeper + 7 batters + 6 bowlers + 1 all-rounder ('wk', 'bat', 'bowl', 'all', as in [ClubRules.kind])
+///   prices: 1 player ₹12-15 Cr, 3 players over ₹8 and under ₹12 Cr, 11 players under ₹8 Cr ([priceTier])
+const allotRoles = ['wk', ...['bat', 'bat', 'bat', 'bat', 'bat', 'bat', 'bat'], ...['bowl', 'bowl', 'bowl', 'bowl', 'bowl', 'bowl'], 'all'];
+const allotTiers = ['top', 'mid', 'mid', 'mid', ...['low', 'low', 'low', 'low', 'low', 'low', 'low', 'low', 'low', 'low', 'low']];
+
+/// Price tier of a price in ₹ Cr: 'top' 12-15, 'mid' over 8 and under 12, 'low' under 8, else 'none'.
+String priceTier(double cr) => cr >= 12 && cr <= 15 ? 'top' : (cr > 8 && cr < 12 ? 'mid' : (cr < 8 ? 'low' : 'none'));
+
+/// The club price table (assets/club_catalog.json, written by functions/buildClubCatalog.js): ₹ Cr by player.
+Map<String, double> clubPricesFromJson(Map<String, dynamic> j) =>
+    {for (final e in (j['players'] as Map).entries) e.key as String: (e.value as num).toDouble() / 100};
+
+/// ₹ amount in Cr, with up to two decimals (0.15, 1.65, 20).
+String fmtCr(double v) {
+  var s = v.toStringAsFixed(2);
+  if (s.contains('.')) s = s.replaceFirst(RegExp(r'\.?0+$'), '');
+  return s == '-0' ? '0' : s;
+}
+
+/// "₹50 L" under a crore, "₹1.65 Cr" from a crore up.
+String fmtMoney(double v) => v.abs() < 1 - 1e-9 ? '₹${(v * 100).round()} L' : '₹${fmtCr(v)} Cr';
+
+/// The user's squad.
 class Club {
-  double balance;
   final List<String> squad;
-  Club(this.balance, this.squad);
+  Club(this.squad);
 
-  Map<String, dynamic> toJson() => {'balance': balance, 'squad': squad};
-
-  factory Club.fromJson(Map<String, dynamic> j) => Club(
-        (j['balance'] as num?)?.toDouble() ?? clubStartBalance,
-        ((j['squad'] as List?) ?? const []).map((e) => e.toString()).toList(),
-      );
-
-  String encode() => jsonEncode(toJson());
-  static Club? decode(String? s) {
-    if (s == null || s.isEmpty) return null;
-    try {
-      return Club.fromJson(Map<String, dynamic>.from(jsonDecode(s) as Map));
-    } catch (_) {
-      return null;
-    }
-  }
+  factory Club.fromServer(Map<String, dynamic> j) =>
+      Club(((j['squad'] as List?) ?? const []).map((e) => e.toString()).toList());
 
   bool owns(String n) => squad.contains(n);
+}
+
+/// Money and today's transfer counts, as the server last reported them.
+/// The server (functions/src/cc/club.ts) owns these: the app only displays them.
+class Wallet {
+  double balance; // ₹ Cr
+  String day; // yyyy-mm-dd (India time) the counts below belong to
+  int buys, sells, exchanges;
+
+  Wallet({this.balance = 0, this.day = '', this.buys = 0, this.sells = 0, this.exchanges = 0});
+
+  /// The server keeps money in whole lakhs.
+  factory Wallet.fromServer(Map<String, dynamic> j) => Wallet(
+        balance: ((j['balanceL'] as num?)?.toDouble() ?? 0) / 100,
+        day: (j['day'] ?? '').toString(),
+        buys: (j['buys'] as num?)?.toInt() ?? 0,
+        sells: (j['sells'] as num?)?.toInt() ?? 0,
+        exchanges: (j['exchanges'] as num?)?.toInt() ?? 0,
+      );
+
+  /// India date for [t]; daily limits reset at IST midnight, as on the server.
+  static String dayOf(DateTime t) =>
+      t.toUtc().add(const Duration(hours: 5, minutes: 30)).toIso8601String().substring(0, 10);
+
+  /// Zeroes the daily counts once the (India) date has moved on, until the server says otherwise.
+  void rollDay(DateTime now) {
+    final d = dayOf(now);
+    if (d == day) return;
+    day = d;
+    buys = sells = exchanges = 0;
+  }
+}
+
+/// Talks to the club callables (clubGet / clubBuy / clubSell / clubExchange). Each returns the
+/// club state `{balanceL, day, buys, sells, exchanges, squad}` or throws the server's message as a String.
+/// It also signs the Google account in and out, and names it for the profile and the menu.
+abstract class ClubApi {
+  bool get signedIn;
+
+  /// The signed-in account, whose club the callables return (null when signed out).
+  String? get uid;
+
+  /// The signed-in account's name and email (null when signed out or unknown).
+  String? get accountName;
+  String? get accountEmail;
+  Future<bool> signIn();
+  Future<void> signOut();
+  Future<Map<String, dynamic>> call(String fn, Map<String, dynamic> data);
 }
 
 /// Quota counts for a list of players.
@@ -48,7 +108,7 @@ class SquadCounts {
   const SquadCounts(this.total, this.batters, this.bowlers, this.keepers);
 }
 
-/// Transfer rules on top of a [World] (prices, roles).
+/// Transfer rules on top of the squad's [World]: the online players at their card prices.
 class ClubRules {
   final World w;
   const ClubRules(this.w);
@@ -61,6 +121,13 @@ class ClubRules {
   bool isBowler(String n) => w.canBowl(n);
   bool isKeeper(String n) => w.isKeeper(n);
 
+  /// Allotment role: 'wk', 'all', 'bowl' or 'bat'.
+  String kind(String n) {
+    if (isKeeper(n)) return 'wk';
+    final r = w.roleOf(n);
+    return r == 'All-rounder' ? 'all' : (r == 'Bowler' || r == 'Bowling option' ? 'bowl' : 'bat');
+  }
+
   SquadCounts counts(Iterable<String> squad) {
     int b = 0, o = 0, k = 0, t = 0;
     for (final n in squad) {
@@ -72,92 +139,116 @@ class ClubRules {
     return SquadCounts(t, b, o, k);
   }
 
-  /// Players no longer in this era's data are dropped (and refunded) when a club loads.
-  /// Returns how much was refunded.
-  double prune(Club c) {
-    double refund = 0;
-    c.squad.removeWhere((n) {
-      if (w.pmap.containsKey(n)) return false;
-      refund += 2;
-      return true;
-    });
-    final seen = <String>{};
-    c.squad.retainWhere(seen.add);
-    c.balance += refund;
-    return refund;
-  }
-
   double squadValue(Club c) => w.teamCost(c.squad);
 
-  /// What selling [n] pays back: the player's full market price.
-  double sellPrice(String n) => w.priceOf(n);
-  double buyPrice(String n) => w.priceOf(n);
+  /// Buying costs, and selling pays back, the player's full market price.
+  double price(String n) => w.priceOf(n);
+
+  /// Which minimum a transfer from [before] to [after] breaks, or ''. A squad already short of one
+  /// (an allotted squad has 1 keeper, the minimum is 2) can still change, as long as it gets no shorter.
+  String _quotaBreak(Iterable<String> before, Iterable<String> after) {
+    final b = counts(before), a = counts(after);
+    if (a.keepers < minKeepers && a.keepers < b.keepers) return 'Keeper quota ($minKeepers)';
+    if (a.bowlers < minBowlers && a.bowlers < b.bowlers) return 'Bowler quota ($minBowlers)';
+    if (a.batters < minBatters && a.batters < b.batters) return 'Batter quota ($minBatters)';
+    return '';
+  }
 
   /// Why [n] cannot be bought, or '' if it can.
-  String buyBlocker(Club c, String n) {
+  String buyBlocker(Wallet wl, Club c, String n) {
     if (c.owns(n)) return 'Already in your squad';
+    if (wl.buys >= maxBuysPerDay) return 'Daily buy limit reached ($maxBuysPerDay)';
     if (c.squad.length >= squadMax) return 'Squad full ($squadMax max)';
-    final cost = buyPrice(n);
-    if (cost > c.balance + 1e-9) return 'Need ₹${money(cost - c.balance)} Cr more';
+    final cost = price(n);
+    if (cost > wl.balance + 1e-9) return 'Need ${fmtMoney(cost - wl.balance)} more';
     return '';
   }
 
   /// Why [n] cannot be sold, or '' if it can.
-  String sellBlocker(Club c, String n) {
+  String sellBlocker(Wallet wl, Club c, String n) {
     if (!c.owns(n)) return 'Not in your squad';
+    if (wl.sells >= maxSellsPerDay) return 'Daily sell limit reached ($maxSellsPerDay)';
     if (c.squad.length <= squadMin) return 'Squad minimum is $squadMin';
-    final after = counts(c.squad.where((x) => x != n));
-    if (isKeeper(n) && after.keepers < minKeepers) return 'Keeper quota ($minKeepers)';
-    if (isBowler(n) && after.bowlers < minBowlers) return 'Bowler quota ($minBowlers)';
-    if (isBatter(n) && after.batters < minBatters) return 'Batter quota ($minBatters)';
+    return _quotaBreak(c.squad, c.squad.where((x) => x != n));
+  }
+
+  /// Why owned [out] cannot be exchanged at all today, or '' (any cheaper-or-equal target may still fail).
+  String exchangeOutBlocker(Wallet wl, Club c, String out) {
+    if (!c.owns(out)) return 'Not in your squad';
+    if (wl.exchanges >= maxExchangesPerDay) return 'Daily exchange limit reached ($maxExchangesPerDay)';
     return '';
   }
 
-  /// Returns an error, or '' after buying.
-  String buy(Club c, String n) {
-    final why = buyBlocker(c, n);
+  /// Why [out] cannot be exchanged for [inn], or '' if it can. No money changes hands:
+  /// the incoming player must cost the same or less.
+  String exchangeBlocker(Wallet wl, Club c, String out, String inn) {
+    final why = exchangeOutBlocker(wl, c, out);
     if (why.isNotEmpty) return why;
-    c.balance -= buyPrice(n);
+    if (c.owns(inn)) return 'Already in your squad';
+    if (price(inn) > price(out) + 1e-9) return 'Costs more than $out';
+    return _quotaBreak(c.squad, [...c.squad.where((x) => x != out), inn]);
+  }
+
+  /// Market players [out] could be exchanged for right now.
+  List<String> exchangeTargets(Wallet wl, Club c, String out) => [
+        for (final p in w.players)
+          if (exchangeBlocker(wl, c, out, p.name).isEmpty) p.name
+      ];
+
+  /// Returns an error, or '' after buying.
+  String buy(Wallet wl, Club c, String n) {
+    final why = buyBlocker(wl, c, n);
+    if (why.isNotEmpty) return why;
+    wl.balance -= price(n);
+    wl.buys++;
     c.squad.add(n);
     return '';
   }
 
   /// Returns an error, or '' after selling.
-  String sell(Club c, String n) {
-    final why = sellBlocker(c, n);
+  String sell(Wallet wl, Club c, String n) {
+    final why = sellBlocker(wl, c, n);
     if (why.isNotEmpty) return why;
     c.squad.remove(n);
-    c.balance += sellPrice(n);
+    wl.balance += price(n);
+    wl.sells++;
     return '';
   }
 
-  /// A brand-new club: a free starter squad of [squadMin] cheaper players that meets every quota,
-  /// plus [clubStartBalance] to spend in the market.
-  Club starter({Random? random}) {
-    final r = random ?? Random();
-    final all = w.players.map((p) => p.name).toList()..shuffle(r);
-    // Cheap players first (in random order), then the rest from cheapest up, so every era can fill it.
-    final cheap = all.where((n) => w.priceOf(n) <= _starterPriceCap).toList();
-    final dear =
-        stableSorted(all.where((n) => w.priceOf(n) > _starterPriceCap), (a, b) => w.priceOf(a).compareTo(w.priceOf(b)));
-    final order = [...cheap, ...dear];
-    final squad = <String>[];
-    void fill(bool Function(String) want, int count) {
-      for (final n in order) {
-        if (squad.length >= squadMin) return;
-        if (counts(squad.where(want)).total >= count) return;
-        if (!squad.contains(n) && want(n)) squad.add(n);
-      }
-    }
+  /// Returns an error, or '' after swapping [out] for [inn] in the same squad slot.
+  String exchange(Wallet wl, Club c, String out, String inn) {
+    final why = exchangeBlocker(wl, c, out, inn);
+    if (why.isNotEmpty) return why;
+    c.squad[c.squad.indexOf(out)] = inn;
+    wl.exchanges++;
+    return '';
+  }
 
-    fill(isKeeper, minKeepers);
-    fill((n) => w.roleOf(n) == 'Batter', minBatters);
-    fill((n) => w.roleOf(n) == 'Bowler' || w.roleOf(n) == 'Bowling option', minBowlers);
-    fill((n) => w.roleOf(n) == 'All-rounder', 2);
-    // Top up the quotas if roles were thin, then any players up to the minimum.
-    fill(isBatter, minBatters);
-    fill(isBowler, minBowlers);
-    fill((_) => true, squadMin);
-    return Club(clubStartBalance, squad);
+  /// True if the squad can field a legal XI: 11 players, among them a keeper and 5 bowling options.
+  bool canFieldXI(Iterable<String> squad) {
+    final known = squad.where(w.pmap.containsKey).toSet();
+    return known.length >= 11 && known.any(isKeeper) && known.where(isBowler).length >= 5;
+  }
+
+  /// A brand-new squad, allotted at random by [allotRoles] and [allotTiers] (the server deals the real one).
+  Club allot({Random? random}) {
+    final r = random ?? Random();
+    final pools = <String, List<String>>{};
+    for (final p in w.players) {
+      final t = priceTier(price(p.name));
+      if (t != 'none') (pools['${kind(p.name)}:$t'] ??= []).add(p.name);
+    }
+    for (var attempt = 0; attempt < 500; attempt++) {
+      // A random price tier for each role slot; a role with no player in that tier tries again.
+      final tiers = [...allotTiers]..shuffle(r);
+      final squad = <String>[];
+      for (var i = 0; i < allotRoles.length; i++) {
+        final pool = [...?pools['${allotRoles[i]}:${tiers[i]}']]..removeWhere(squad.contains);
+        if (pool.isEmpty) break;
+        squad.add(pool[r.nextInt(pool.length)]);
+      }
+      if (squad.length == allotRoles.length && canFieldXI(squad)) return Club(squad);
+    }
+    throw StateError('The market cannot fill a squad');
   }
 }

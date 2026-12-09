@@ -8,6 +8,8 @@ import { getFirestore, FieldValue, Transaction } from "firebase-admin/firestore"
 import { emptyStats, performancePoints } from "../engine";
 import { BAT_PLANS, BOWL_PLANS, rndInt } from "./world";
 import { world } from "./dataset";
+import { payMatchRewards, squadOf, clubRules } from "./club";
+import { onlineToday, onlineTodayNow, assertUnderLimit, countMatch, MAX_ONLINE_PER_DAY } from "./limits";
 import {
   Game, Side, other, newGame, applyOpeners, eligibleBowlers, remaining, startOver, runOver,
   resumeAfterBatter, coinFlip, compactFinished,
@@ -95,15 +97,16 @@ export const setTeamName = onCall(OPTS, async (req) => {
   return { name };
 });
 
-/** The dataset players this user owns (their allotted squad), with their catalog price. */
+/**
+ * The players this user may pick online: their squad (club.ts, the same squad My Club and the Transfer Market
+ * show, whatever the Play vs System era), with each player's price in lakhs.
+ */
 async function poolPrices(uid: string): Promise<Map<string, number>> {
-  const owned = await db().collection(`users/${uid}/cards`).get();
-  const refs = owned.docs.map((d) => db().doc(`catalog/${d.id}`));
-  const snaps = refs.length ? await db().getAll(...refs) : [];
+  const rules = clubRules();
   const out = new Map<string, number>();
-  for (const s of snaps) {
-    const n = world().matchName(String(s.data()?.name ?? s.id));
-    if (n) out.set(n, Number(s.data()?.price ?? 0));
+  for (const n of await squadOf(uid)) {
+    const m = world().matchName(n);
+    if (m) out.set(m, rules.priceL(m));
   }
   return out;
 }
@@ -121,7 +124,7 @@ function autoXI(pool: Map<string, number>): string[] {
   if (keeper) add(keeper);
   for (const n of rest) { if (xi.filter((x) => w.canBowl(x)).length >= 5) break; if (w.canBowl(n)) add(n); }
   for (const n of rest) add(n);
-  if (w.validate(xi)) throw new HttpsError("failed-precondition", "Allotted players cannot fill a legal XI.");
+  if (w.validate(xi)) throw new HttpsError("failed-precondition", "Your squad cannot fill a legal XI.");
   return xi;
 }
 
@@ -151,12 +154,12 @@ function sideAward(g: Game, side: Side, names: string[]): number {
 }
 
 // ---------------------------------------------------------------- decision timer
-// Each online decision (openers, the over's bat plan / bowler + plan, next batter) has 30s.
+// Each online decision (openers, the over's bat plan / bowler + plan, next batter) has 30s; the XI has 60s.
 // The phones count down locally and auto-pick at 0; `deadlineMs` is the server-side backstop:
 // once it passes, either player may call ccTimeout and the server auto-picks for whoever is late.
 // The deadline also covers the time the phones spend animating the balls just played, plus a grace.
 export const DECISION_MS = 30_000;
-const XI_MS = 30_000; // picking the XI
+const XI_MS = 60_000; // picking the XI (GameController.xiSecs)
 const TOSS_MS = 5_000; // toss winner's bat/bowl call (after the coin has landed)
 export const OFFLINE_MS = 60_000; // no ping for this long = lost connection -> forfeit
 const GRACE_MS = 5_000; // network + clock differences
@@ -185,6 +188,7 @@ function saveGame(tx: Transaction, ref: FirebaseFirestore.DocumentReference, m: 
     upd.status = "finished";
     upd.result = { winner: g.winner, title: g.resultTitle };
     upd.awards = awards;
+    upd.clubRewards = payMatchRewards(tx, m, g.winner, null); // lakhs, 20-over matches only
     upd.settled = true;
     for (const s of ["A", "B"] as Side[]) {
       tx.update(db().doc(`users/${m.players[s].uid}`), {
@@ -237,6 +241,7 @@ export const ccCreate = onCall(OPTS, async (req) => {
   const overs = Number(req.data?.overs), ground = Number(req.data?.ground);
   if (![5, 10, 20].includes(overs)) throw new HttpsError("invalid-argument", "Overs must be 5, 10 or 20.");
   if (!Number.isInteger(ground) || ground < 0 || ground >= world().venues.length) throw new HttpsError("invalid-argument", "Bad stadium.");
+  assertUnderLimit(await onlineTodayNow(uid)); // counted when someone joins (ccJoin)
   const name = await displayName(req);
   const doc = {
     status: "waiting", createdAt: FieldValue.serverTimestamp(), config: { overs, ground },
@@ -290,13 +295,24 @@ export const ccFindMatch = onCall(OPTS, async (req) => {
     // Already paired (or finished/abandoned) since last call: just report it.
     if (own && own.data()!.status !== "waiting") return { matchId: own.id, status: own.data()!.status as string, side: "A" };
 
+    // Daily limit: no new search (or pairing) once today's matches are used up.
+    const mine = await onlineToday(tx, uid);
+    assertUnderLimit(mine);
+
     const now = Date.now();
     const q = await tx.get(
       db().collection("ccMatches").where("quick", "==", true).where("status", "==", "waiting")
         .where("config.overs", "==", overs).limit(25));
-    const cand = q.docs
+    const fresh = q.docs
       .filter((d) => d.data().players?.A?.uid !== uid && now - Number(d.data().queuedAtMs ?? 0) < QUEUE_FRESH_MS)
-      .sort((a, b) => Number(a.data().queuedAtMs) - Number(b.data().queuedAtMs))[0];
+      .sort((a, b) => Number(a.data().queuedAtMs) - Number(b.data().queuedAtMs));
+    // The oldest waiting player who still has a match left today.
+    let cand: FirebaseFirestore.QueryDocumentSnapshot | undefined;
+    let theirs = 0;
+    for (const d of fresh) {
+      const n = await onlineToday(tx, d.data().players.A.uid);
+      if (n < MAX_ONLINE_PER_DAY) { cand = d; theirs = n; break; }
+    }
 
     let freeCode = "";
     if (!cand && !own) {
@@ -314,6 +330,8 @@ export const ccFindMatch = onCall(OPTS, async (req) => {
         status: "lineup", awaiting: { type: "lineup" },
         deadlineMs: now + XI_MS + GRACE_MS, seen: { A: now, B: now },
       });
+      countMatch(tx, uid, mine);
+      countMatch(tx, cand.data().players.A.uid, theirs);
       if (own) tx.delete(own.ref); // we were queued ourselves; the other player's match wins
       return { matchId: cand.id, status: "lineup", side: "B" };
     }
@@ -341,11 +359,18 @@ export const ccJoin = onCall(OPTS, async (req) => {
     if (m.players?.B?.uid === uid || m.players?.A?.uid === uid) return; // already in: idempotent
     if (m.quick) throw new HttpsError("failed-precondition", "That match is not joinable by code.");
     if (m.status !== "waiting") throw new HttpsError("failed-precondition", "That match already has two players.");
+    const mine = await onlineToday(tx, uid), theirs = await onlineToday(tx, m.players.A.uid);
+    assertUnderLimit(mine);
+    if (theirs >= MAX_ONLINE_PER_DAY) {
+      throw new HttpsError("resource-exhausted", "The other player has used up today's online matches.");
+    }
     const now = Date.now();
     tx.update(mref(id), {
       "players.B": { uid, name }, playerUids: [m.players.A.uid, uid], status: "lineup",
       deadlineMs: now + XI_MS + GRACE_MS, seen: { A: now, B: now },
     });
+    countMatch(tx, uid, mine);
+    countMatch(tx, m.players.A.uid, theirs);
   });
   return { ok: true };
 });
@@ -362,7 +387,7 @@ export const ccLineup = onCall(OPTS, async (req) => {
   if (bad) throw new HttpsError("invalid-argument", bad);
   const pool = await poolNames(uid);
   const stray = xi.find((n) => !pool.has(n));
-  if (stray) throw new HttpsError("permission-denied", `${stray} is not in your allotted squad.`);
+  if (stray) throw new HttpsError("permission-denied", `${stray} is not in your squad.`);
 
   await db().runTransaction(async (tx) => {
     const { ref, m, side } = await loadMatch(tx, id, uid);
@@ -608,6 +633,7 @@ export const ccForfeit = onCall(OPTS, async (req) => {
       const awards = { [side]: sideAward(scored, side, m.xi[side]), [o]: 0 } as Record<Side, number>;
       upd.game = clean(compactFinished(g));
       upd.awards = awards;
+      upd.clubRewards = payMatchRewards(tx, m, side, o); // the player who dropped gets nothing
       for (const s of ["A", "B"] as Side[]) {
         tx.update(db().doc(`users/${m.players[s].uid}`), {
           points: FieldValue.increment(awards[s]),

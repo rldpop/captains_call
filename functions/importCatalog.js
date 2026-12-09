@@ -1,12 +1,15 @@
 // Usage (from the functions folder):
 //   1. node buildOnlineDataset.js       -> writes functions/players.json (2015-2026 T20I eras combined)
-//   2. node importCatalog.js            -> dry run: prints ratings, price bands and a starter-feasibility report
+//   2. node buildClubCatalog.js         -> writes the club price table (functions/ and assets/club_catalog.json)
+//                                          with these same prices: the users' squads are dealt and traded from it
+//   3. node importCatalog.js            -> dry run: prints ratings, price bands and a starter-feasibility report
 //      node importCatalog.js --write    -> writes to Firestore catalog/ (needs GOOGLE_APPLICATION_CREDENTIALS)
 //      node importCatalog.js --write --prune -> also deletes catalog/ cards that are not in this file
 //                                           (e.g. the old IPL cards)
 //
 // Ratings (1-100) are derived from real stats; prices (crore) are assigned by rank so the
-// starter tiers (1 card 12-15 cr, 3 cards 8-12 cr, 11 cards under 8 cr) always have enough players.
+// squad tiers (1 card 12-15 cr, 3 cards 8-12 cr, 11 cards under 8 cr) always have enough players.
+// The Firestore catalog/ now feeds only packs (openPack) and the old card matches; squads do not use it.
 
 const fs = require("fs");
 
@@ -125,7 +128,11 @@ function buildCards(players) {
   return cards;
 }
 
-(async () => {
+// buildClubCatalog.js prices the club squads with these same cards.
+module.exports = { buildCards, roleOf, tierOf };
+if (require.main === module) main();
+
+function main() { (async () => {
   const data = JSON.parse(fs.readFileSync(FILE, "utf8"));
   const cards = buildCards(Array.isArray(data) ? data : data.players);
 
@@ -175,4 +182,4 @@ function buildCards(players) {
     }
     console.log(`Pruned ${stale.length} catalog cards not in ${FILE}`);
   }
-})().catch((e) => { console.error(e); process.exit(1); });
+})().catch((e) => { console.error(e); process.exit(1); }); }

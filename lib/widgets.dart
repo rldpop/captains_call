@@ -507,9 +507,11 @@ class BowlCard extends StatelessWidget {
 }
 
 // ======================= player record popup =======================
-Future<void> showPlayerInfo(BuildContext context, GameController g, String name) {
+/// [world] is the data the player comes from (default: the current match's).
+Future<void> showPlayerInfo(BuildContext context, GameController g, String name, {World? world}) {
   final p = context.pal;
-  final pl = g.world.pmap[name];
+  final w = world ?? g.world;
+  final pl = w.pmap[name];
   Widget box(String v, String l) => Container(
         padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
         decoration: BoxDecoration(color: p.panel2, border: Border.all(color: p.line), borderRadius: BorderRadius.circular(10)),
@@ -630,7 +632,7 @@ Future<void> showPlayerInfo(BuildContext context, GameController g, String name)
                         Text(name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
                         if (pl != null) Pill(pl.role, color: p.muted),
                         if (pl != null && pl.keeper) Pill('Keeper', color: p.muted),
-                        Pill('₹${money(g.world.priceOf(name))} Cr', color: p.orange),
+                        Pill('₹${money(w.priceOf(name))} Cr', color: p.orange),
                       ]),
                       if (pl == null)
                         Text('No detailed records available for this player.', style: TextStyle(color: p.muted))

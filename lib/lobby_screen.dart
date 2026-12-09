@@ -1,22 +1,53 @@
 import 'package:flutter/material.dart';
+import 'club.dart';
 import 'controller.dart';
-import 'engine.dart';
 import 'models.dart';
 import 'stadiums.dart';
 import 'theme.dart';
+import 'screens/app_menu.dart';
 import 'screens/online_lobby_screen.dart';
-import 'transfer_screen.dart';
+import 'screens/vs_system_screen.dart';
 import 'widgets.dart';
 
-class LobbyScreen extends StatelessWidget {
+/// What the Play Online card says under its title.
+String _onlineSubtitle(GameController g) {
+  if (!g.onlineAvailable) return 'Not available on this device';
+  if (!g.clubReady) return 'Sign in · My Club · Transfer Market';
+  final c = g.clubOrNull;
+  if (c == null) return g.clubBusy ? 'Loading your club…' : 'My Club · Transfer Market';
+  return 'My Club · ${c.squad.length} players · ${fmtMoney(g.wallet.balance)}';
+}
+
+/// Home: Play vs System or Play Online; each opens its own page with the match settings.
+/// The ☰ menu has Profile, the theme, How to play and sign in / out.
+class LobbyScreen extends StatefulWidget {
   final ThemeController themeCtl;
   const LobbyScreen({super.key, required this.themeCtl});
+
+  @override
+  State<LobbyScreen> createState() => _LobbyScreenState();
+}
+
+class _LobbyScreenState extends State<LobbyScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Signed in from an earlier launch: fetch the club so the Play Online card can show the balance.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final g = GameScope.of(context);
+      if (g.clubReady && g.clubOrNull == null && !g.clubBusy) g.loadClub();
+    });
+  }
+
+  void _open(Widget page) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
 
   @override
   Widget build(BuildContext context) {
     final g = GameScope.of(context);
     final p = context.pal;
     return Scaffold(
+      drawer: AppMenu(themeCtl: widget.themeCtl),
       body: SafeArea(
         child: Narrow(
           max: 720,
@@ -25,84 +56,46 @@ class LobbyScreen extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const SizedBox(width: 44),
-                  const Expanded(child: _BrandHeader()),
                   SizedBox(
                     width: 44,
                     height: 44,
-                    child: IconButton(
-                      tooltip: 'Toggle theme',
-                      style: IconButton.styleFrom(
-                        backgroundColor: p.panel2,
-                        side: BorderSide(color: p.line),
+                    child: Builder(
+                      builder: (context) => IconButton(
+                        tooltip: 'Menu',
+                        style: IconButton.styleFrom(
+                          backgroundColor: p.panel2,
+                          side: BorderSide(color: p.line),
+                        ),
+                        onPressed: () => Scaffold.of(context).openDrawer(),
+                        icon: Icon(Icons.menu, color: p.text),
                       ),
-                      onPressed: themeCtl.toggle,
-                      icon: Text(themeCtl.dark ? '🌙' : '☀️', style: const TextStyle(fontSize: 20)),
                     ),
                   ),
+                  const Expanded(child: _BrandHeader()),
+                  const SizedBox(width: 44),
                 ],
               ),
               Padding(
-                padding: const EdgeInsets.only(top: 4, bottom: 18),
+                padding: const EdgeInsets.only(top: 4, bottom: 22),
                 child: Text(
-                  'Build an XI on a ₹100 Cr purse and outthink the system',
+                  'Pick your XI, make the calls and outthink your opponent',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: p.muted),
                 ),
               ),
-              const SmallLabel('Overs per innings'),
-              const SizedBox(height: 4),
-              OversPicker(g),
-              const SizedBox(height: 12),
-              const SmallLabel('Era (Play vs System)'),
-              const SizedBox(height: 4),
-              _Eras(g),
-              const SizedBox(height: 12),
-              const SmallLabel('Stadium'),
-              const SizedBox(height: 4),
-              StadiumPicker(
-                key: ValueKey('era-${g.eraIdx}'),
-                venues: g.world.venues,
-                leaguePar: g.world.leaguePar,
-                selected: g.groundIdx,
-                onSelect: g.setGround,
+              _MenuCard(
+                icon: '🖥️',
+                title: 'Play vs System',
+                subtitle: 'Pick an era · build an XI on a ₹100 Cr purse',
+                onTap: () => _open(const VsSystemScreen()),
               ),
-              const SizedBox(height: 18),
-              _MenuCard(icon: '🖥️', title: 'Play vs System', onTap: g.startVsSystem),
               const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: _MenuCard(
-                      icon: '💱',
-                      title: 'Transfer Market',
-                      subtitle: 'Buy & sell · ₹${money(g.club.balance)} Cr',
-                      height: 130,
-                      onTap: () =>
-                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TransferScreen())),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _MenuCard(
-                      icon: '🛡️',
-                      title: 'Play with My Club',
-                      subtitle: '${g.club.squad.length} players · no purse',
-                      height: 130,
-                      onTap: () => g.startVsSystem(withClub: true),
-                    ),
-                  ),
-                ],
+              _MenuCard(
+                icon: '🌐',
+                title: 'Play Online',
+                subtitle: _onlineSubtitle(g),
+                onTap: g.onlineAvailable ? () => _open(const OnlineLobbyScreen()) : null,
               ),
-              if (g.onlineAvailable) ...[
-                const SizedBox(height: 14),
-                _MenuCard(
-                  icon: '🌐',
-                  title: 'Play Online (2 players)',
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const OnlineLobbyScreen())),
-                ),
-              ],
-              const SizedBox(height: 14),
             ],
           ),
         ),
@@ -162,49 +155,56 @@ class _BrandHeader extends StatelessWidget {
   }
 }
 
+/// A big home-page button; greyed out when [onTap] is null.
 class _MenuCard extends StatelessWidget {
   final String icon, title;
   final String? subtitle;
-  final double height;
-  final VoidCallback onTap;
-  const _MenuCard({required this.icon, required this.title, required this.onTap, this.subtitle, this.height = 170});
+  final VoidCallback? onTap;
+  const _MenuCard({required this.icon, required this.title, required this.onTap, this.subtitle});
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: onTap,
-        child: Ink(
-          height: height,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: p.green),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [p.green.withOpacity(.20), p.panel],
-            ),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(icon, style: TextStyle(fontSize: height < 150 ? 34 : 46)),
-              SizedBox(height: height < 150 ? 6 : 10),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(title, style: TextStyle(fontSize: height < 150 ? 16 : 19, fontWeight: FontWeight.w800)),
-                ),
+    return Opacity(
+      opacity: onTap == null ? .5 : 1,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap,
+          child: Ink(
+            height: 170,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: p.green),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [p.green.withValues(alpha: .20), p.panel],
               ),
-              if (subtitle != null)
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(icon, style: const TextStyle(fontSize: 46)),
+                const SizedBox(height: 10),
                 Padding(
-                  padding: const EdgeInsets.only(top: 3),
-                  child: Text(subtitle!, style: TextStyle(fontSize: 11.5, color: p.muted, fontWeight: FontWeight.w600)),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                  ),
                 ),
-            ],
+                if (subtitle != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 3, 12, 0),
+                    child: Text(subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 11.5, color: p.muted, fontWeight: FontWeight.w600)),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -212,9 +212,8 @@ class _MenuCard extends StatelessWidget {
   }
 }
 
-/// Era cards for Play vs System; the selected era's player and venue data is used.
-/// Match length: 20 or 5 overs per innings, as two cards. Shared by the home and online pages,
-/// so both show the same choice. [enabled] false greys it out (e.g. while searching online).
+/// Match length: 20 or 5 overs per innings, as two cards. Shared by the Play vs System and Play Online
+/// pages, so both show the same choice. [enabled] false greys it out (e.g. while searching online).
 class OversPicker extends StatelessWidget {
   final GameController g;
   final bool enabled;
@@ -264,9 +263,10 @@ class OversPicker extends StatelessWidget {
   }
 }
 
-class _Eras extends StatelessWidget {
+/// Era cards for Play vs System; the selected era's player data is used.
+class EraPicker extends StatelessWidget {
   final GameController g;
-  const _Eras(this.g);
+  const EraPicker(this.g, {super.key});
   @override
   Widget build(BuildContext context) {
     final p = context.pal;

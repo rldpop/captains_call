@@ -5,6 +5,8 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
+import '../club.dart';
+
 class PlayerCard {
   final String id;
   final String name;
@@ -73,7 +75,7 @@ class Backend {
     }
   }
 
-    static bool get isAnonymous => _auth.currentUser?.isAnonymous ?? false;
+  static bool get isAnonymous => _auth.currentUser?.isAnonymous ?? false;
   static String? get email => _auth.currentUser?.email;
 
   /// The signed-in Google account's name (null for anonymous / no name).
@@ -134,14 +136,13 @@ class Backend {
     await _auth.signOut();
   }
 
-
-
   static Future<Map<String, dynamic>> call(String name, [Map<String, dynamic> data = const {}]) async {
     final res = await _fn.httpsCallable(name).call(data);
     return Map<String, dynamic>.from(res.data as Map);
   }
 
-  /// Returns true if the profile and starter squad were just created.
+  /// Creates the profile the first time, and makes sure the user has their squad (the server allots it the
+  /// first time; the app reads it with clubGet). Returns true if the profile was just created.
   static Future<bool> registerUser(String displayName) async {
     final r = await call('registerUser', {'displayName': displayName.trim()});
     return r['created'] == true;
@@ -182,6 +183,7 @@ class Backend {
   // `teamName`: the name the player entered; empty -> the server uses their Google name.
   static Future<String> ccCreate(int overs, int ground, {String teamName = ''}) async =>
       (await call('ccCreate', {'overs': overs, 'ground': ground, 'teamName': teamName}))['matchId'] as String;
+
   /// Random online opponent, no code. Returns {matchId, status ('waiting'|'lineup'), side ('A'|'B')}.
   /// While 'waiting', call again every ~15s with the returned matchId (keeps you in the queue).
   static Future<({String id, String status, String side})> ccFindMatch(int overs, int ground,
@@ -190,6 +192,7 @@ class Backend {
         {'overs': overs, 'ground': ground, 'teamName': teamName, if (matchId != null) 'matchId': matchId});
     return (id: r['matchId'] as String, status: r['status'] as String, side: r['side'] as String);
   }
+
   static Future<void> ccJoin(String id, {String teamName = ''}) =>
       call('ccJoin', {'matchId': id.trim().toUpperCase(), 'teamName': teamName});
   static Future<void> ccLineup(String id, List<String> xi) => call('ccLineup', {'matchId': id, 'xi': xi});
@@ -199,11 +202,24 @@ class Backend {
       call('ccOver', {'matchId': id, 'plan': plan, if (bowler != null) 'bowler': bowler});
   static Future<void> ccBatter(String id, String batter) => call('ccBatter', {'matchId': id, 'batter': batter});
   static Future<void> ccLeave(String id) => call('ccLeave', {'matchId': id});
+
+  /// Online matches a player may start per day (India time); enforced by the server (functions/src/cc/limits.ts).
+  static const maxOnlineMatchesPerDay = 20;
+
+  /// Online matches this player has started today (0 after IST midnight).
+  static Future<int> onlineMatchesToday() async {
+    final d = (await _db.doc('users/$uid/limits/online').get()).data();
+    if (d == null || d['day'] != Wallet.dayOf(DateTime.now())) return 0;
+    return (d['matches'] as num?)?.toInt() ?? 0;
+  }
+
   /// Decision timer ran out on the server: it auto-picks for whoever is late.
   /// Returns {done: bool, waitMs?: int (if called early), timedOut?: [sides]}.
   static Future<Map<String, dynamic>> ccTimeout(String id) => call('ccTimeout', {'matchId': id});
+
   /// "Still here" heartbeat (every ~15s). Returns {now: server ms, status}.
   static Future<Map<String, dynamic>> ccPing(String id) => call('ccPing', {'matchId': id});
+
   /// Claim the win when the opponent has been unreachable for a minute. {done, waitMs?}
   static Future<Map<String, dynamic>> ccForfeit(String id) => call('ccForfeit', {'matchId': id});
 
@@ -213,17 +229,14 @@ class Backend {
   static Future<Map<String, dynamic>> submitBall(String matchId, int ballNo, String choice) =>
       call('submitBall', {'matchId': matchId, 'ballNo': ballNo, 'choice': choice});
 
-  static Stream<DocumentSnapshot<Map<String, dynamic>>> matchStream(String id) =>
-      _db.doc('matches/$id').snapshots();
+  static Stream<DocumentSnapshot<Map<String, dynamic>>> matchStream(String id) => _db.doc('matches/$id').snapshots();
 
   /// Most recent balls first (document ids are zero-padded ball numbers).
-  static Stream<QuerySnapshot<Map<String, dynamic>>> ballsStream(String id) => _db
-      .collection('matches/$id/balls')
-      .orderBy(FieldPath.documentId, descending: true)
-      .limit(12)
-      .snapshots();
+  static Stream<QuerySnapshot<Map<String, dynamic>>> ballsStream(String id) =>
+      _db.collection('matches/$id/balls').orderBy(FieldPath.documentId, descending: true).limit(12).snapshots();
 
-  /// Loads profile, default team and all owned cards. Null if the user is not registered yet.
+  /// Loads profile, default team and all owned cards (the old card squad, used only by the backend test
+  /// screen: online play and My Club use the club squad). Null if the user is not registered yet.
   static Future<MySquad?> loadSquad() async {
     final u = await _db.doc('users/$uid').get();
     if (!u.exists) return null;
@@ -254,5 +267,37 @@ class Backend {
       bench: bench,
       bowlingOrder: List<String>.from(team['bowlingOrder'] ?? const []),
     );
+  }
+}
+
+/// The club callables on Cloud Functions (functions/src/cc/club.ts). Needs a Google sign-in,
+/// like online play, so the club follows the account rather than the phone.
+class BackendClubApi implements ClubApi {
+  @override
+  bool get signedIn => Backend.signedIn && !Backend.isAnonymous;
+
+  @override
+  String? get uid => signedIn ? Backend.uid : null;
+
+  @override
+  String? get accountName => signedIn ? Backend.googleName : null;
+
+  @override
+  String? get accountEmail => signedIn ? Backend.email : null;
+
+  @override
+  Future<bool> signIn() => Backend.signInWithGoogle();
+
+  @override
+  Future<void> signOut() => Backend.signOut();
+
+  @override
+  Future<Map<String, dynamic>> call(String fn, Map<String, dynamic> data) async {
+    try {
+      final res = await Backend._fn.httpsCallable(fn).call(data);
+      return Map<String, dynamic>.from(res.data as Map);
+    } on FirebaseFunctionsException catch (e) {
+      throw e.message ?? e.code;
+    }
   }
 }

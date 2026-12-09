@@ -4,17 +4,25 @@ import 'dart:async';
 import 'dart:math';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'club.dart';
 import 'engine.dart';
 import 'match_model.dart';
 import 'services/backend.dart';
+import 'stadiums.dart';
 
 enum AppPhase { lobby, squad, toss, game }
 
 const aiNames = [
-  'Royal Strikers', 'Harbour Titans', 'Desert Falcons', 'Coastal Kings', 'Mountain Warriors',
-  'Thunder Riders', 'Silver Panthers', 'Capital Lions', 'Ocean Hawks', 'Storm Chasers',
+  'Royal Strikers',
+  'Harbour Titans',
+  'Desert Falcons',
+  'Coastal Kings',
+  'Mountain Warriors',
+  'Thunder Riders',
+  'Silver Panthers',
+  'Capital Lions',
+  'Ocean Hawks',
+  'Storm Chasers',
 ];
 
 const batPlans = {
@@ -62,16 +70,22 @@ const eras = [
 const defaultEra = 2;
 
 class GameController extends ChangeNotifier {
-  GameController({required this.eraWorlds, required this.onlineWorld});
+  GameController({required this.eraWorlds, required this.onlineWorld, World? clubWorld})
+      : clubWorld = clubWorld ?? onlineWorld;
 
   /// One World per entry of [eras]; used by Play vs System.
   final List<World> eraWorlds;
 
-  /// Online matches keep using the server's player catalog data.
+  /// Online matches use the server's data: the online players at their card prices.
   final World onlineWorld;
 
+  /// The user's squad (My Club) comes from the online players, at the same card prices, whatever the era:
+  /// the Transfer Market and My Club matches use this, on the vs System stadiums.
+  final World clubWorld;
+
+  /// The Play vs System era. It changes only Play vs System: never the user's squad.
   int eraIdx = defaultEra;
-  World get world => isOnline ? onlineWorld : eraWorlds[eraIdx];
+  World get world => isOnline ? onlineWorld : (clubMode ? clubWorld : eraWorlds[eraIdx]);
 
   AppPhase phase = AppPhase.lobby;
 
@@ -79,12 +93,12 @@ class GameController extends ChangeNotifier {
   bool onlineAvailable = false;
   String? matchId;
   String mySide = 'A';
-  List<String> onlinePool = []; // the allotted players this user may pick from
   String oppName = '', onlineStatus = '';
   String myServerName = ''; // our team name as the server shows it to the opponent
 
   // ---- online decision timer ----
-  static const turnSecs = 30, turnWarnSecs = 10; // openers / over / batter / XI
+  static const turnSecs = 30, turnWarnSecs = 10; // openers / over / batter
+  static const xiSecs = 60; // picking the XI (XI_MS on the server)
   static const tossSecs = 5; // toss winner's bat/bowl call
   static const offlineSecs = 60; // no contact for this long = forfeit
   int? turnLeft; // seconds left for MY pending decision; null when it's not my move
@@ -242,6 +256,18 @@ class GameController extends ChangeNotifier {
     _n();
   }
 
+  /// My Club matches are played on the vs System stadiums, but the Play Online page picks from the online
+  /// data's venues: sets [groundIdx] to the stadium picked there, found by name.
+  void useOnlineGroundForClub() {
+    final from = onlineWorld.venues, to = clubWorld.venues;
+    if (from.isEmpty || to.isEmpty) return;
+    final v = from[onlineGroundIdx.clamp(0, from.length - 1)];
+    final f = featuredFor(v);
+    var i = f == null ? -1 : to.indexWhere((t) => t.name.toLowerCase().contains(f.key));
+    if (i < 0) i = to.indexWhere((t) => t.name == v.name);
+    if (i >= 0 && i != groundIdx) setGround(i);
+  }
+
   void setEra(int v) {
     if (v == eraIdx) return;
     eraIdx = v;
@@ -250,81 +276,174 @@ class GameController extends ChangeNotifier {
   }
 
   // ===================== my club / transfer market =====================
-  /// One club per era (players differ between eras); null until loaded or created.
-  final Map<int, Club> _clubs = {};
-  static String _clubKey(int era) => 'cc-club-era$era';
+  // The server owns the wallet, daily limits and the user's squad (functions/src/cc/club.ts); this is the
+  // app's copy of what it last reported. Every change is a callable that returns the new state.
+  // There is one squad: the one the user plays online and with My Club. The era does not change it.
+  // Both kinds of match load it from the server just before they start ([loadSquadPool]), so they always
+  // play the same, current squad: never an older copy, or one left over from another account.
+
+  /// Club server access; tests swap in a fake.
+  ClubApi clubApi = BackendClubApi();
+
+  /// The squad the server last sent, and the account it belongs to.
+  Club? _club;
+  String? _clubUid;
+
+  /// Money and today's transfer counts.
+  Wallet wallet = Wallet();
+
+  bool clubBusy = false;
+  String clubError = '';
 
   /// Matches picked only from the user's club squad (no purse: the players are already paid for).
   bool clubMode = false;
 
-  ClubRules get clubRules => ClubRules(eraWorlds[eraIdx]);
+  /// Online and My Club matches: the user's squad, as the server sent it when the match started.
+  /// These are the only players the user may pick.
+  List<String> squadPool = [];
 
-  /// The club for the selected era, created (with a starter squad) on first use.
-  Club get club => _clubs.putIfAbsent(eraIdx, () {
-        final c = clubRules.starter();
-        _saveClub(eraIdx, c);
-        return c;
-      });
+  /// Set when the last online match paid a club reward, e.g. " Win reward: +₹50 L …".
+  String rewardMsg = '';
 
-  /// Restores saved clubs; call once before the app starts.
-  Future<void> loadClubs() async {
+  ClubRules get clubRules => ClubRules(clubWorld);
+
+  /// Club features need Firebase and a Google sign-in.
+  bool get clubReady => onlineAvailable && clubApi.signedIn;
+
+  /// The signed-in user's squad, or null until it has come from the server for this account.
+  Club? get clubOrNull => clubReady && _clubUid == clubApi.uid ? _club : null;
+  Club get club => clubOrNull ?? Club([]);
+
+  /// The wallet with today's counts (zeroed after IST midnight until the server reports again).
+  Wallet get todayWallet {
+    wallet.rollDay(DateTime.now());
+    return wallet;
+  }
+
+  void _applyClub(Map<String, dynamic> st, String? uid) {
+    wallet = Wallet.fromServer(st);
+    _club = Club.fromServer(st);
+    _clubUid = uid;
+  }
+
+  /// Runs one club callable; returns '' or the error message.
+  Future<String> _clubCall(String fn, Map<String, dynamic> data) async {
+    if (!clubReady) return 'Sign in with Google to use your club.';
+    final uid = clubApi.uid;
+    clubBusy = true;
+    _n();
+    var err = '';
     try {
-      final sp = await SharedPreferences.getInstance();
-      for (var i = 0; i < eraWorlds.length; i++) {
-        final c = Club.decode(sp.getString(_clubKey(i)));
-        if (c == null) continue;
-        if (ClubRules(eraWorlds[i]).prune(c) > 0) _saveClub(i, c);
-        _clubs[i] = c;
+      final st = await clubApi.call(fn, data);
+      if (clubApi.uid == uid) {
+        _applyClub(st, uid);
+        clubError = '';
+      } else {
+        err = 'You switched accounts. Please try again.'; // the reply is the other account's club
       }
-    } catch (_) {}
+    } catch (e) {
+      err = e is String ? e : 'Could not reach the server. Check your connection.';
+    }
+    clubBusy = false;
+    _n();
+    return err;
   }
 
-  Future<void> _saveClub(int era, Club c) async {
-    try {
-      final sp = await SharedPreferences.getInstance();
-      await sp.setString(_clubKey(era), c.encode());
-    } catch (_) {}
-  }
-
-  /// Buys [n] for the current era's club. Returns an error, or '' on success.
-  String buyPlayer(String n) {
-    final c = club;
-    final err = clubRules.buy(c, n);
-    if (err.isEmpty) {
-      _saveClub(eraIdx, c);
+  /// Fetches the club: wallet and squad (the server allots the squad the first time).
+  /// Returns '' or the error message, which is also kept in [clubError].
+  Future<String> loadClub() async {
+    final err = await _clubCall('clubGet', {});
+    if (err.isNotEmpty) {
+      clubError = err;
       _n();
     }
     return err;
   }
 
-  /// Sells [n] from the current era's club; the price goes back to the balance.
-  String sellPlayer(String n) {
-    final c = club;
-    final err = clubRules.sell(c, n);
-    if (err.isEmpty) {
-      _saveClub(eraIdx, c);
-      _n();
-    }
-    return err;
-  }
-
-  /// Starts the current era's club over with a new starter squad and balance.
-  void resetClub() {
-    final c = clubRules.starter();
-    _clubs[eraIdx] = c;
-    _saveClub(eraIdx, c);
+  /// Signed out: forget the account's club, so nothing of it shows until the next account's arrives.
+  void forgetClub() {
+    _club = null;
+    _clubUid = null;
+    wallet = Wallet();
+    clubError = '';
     _n();
   }
+
+  /// Signs out of Google and forgets the account's club and team name. Throws if sign-out fails.
+  Future<void> signOut() async {
+    try {
+      await clubApi.signOut();
+    } finally {
+      myName = '';
+      forgetClub();
+    }
+  }
+
+  /// Google sign-in for the club; loads it on success.
+  Future<void> clubSignIn() async {
+    try {
+      if (!await clubApi.signIn()) return;
+    } catch (e) {
+      clubError = 'Sign-in failed: $e';
+      _n();
+      return;
+    }
+    await loadClub();
+  }
+
+  /// Buys [n] into the squad. Returns an error, or '' on success.
+  Future<String> buyPlayer(String n) => _clubCall('clubBuy', {'name': n});
+
+  /// Sells [n]; its full price goes back to the wallet.
+  Future<String> sellPlayer(String n) => _clubCall('clubSell', {'name': n});
+
+  /// Swaps owned [out] for market player [inn] (same price or cheaper, no money changes hands).
+  Future<String> exchangePlayer(String out, String inn) => _clubCall('clubExchange', {'out': out, 'in': inn});
 
   /// Online and club matches pick from a fixed pool with no purse.
   bool get poolLimited => isOnline || clubMode;
 
-  void startVsSystem({bool withClub = false}) {
-    clubMode = withClub;
+  /// Loads the user's squad from the server and returns it as player names in [w]: the pool for an online
+  /// or My Club match. Both start through here, so they always play the same squad, as it is on the server
+  /// now. Throws the reason it cannot be played, as a String.
+  Future<List<String>> loadSquadPool(World w) async {
+    final err = await loadClub();
+    if (err.isNotEmpty) throw err;
+    final squad = club.squad;
+    final names = <String>[];
+    for (final p in squad) {
+      final n = w.matchName(p);
+      if (n != null && !names.contains(n)) names.add(n);
+    }
+    if (names.length < 11) throw 'Only ${names.length} of your ${squad.length} players match the game data.';
+    return names;
+  }
+
+  /// Play with My Club: loads the squad from the server, as an online match does, then starts against the
+  /// System on the club data, whatever the era. Returns '' or why the match could not start.
+  Future<String> startClubMatch() async {
+    final List<String> pool;
+    try {
+      pool = await loadSquadPool(clubWorld);
+    } catch (e) {
+      return '$e';
+    }
+    if (phase == AppPhase.lobby) _startVsSystem(pool); // unless another game started while it loaded
+    return '';
+  }
+
+  /// Play vs System: the selected era's players, on a ₹100 Cr purse.
+  void startVsSystem() => _startVsSystem(null);
+
+  /// A match against the System. [pool] is the user's squad for a My Club match, or null for Play vs System.
+  void _startVsSystem(List<String>? pool) {
+    clubMode = pool != null;
+    squadPool = pool ?? [];
     aiName = aiNames[rnd.nextInt(aiNames.length)];
-    selected = [[], []];
-    final r = world.completeXIFull(selected, 1, jitter: 9, aiQuota: true);
-    selected[1] = world.orderXI(r.xi);
+    // With a club, the System picks around the user's whole squad (completeXI skips players in
+    // either list), so none of the user's players is ever taken by the opponent.
+    final r = world.completeXIFull([squadPool, []], 1, jitter: 9, aiQuota: true);
+    selected = [[], world.orderXI(r.xi)];
     locked = false;
     manualOrd = false;
     swapIdx = null;
@@ -344,17 +463,19 @@ class GameController extends ChangeNotifier {
   int _i(dynamic v) => (v as num?)?.toInt() ?? 0;
   String _err(Object e) => e is FirebaseFunctionsException ? (e.message ?? e.code) : '$e';
 
-  /// Same squad screen as vs System, but the pool is only the user's allotted players.
+  /// Same squad screen as vs System, but the pool is only the user's squad ([pool], from [loadSquadPool]).
   void startOnline({required String id, required String side, required List<String> pool}) {
     _sub?.cancel();
     _stopTurnTimers();
     _stopPresence();
     forfeitMsg = '';
+    rewardMsg = '';
     _seenTimeoutAt = -1;
     _resetMilestones();
     matchId = id;
     mySide = side;
-    onlinePool = pool;
+    clubMode = false;
+    squadPool = pool;
     oppName = '';
     myServerName = '';
     onlineStatus = 'Opponent found — pick your XI.';
@@ -442,9 +563,12 @@ class GameController extends ChangeNotifier {
       locked = lk[mySide] == true;
       onlineStatus = status == 'waiting'
           ? 'Finding an opponent…'
-          : (locked ? 'XI locked. Waiting for $oppName…' : (lk[other] == true ? '$oppName has locked their XI.' : 'Playing against $oppName — pick your XI.'));
+          : (locked
+              ? 'XI locked. Waiting for $oppName…'
+              : (lk[other] == true ? '$oppName has locked their XI.' : 'Playing against $oppName — pick your XI.'));
       _noteTimeout(d);
-      _syncTurnTimers(status == 'lineup' ? 'lineup' : '', status == 'lineup' && !locked, _i(d['deadlineMs']));
+      _syncTurnTimers(status == 'lineup' ? 'lineup' : '', status == 'lineup' && !locked, _i(d['deadlineMs']),
+          total: xiSecs);
       _n();
       return;
     }
@@ -527,7 +651,9 @@ class GameController extends ChangeNotifier {
     batterOpts = null;
     if (ms.done) {
       openersOpen = false;
-      gameMsg = 'Match completed.';
+      final paid = _i(_mp(d['clubRewards'])[mySide]); // lakhs, paid by the server
+      rewardMsg = paid > 0 ? ' Club reward: +${fmtMoney(paid / 100)} added to your balance.' : '';
+      gameMsg = 'Match completed.$rewardMsg';
     } else if (type == 'openers') {
       if (mine) {
         if (!openersOpen) {
@@ -563,7 +689,8 @@ class GameController extends ChangeNotifier {
     if (syncMsg != null) gameMsg = syncMsg!;
     _noteTimeout(d);
     final myTurn = !ms.done &&
-        (((type == 'openers' || type == 'batter') && mine) || (type == 'over' && wt[userBowling ? 'bowl' : 'bat'] != true));
+        (((type == 'openers' || type == 'batter') && mine) ||
+            (type == 'over' && wt[userBowling ? 'bowl' : 'bat'] != true));
     _syncTurnTimers(ms.done ? '' : type, myTurn, _i(d['deadlineMs']));
     _n();
   }
@@ -681,8 +808,8 @@ class GameController extends ChangeNotifier {
           _callTimeout(_oppKey); // no eligible bowler on our side: let the server choose
           return;
         }
-        _flash(
-            userBowling ? '⏱ Time up — $selBowler bowls ($selBowlPlan).' : '⏱ Time up — batting $selBatPlan.', 'four', 2200);
+        _flash(userBowling ? '⏱ Time up — $selBowler bowls ($selBowlPlan).' : '⏱ Time up — batting $selBatPlan.',
+            'four', 2200);
         playOver();
     }
   }
@@ -816,6 +943,7 @@ class GameController extends ChangeNotifier {
       ff[b] = (ff[b] ?? o?.fours ?? 0) + (scored && e.runs == 4 ? 1 : 0);
       ss[b] = (ss[b] ?? o?.sixes ?? 0) + (scored && e.runs == 6 ? 1 : 0);
     }
+
     for (final e in all.take(start)) {
       acc(e);
     }
@@ -907,8 +1035,14 @@ class GameController extends ChangeNotifier {
     }
     for (final o in (m['overHistory'] as List? ?? [])) {
       final x = _mp(o);
-      s.overHistory.add(OverRecord(_i(x['over']), _i(x['runs']), _i(x['wickets']), (x['bowler'] ?? '').toString(),
-          (x['batPlan'] ?? '').toString(), (x['bowlPlan'] ?? '').toString(), (x['events'] as List? ?? []).map(_ev).toList()));
+      s.overHistory.add(OverRecord(
+          _i(x['over']),
+          _i(x['runs']),
+          _i(x['wickets']),
+          (x['bowler'] ?? '').toString(),
+          (x['batPlan'] ?? '').toString(),
+          (x['bowlPlan'] ?? '').toString(),
+          (x['events'] as List? ?? []).map(_ev).toList()));
     }
     s.fow.addAll(_strs(m['fow']));
     return s;
@@ -953,7 +1087,8 @@ class GameController extends ChangeNotifier {
   /// Online / club: complete the XI from the fixed pool only (keeper, 5 bowlers).
   void _autoFillOnline() {
     final sel = selected[0];
-    final rest = stableSorted(poolSource.where((n) => !sel.contains(n)), (a, b) => world.priceOf(b).compareTo(world.priceOf(a)));
+    final rest =
+        stableSorted(poolSource.where((n) => !sel.contains(n)), (a, b) => world.priceOf(b).compareTo(world.priceOf(a)));
     void add(String n) {
       if (sel.length < 11 && !sel.contains(n)) sel.add(n);
     }
@@ -974,7 +1109,7 @@ class GameController extends ChangeNotifier {
       add(n);
     }
     swapIdx = null;
-    sqMsg = sel.length < 11 ? 'Your ${clubMode ? 'club squad' : 'allotted players'} cannot fill a legal XI.' : '';
+    sqMsg = sel.length < 11 ? 'Your squad cannot fill a legal XI.' : '';
     _reorder();
     _n();
   }
@@ -989,7 +1124,7 @@ class GameController extends ChangeNotifier {
     forfeitMsg = '';
     matchId = null;
     clubMode = false;
-    onlinePool = [];
+    squadPool = [];
     onlineStatus = '';
     syncMsg = null;
     _sending = false;
@@ -1046,9 +1181,9 @@ class GameController extends ChangeNotifier {
     _n();
   }
 
-  /// The names this user may pick from (the allotted pool online, the era's players vs System).
-  List<String> get poolSource =>
-      isOnline ? onlinePool : (clubMode ? club.squad.toList() : world.players.map((p) => p.name).toList());
+  /// The names this user may pick from: their squad online and with My Club ([squadPool], the same list
+  /// for both), the era's players vs System.
+  List<String> get poolSource => poolLimited ? squadPool : world.players.map((p) => p.name).toList();
 
   /// Players in the current pool from country [c].
   int countryCount(String c) => poolSource.where((n) => world.countryOf(n) == c).length;
@@ -1688,8 +1823,14 @@ class GameController extends ChangeNotifier {
   String ballText(BallEvent e) {
     if (e.wicket) return 'OUT! ${e.how}';
     const t = {
-      'wide': 'wide', 'noBall': 'no ball', 'dot': 'no run', 'one': '1 run', 'two': '2 runs',
-      'three': '3 runs', 'four': 'FOUR!', 'six': 'SIX!',
+      'wide': 'wide',
+      'noBall': 'no ball',
+      'dot': 'no run',
+      'one': '1 run',
+      'two': '2 runs',
+      'three': '3 runs',
+      'four': 'FOUR!',
+      'six': 'SIX!',
     };
     return t[e.outcome] ?? e.outcome;
   }

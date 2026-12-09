@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'club.dart';
 import 'controller.dart';
 import 'engine.dart';
 import 'game_screen.dart';
@@ -18,19 +19,24 @@ Future<void> main() async {
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
   Future<Dataset> parse(String asset) async =>
       Dataset.fromJson(jsonDecode(await rootBundle.loadString(asset)) as Map<String, dynamic>);
-  Future<World> load(String asset) async => World(await parse(asset));
   final eraData = await Future.wait([for (final e in eras) parse(e.asset)]);
   // vs System offers the same featured stadiums in every era, with stats across all eras.
   final featured = combinedFeaturedVenues([for (final d in eraData) d.venues]);
   final eraWorlds = [
     for (final d in eraData) World(featured.isEmpty ? d : Dataset(d.players, featured, d.leaguePar)),
   ];
-  // Online play maps its server catalog onto the last two T20I eras combined (2015–2026),
-  // built by functions/buildOnlineDataset.js; vs System uses the eras one at a time.
-  final onlineWorld = await load('assets/player_stats_online.json');
+  // Online play uses the last two T20I eras combined (2015–2026), built by functions/buildOnlineDataset.js;
+  // vs System uses the eras one at a time. The user's squad (My Club) is made of these online players, so it
+  // is the same whatever the era: online and in the Transfer Market they cost their card prices
+  // (functions/buildClubCatalog.js), and My Club matches are played on the vs System stadiums.
+  final online = await parse('assets/player_stats_online.json');
+  final prices =
+      clubPricesFromJson(jsonDecode(await rootBundle.loadString('assets/club_catalog.json')) as Map<String, dynamic>);
+  final onlineWorld = World(online, prices: prices);
+  final clubWorld =
+      World(featured.isEmpty ? online : Dataset(online.players, featured, online.leaguePar), prices: prices);
   final theme = await ThemeController.load();
-  final controller = GameController(eraWorlds: eraWorlds, onlineWorld: onlineWorld);
-  await controller.loadClubs();
+  final controller = GameController(eraWorlds: eraWorlds, onlineWorld: onlineWorld, clubWorld: clubWorld);
   try {
     await Firebase.initializeApp();
     controller.onlineAvailable = true;
