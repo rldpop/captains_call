@@ -29,4 +29,5 @@ flutter:
     - assets/player_stats_2015_2022.json
     - assets/player_stats_2023_2026.json
     - assets/player_stats_online.json
+    - assets/club_catalog.json
     - assets/icon/app_icon_256.png

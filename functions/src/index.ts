@@ -7,6 +7,8 @@ import { randomInt } from "crypto";
 import {
   simulateBall, SHOTS, DELIVERIES, emptyStats, performancePoints,
 } from "./engine";
+import { world } from "./cc/dataset";
+import { squadOf } from "./cc/club";
 
 initializeApp();
 setGlobalOptions({ region: "asia-south1", maxInstances: 10 });
@@ -34,88 +36,22 @@ async function loadCatalog(): Promise<CatalogCard[]> {
   return cards;
 }
 
-// Starter tiers (keep in step with tierOf in importCatalog.js): top 12-15 cr, mid over 8 and under 12 cr, low under 8 cr.
-function tierOf(price: number): "top" | "mid" | "low" | "none" {
-  if (price >= 12 && price <= 15) return "top";
-  if (price > 8 && price < 12) return "mid";
-  if (price < 8) return "low";
-  return "none";
-}
-
-// 15 starter cards, dealt from the online catalog (T20I players 2015-2026):
-//   roles: 1 keeper + 7 batters + 6 bowlers + 1 all-rounder
-//   prices: 1 card 12-15 cr, 3 cards 8-12 cr, 11 cards under 8 cr
-const STARTER_ROLES: CatalogCard["role"][] = ["wk", ...Array<"bat">(7).fill("bat"), ...Array<"bowl">(6).fill("bowl"), "all"];
-const STARTER_TIERS: string[] = ["top", "mid", "mid", "mid", ...Array<string>(11).fill("low")];
-
-function pickStarters(catalog: CatalogCard[]): CatalogCard[] {
-  const pools: Record<string, CatalogCard[]> = {};
-  for (const c of catalog) {
-    const t = tierOf(c.price);
-    if (t === "none") continue;
-    (pools[`${c.role}:${t}`] ??= []).push(c);
-  }
-
-  for (let attempt = 0; attempt < 500; attempt++) {
-    // Random role for each price tier, filled in random order.
-    const tiers = sample(STARTER_TIERS, STARTER_TIERS.length);
-    const slots = sample(STARTER_ROLES.map((role, i) => ({ role, tier: tiers[i] })), STARTER_ROLES.length);
-    const used = new Set<string>();
-    const picked: CatalogCard[] = [];
-    let ok = true;
-    for (const { role, tier } of slots) {
-      const pool = (pools[`${role}:${tier}`] ?? []).filter((c) => !used.has(c.id));
-      if (!pool.length) { ok = false; break; }
-      const c = pool[randomInt(pool.length)];
-      used.add(c.id);
-      picked.push(c);
-    }
-    if (ok) return picked;
-  }
-  throw new HttpsError(
-    "failed-precondition",
-    "Catalog cannot satisfy starter rules (1 keeper, 7 bat, 6 bowl, 1 all-rounder; 1 card 12-15cr, 3 in 8-12cr, 11 under 8cr)"
-  );
-}
-
-function sample<T>(arr: T[], n: number): T[] {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = randomInt(i + 1);
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a.slice(0, n);
+/**
+ * The catalog cards packs can deal: players the game data (functions/player_stats.json) knows, so a card
+ * left over from an older catalog (e.g. the IPL cards, if catalog/ was not re-imported and pruned) is never
+ * handed out. Squads do not come from the catalog: see club.ts.
+ */
+function playable(catalog: CatalogCard[]): CatalogCard[] {
+  const w = world();
+  return catalog.filter((c) => w.matchName(String(c.name ?? "")) !== null);
 }
 
 /* ------------------------------------------------------------------ */
-/* 1. registration + starter team                                      */
+/* 1. registration                                                     */
 /* ------------------------------------------------------------------ */
-// Sign-up itself is Firebase Auth (email / Google / anonymous-then-link).
-// The app calls this before it loads the online squad: the first time it creates the profile and
-// deals the starter squad; after that it only re-deals squads from an older catalog (see SQUAD_VERSION).
-
-// Bump when the catalog changes so existing squads no longer fit; those users get a fresh starter
-// squad the next time they open online play. Name, points and stats are kept.
-// 2 = T20I 2015-2026 catalog (version 1, unstamped, was the IPL catalog).
-const SQUAD_VERSION = 2;
-
-function starterSquad(catalog: CatalogCard[]) {
-  const starters = pickStarters(catalog);
-  const keeper = starters.filter((c) => c.role === "wk");
-  const byPrice = (a: CatalogCard, b: CatalogCard) => b.price - a.price;
-  const bats = starters.filter((c) => c.role === "bat").sort(byPrice);
-  const bowls = starters.filter((c) => c.role === "bowl").sort(byPrice);
-  const xiCards = [...keeper, ...bats.slice(0, 5), ...bowls.slice(0, 5)];
-  return {
-    starters,
-    team: {
-      name: "My XI",
-      xi: xiCards.map((c) => c.id),
-      captain: [...xiCards].sort(byPrice)[0].id,
-      bowlingOrder: bowls.slice(0, 5).map((c) => c.id),
-    },
-  };
-}
+// Sign-up itself is Firebase Auth (Google). The app calls this before online play: the first time it creates
+// the profile (name, points, stats). It also makes sure the user has their squad, allotting it the first time:
+// the one squad they play online and with My Club, and the Transfer Market changes (club.ts).
 
 export const registerUser = onCall(async (req) => {
   const uid = need(req);
@@ -123,43 +59,16 @@ export const registerUser = onCall(async (req) => {
   if (name.length < 3 || name.length > 24) throw new HttpsError("invalid-argument", "Name must be 3-24 characters");
 
   const userRef = db.doc(`users/${uid}`);
-  const before = await userRef.get();
-  if (before.exists && before.data()?.squadVersion === SQUAD_VERSION) return { created: false };
-
-  const { starters, team } = starterSquad(await loadCatalog());
-
-  return db.runTransaction(async (tx) => {
-    const user = await tx.get(userRef);
-    if (user.exists && user.data()?.squadVersion === SQUAD_VERSION) return { created: false };
-    const redeal = user.exists;
-    // Reads before writes: the old squad's cards and saved teams, all of which point at old catalog ids.
-    const oldCards = redeal ? await tx.get(db.collection(`users/${uid}/cards`)) : null;
-    const oldTeams = redeal ? await tx.get(db.collection(`users/${uid}/teams`)) : null;
-
-    if (redeal) {
-      oldCards!.docs.forEach((d) => tx.delete(d.ref));
-      oldTeams!.docs.forEach((d) => tx.delete(d.ref));
-      tx.update(userRef, { squadVersion: SQUAD_VERSION, redealtAt: FieldValue.serverTimestamp() });
-    } else {
-      tx.set(userRef, {
-        displayName: name, points: 300, lifetimePoints: 0,
-        pity: { epic: 0 }, stats: { played: 0, won: 0 },
-        squadVersion: SQUAD_VERSION,
-        createdAt: FieldValue.serverTimestamp(),
-      });
-    }
-    starters.forEach((c) =>
-      tx.set(db.doc(`users/${uid}/cards/${c.id}`), {
-        playerId: c.id, copies: 1, level: 1, acquiredAt: FieldValue.serverTimestamp(),
-      })
-    );
-    tx.set(db.doc(`users/${uid}/teams/main`), team);
-    return {
-      created: true,
-      redealt: redeal,
-      starters: starters.map((c) => ({ id: c.id, name: c.name, role: c.role, price: c.price })),
-    };
+  const created = await db.runTransaction(async (tx) => {
+    if ((await tx.get(userRef)).exists) return false;
+    tx.set(userRef, {
+      displayName: name, points: 300, lifetimePoints: 0,
+      pity: { epic: 0 }, stats: { played: 0, won: 0 },
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    return true;
   });
+  return { created, squad: await squadOf(uid) };
 });
 
 /* ------------------------------------------------------------------ */
@@ -418,7 +327,7 @@ export const openPack = onCall(async (req) => {
   const uid = need(req);
   const pack = PACKS[String(req.data?.pack)];
   if (!pack) throw new HttpsError("invalid-argument", "Unknown pack");
-  const catalog = await loadCatalog();
+  const catalog = playable(await loadCatalog());
 
   return db.runTransaction(async (tx) => {
     const userRef = db.doc(`users/${uid}`);

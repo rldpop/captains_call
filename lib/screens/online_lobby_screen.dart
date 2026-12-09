@@ -3,14 +3,19 @@ import 'dart:async';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 
+import '../club.dart';
 import '../controller.dart';
 import '../lobby_screen.dart' show OversPicker, StadiumPicker;
 import '../services/backend.dart';
 import '../theme.dart';
+import '../transfer_screen.dart';
 import '../widgets.dart';
+import 'team_name.dart';
 
-/// Finds a random online opponent (no match code). Once paired, the normal
-/// squad -> toss -> game screens take over, with the pool limited to your allotted players.
+/// Play Online, after the home page: everything that needs the Google account. After sign-in: the team
+/// name, the Transfer Market, the match settings (overs, stadium) and two ways to play the club squad:
+/// against a random online opponent (no match code) or against the System (My Club). Once a match starts,
+/// the normal squad -> toss -> game screens take over, with the pool limited to your squad.
 class OnlineLobbyScreen extends StatefulWidget {
   const OnlineLobbyScreen({super.key});
 
@@ -29,13 +34,10 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
   int _run = 0; // bumps on cancel so stale async work stops
 
   // Team name: prefilled from the profile (or the Google name), saved on the server as a unique name.
-  final _nameC = TextEditingController();
-  bool _profileBusy = false, _nameBusy = false;
-  String _savedName = ''; // the reserved name on the server ('' = none yet)
-  String? _nameMsg;
-  bool _nameMsgOk = false;
+  final _name = TeamName();
 
-  bool get _signedIn => Backend.signedIn && !Backend.isAnonymous;
+  GameController get _g => GameScope.of(context);
+  bool get _signedIn => _g.clubReady;
 
   int? _today; // online matches started today, null until loaded
   bool get _limitReached => (_today ?? 0) >= Backend.maxOnlineMatchesPerDay;
@@ -50,92 +52,29 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
   @override
   void initState() {
     super.initState();
-    _nameC.addListener(() => setState(() {}));
-    if (_signedIn) WidgetsBinding.instance.addPostFrameCallback((_) => _loadProfile());
+    _name.addListener(_nameChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _signedIn) _loadAccount();
+    });
+  }
+
+  void _nameChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
     _stop(leave: true);
-    _nameC.dispose();
+    _name.dispose();
     super.dispose();
   }
 
-  static String _tidy(String s) {
-    final c = s.replaceAll(RegExp('[<>&"\'`\\\\§/]'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
-    return c.length > 24 ? c.substring(0, 24).trim() : c;
-  }
-
-  /// Creates the profile on first use, then prefills the team name.
-  Future<void> _loadProfile() async {
-    if (!mounted) return;
-    final g = GameScope.of(context);
-    setState(() {
-      _profileBusy = true;
-      _error = null;
-    });
-    try {
-      final google = _tidy(Backend.googleName ?? '');
-      await Backend.registerUser(google.length < 3 ? 'Captain' : google);
-      final pr = await Backend.loadProfile();
-      _savedName = (pr != null && pr.reserved) ? pr.name : '';
-      _nameC.text = _savedName.isNotEmpty ? _savedName : (google.isNotEmpty ? google : (pr?.name ?? ''));
-      g.myName = _savedName;
-      await _loadToday();
-    } on FirebaseFunctionsException catch (e) {
-      _error = e.message ?? e.code;
-    } catch (e) {
-      _error = '$e';
-    }
-    if (mounted) setState(() => _profileBusy = false);
-  }
-
-  /// Saves the team name on the server (unique across players). Returns true on success.
-  Future<bool> _saveName() async {
-    final g = GameScope.of(context);
-    final n = _tidy(_nameC.text);
-    if (n.length < 3) {
-      setState(() {
-        _nameMsg = 'Team name must be 3-24 characters.';
-        _nameMsgOk = false;
-      });
-      return false;
-    }
-    setState(() {
-      _nameBusy = true;
-      _nameMsg = null;
-    });
-    var ok = false;
-    try {
-      final stored = await Backend.setTeamName(n);
-      _savedName = stored;
-      _nameC.text = stored;
-      g.myName = stored;
-      _nameMsg = 'Team name saved';
-      _nameMsgOk = ok = true;
-    } on FirebaseFunctionsException catch (e) {
-      _nameMsg = e.code == 'already-exists' ? 'That team name is taken. Please try another.' : (e.message ?? e.code);
-      _nameMsgOk = false;
-    } catch (e) {
-      _nameMsg = '$e';
-      _nameMsgOk = false;
-    }
-    if (mounted) setState(() => _nameBusy = false);
-    return ok;
-  }
-
-  Future<void> _signOut() async {
-    _stop(leave: true);
-    await Backend.signOut();
-    if (!mounted) return;
-    GameScope.of(context).myName = '';
-    setState(() {
-      _searching = false;
-      _savedName = '';
-      _nameC.clear();
-      _nameMsg = null;
-      _error = null;
-    });
+  /// Signed in: the club (squad and balance) if it has not come yet, the team name and today's online matches.
+  Future<void> _loadAccount() async {
+    final g = _g;
+    if (g.clubOrNull == null && !g.clubBusy) g.loadClub();
+    await _name.load(g);
+    await _loadToday();
   }
 
   void _stop({required bool leave}) {
@@ -149,35 +88,24 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
     if (leave && id != null) Backend.ccLeave(id).catchError((_) {}); // leaves the queue
   }
 
-  /// Signs in, registers on first use, and returns the allotted players as dataset names.
-  /// registerUser also re-deals a squad left over from an older catalog (e.g. the old IPL cards).
-  Future<List<String>> _allottedPlayers(GameController g) async {
+  /// Registers on first use, and loads the user's squad from the server, just as My Club vs System does:
+  /// the same players as My Squad in the Transfer Market, whatever the Play vs System era.
+  Future<List<String>> _squad(GameController g) async {
     if (!Backend.signedIn) throw 'Please sign in with Google first.';
     final n = g.onlineTeamName;
     await Backend.registerUser(n.length < 3 ? 'Captain' : n);
-    final sq = await Backend.loadSquad();
-    if (sq == null) throw 'Could not load your squad.';
-    final cards = [...sq.xi, ...sq.bench];
-    final names = <String>[];
-    for (final c in cards) {
-      final n = g.onlineWorld.matchName(c.name);
-      if (n != null && !names.contains(n)) names.add(n);
-    }
-    if (names.length < 11) {
-      throw 'Only ${names.length} of your ${cards.length} allotted players match the game data.';
-    }
-    return names;
+    return g.loadSquadPool(g.onlineWorld);
   }
 
   Future<void> _find(GameController g) async {
-    if (_tidy(_nameC.text) != _savedName && !await _saveName()) return;
+    if (!await _name.ensureSaved(g)) return;
     final run = ++_run;
     setState(() {
       _searching = true;
       _error = null;
     });
     try {
-      final pool = await _allottedPlayers(g);
+      final pool = await _squad(g);
       if (run != _run) return;
       var r = await Backend.ccFindMatch(g.overs, g.onlineGroundIdx);
       if (run != _run) {
@@ -192,7 +120,7 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
       _queuedId = null; // paired: from here the game controller owns the match
       _stop(leave: false);
       g.startOnline(id: r.id, side: r.side, pool: pool);
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
     } on FirebaseFunctionsException catch (e) {
       if (e.code == 'resource-exhausted') _loadToday(); // daily limit: refresh the counter
       _fail(e.code == 'resource-exhausted' ? (e.message ?? 'Daily limit reached.') : '${e.code}: ${e.message}', run);
@@ -257,24 +185,41 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
   bool _googleBusy = false;
 
   Future<void> _google() async {
+    final g = _g;
     setState(() {
       _googleBusy = true;
       _error = null;
     });
-    var ok = false;
-    try {
-      ok = await Backend.signInWithGoogle();
-    } catch (e) {
-      _error = '$e';
-    }
-    if (mounted) setState(() => _googleBusy = false);
-    if (ok && _signedIn) await _loadProfile();
+    await g.clubSignIn(); // Google sign-in, then the club (squad and balance)
+    if (!mounted) return;
+    setState(() {
+      _googleBusy = false;
+      if (!_signedIn && g.clubError.isNotEmpty) _error = g.clubError;
+    });
+    if (_signedIn) await _loadAccount();
   }
 
   void _cancel() {
     _stop(leave: true);
     setState(() => _searching = false);
   }
+
+  /// My Club vs System: the squad as the server has it now, against the System, with the overs and the
+  /// stadium picked on this page.
+  Future<void> _playClub(GameController g) async {
+    if (g.clubBusy || _searching) return;
+    setState(() => _error = null);
+    g.useOnlineGroundForClub();
+    final err = await g.startClubMatch();
+    if (!mounted) return;
+    if (err.isNotEmpty) {
+      setState(() => _error = err);
+    } else if (g.phase != AppPhase.lobby) {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+    }
+  }
+
+  void _openTransfers() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TransferScreen()));
 
   @override
   Widget build(BuildContext context) {
@@ -283,18 +228,30 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
     return PopScope(
       canPop: true,
       child: Scaffold(
-        appBar: AppBar(title: const Text('Play online')),
+        appBar: AppBar(title: const Text('Play Online')),
         body: SafeArea(
           child: Narrow(
             max: 460,
             child: !_signedIn
                 ? Center(
-                    child: Padding(
+                    child: SingleChildScrollView(
                       padding: const EdgeInsets.all(24),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          const Text('🌐', textAlign: TextAlign.center, style: TextStyle(fontSize: 46)),
+                          const SizedBox(height: 10),
+                          const Text('Sign in to play online',
+                              textAlign: TextAlign.center, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Your Google account keeps your club: its squad and balance. Play it against online '
+                            'opponents or the System, and buy and sell players in the Transfer Market.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: p.muted),
+                          ),
+                          const SizedBox(height: 18),
                           PBtn(_googleBusy ? 'Signing in…' : 'Sign in with Google', _googleBusy ? null : _google),
                           if (_error != null)
                             Padding(
@@ -314,66 +271,19 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
                           Icon(Icons.account_circle, size: 22, color: p.muted),
                           const SizedBox(width: 8),
                           Expanded(
-                            child: Text(Backend.googleName ?? Backend.email ?? 'Signed in',
+                            child: Text(g.clubApi.accountName ?? g.clubApi.accountEmail ?? 'Signed in',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: p.text)),
                           ),
-                          TextButton(onPressed: _searching ? null : _signOut, child: const Text('Sign out')),
                         ],
                       ),
                       const SizedBox(height: 10),
                       const SmallLabel('Team name'),
                       const SizedBox(height: 4),
-                      if (_profileBusy)
-                        const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: LinearProgressIndicator())
-                      else
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _nameC,
-                                enabled: !_searching && !_nameBusy,
-                                maxLength: 24,
-                                textInputAction: TextInputAction.done,
-                                onSubmitted: (_) => _saveName(),
-                                style: TextStyle(color: p.text),
-                                decoration: InputDecoration(
-                                  counterText: '',
-                                  hintText: 'Team name',
-                                  hintStyle: TextStyle(color: p.muted),
-                                  filled: true,
-                                  fillColor: p.field,
-                                  isDense: true,
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                                  enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: p.line)),
-                                  focusedBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: p.green)),
-                                  disabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: p.line)),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            PBtn(
-                              _nameBusy
-                                  ? 'Saving…'
-                                  : (_tidy(_nameC.text) == _savedName && _savedName.isNotEmpty ? 'Saved ✓' : 'Save'),
-                              _nameBusy || _searching || (_tidy(_nameC.text) == _savedName && _savedName.isNotEmpty)
-                                  ? null
-                                  : _saveName,
-                              secondary: true,
-                            ),
-                          ],
-                        ),
-                      if (_nameMsg != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(_nameMsg!,
-                              style: TextStyle(
-                                  fontSize: 12, fontWeight: FontWeight.w600, color: _nameMsgOk ? p.green : p.red)),
-                        ),
+                      TeamNameField(_name, enabled: !_searching),
+                      const SizedBox(height: 14),
+                      _ClubTile(g, onTap: _searching ? null : _openTransfers),
                       const SizedBox(height: 14),
                       const SmallLabel('Overs per innings'),
                       const SizedBox(height: 4),
@@ -388,12 +298,22 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
                         onSelect: g.setOnlineGround,
                       ),
                       const SizedBox(height: 18),
-                      if (!_searching)
+                      if (!_searching) ...[
                         PBtn(
-                          _limitReached ? 'Daily limit reached' : 'Find opponent (${g.overs} overs)',
-                          _profileBusy || _nameBusy || _limitReached ? null : () => _find(g),
-                        )
-                      else ...[
+                          _limitReached ? 'Daily limit reached' : '🌐 Find online opponent',
+                          _name.loading || _name.saving || _limitReached ? null : () => _find(g),
+                          height: 48,
+                          fontSize: 15,
+                        ),
+                        const SizedBox(height: 10),
+                        PBtn(
+                          g.clubBusy ? 'Loading your squad…' : '🛡️ My Club vs System',
+                          g.clubBusy ? null : () => _playClub(g),
+                          secondary: true,
+                          height: 48,
+                          fontSize: 15,
+                        ),
+                      ] else ...[
                         const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: LinearProgressIndicator()),
                         Text('Looking for an online opponent…',
                             textAlign: TextAlign.center, style: TextStyle(color: p.text, fontWeight: FontWeight.w700)),
@@ -420,6 +340,41 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
                     ],
                   ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The club's squad size and balance; opens the Transfer Market. Greyed out when [onTap] is null.
+class _ClubTile extends StatelessWidget {
+  final GameController g;
+  final VoidCallback? onTap;
+  const _ClubTile(this.g, {required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final c = g.clubOrNull;
+    final failed = c == null && !g.clubBusy && g.clubError.isNotEmpty;
+    final sub = c != null
+        ? 'My Club: ${c.squad.length} players · ${fmtMoney(g.wallet.balance)}'
+        : (g.clubBusy ? 'Loading your club…' : (failed ? g.clubError : 'Buy · sell · swap players'));
+    return Opacity(
+      opacity: onTap == null ? .5 : 1,
+      child: Material(
+        color: p.panel,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: p.line)),
+        child: ListTile(
+          onTap: onTap,
+          leading: const Text('💱', style: TextStyle(fontSize: 26)),
+          title: Text('Transfer Market', style: TextStyle(fontWeight: FontWeight.w800, color: p.text)),
+          subtitle: Text(sub,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12.5, color: failed ? p.red : p.muted)),
+          trailing: Icon(Icons.chevron_right, color: p.muted),
         ),
       ),
     );

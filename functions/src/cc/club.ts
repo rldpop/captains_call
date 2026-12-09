@@ -1,13 +1,16 @@
-// "My Club" callables: the wallet, daily transfer limits and each era's squad live in Firestore and
+// "My Club" callables: the wallet, daily transfer limits and the user's squad live in Firestore and
 // change only here (Firestore rules block client writes under users/{uid}).
 //
 //   users/{uid}/club/wallet   { balanceL, day, buys, sells, exchanges }   balance in lakhs, counts for `day` (IST)
-//   users/{uid}/club/era{i}   { squad: string[] }                          one squad per data era
+//   users/{uid}/club/squad    { squad: string[] }                          the user's one squad
 //
-// Match rewards are paid into the wallet by saveGame / ccForfeit in api.ts.
+// The squad does not depend on the Play vs System era: it is the squad the user plays online (api.ts checks
+// lineups against it) and with My Club, and the one the Transfer Market changes. It is allotted the first
+// time (ClubRules.allot). Match rewards are paid into the wallet by saveGame / ccForfeit in api.ts.
 import { onCall, HttpsError, CallableRequest } from "firebase-functions/v2/https";
 import { getFirestore, FieldValue, Transaction } from "firebase-admin/firestore";
-import { ClubRules, Wallet, eras, istDay, rollWallet, matchRewardL } from "./clubRules";
+import { ClubRules, Wallet, clubPrices, istDay, rollWallet, matchRewardL } from "./clubRules";
+import { world } from "./dataset";
 
 const db = () => getFirestore();
 const OPTS = { region: "asia-south1" };
@@ -20,51 +23,84 @@ const name = (v: unknown): string => {
   if (typeof v !== "string" || !v || v.length > 80) throw new HttpsError("invalid-argument", "Bad player name.");
   return v;
 };
-function eraOf(v: unknown): number {
-  const e = Number(v);
-  if (!Number.isInteger(e) || e < 0 || e >= eras().length) throw new HttpsError("invalid-argument", "Bad era.");
-  return e;
-}
 
 export const walletRef = (uid: string) => db().doc(`users/${uid}/club/wallet`);
-const squadRef = (uid: string, era: number) => db().doc(`users/${uid}/club/era${era}`);
+const squadRef = (uid: string) => db().doc(`users/${uid}/club/squad`);
 
-/** Reads wallet + squad in a transaction (creating a starter squad on first use), runs `f`, saves. */
-async function withClub(
-  uid: string, era: number,
-  f: (rules: ClubRules, w: Wallet, squad: string[]) => string,
-) {
-  const rules = new ClubRules(eras()[era]);
-  return db().runTransaction(async (tx: Transaction) => {
-    const [ws, ss] = await Promise.all([tx.get(walletRef(uid)), tx.get(squadRef(uid, era))]);
-    const w = rollWallet(ws.data() as Partial<Wallet> | undefined, istDay());
-    const stored = ss.exists ? (ss.data()?.squad as string[] | undefined) : undefined;
-    // Drop names no longer in this era's data (and duplicates).
-    const squad = stored ? [...new Set(stored.filter((n) => rules.has(n)))] : rules.starter();
-    const err = f(rules, w, squad);
-    if (err) throw new HttpsError("failed-precondition", err);
-    tx.set(walletRef(uid), w);
-    tx.set(squadRef(uid, era), { squad });
-    return { era, ...w, squad };
-  });
+/** The transfer rules over the online data at the club prices. */
+export const clubRules = () => new ClubRules(clubPrices(), world());
+
+function allot(rules: ClubRules): string[] {
+  try {
+    return rules.allot();
+  } catch (e) {
+    throw new HttpsError("failed-precondition", e instanceof Error ? e.message : String(e));
+  }
 }
 
-/** The club for `era`: balance (lakhs), today's counts and squad. Creates a free starter squad the first time. */
-export const clubGet = onCall(OPTS, async (req) => withClub(uidOf(req), eraOf(req.data?.era), () => ""));
+/** The stored squad minus players no longer in the data, or null if there is none that can still field an XI. */
+function kept(rules: ClubRules, stored: unknown): string[] | null {
+  if (!Array.isArray(stored)) return null;
+  const squad = [...new Set(stored.map(String).filter((n) => rules.has(n)))];
+  return rules.canFieldXI(squad) ? squad : null;
+}
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, ""); // card ids, importCatalog.js
+
+/**
+ * The online squad from before there was one squad: catalog cards under users/{uid}/cards (ids are slugs of
+ * the player names). Kept as the user's squad if it is a valid allotment, so their online players stay the same.
+ */
+async function earlierAllotment(tx: Transaction, uid: string, rules: ClubRules): Promise<string[] | null> {
+  const cards = await tx.get(db().collection(`users/${uid}/cards`));
+  if (cards.empty) return null;
+  const bySlug = new Map(rules.players().map((n) => [slug(n), n]));
+  const squad = cards.docs.map((d) => bySlug.get(d.id) ?? "");
+  return rules.isAllotment(squad) ? squad : null;
+}
+
+/**
+ * Reads wallet + squad in a transaction, runs `f`, saves. A user without a squad (or with one that can no longer
+ * field an XI) is allotted one first; that is saved even if `f` then refuses, so the squad never changes again.
+ */
+async function withClub(uid: string, f: (rules: ClubRules, w: Wallet, squad: string[]) => string) {
+  const rules = clubRules();
+  const { err, state } = await db().runTransaction(async (tx: Transaction) => {
+    const [ws, ss] = await Promise.all([tx.get(walletRef(uid)), tx.get(squadRef(uid))]);
+    const stored = ss.data()?.squad;
+    let squad = kept(rules, stored);
+    if (!squad) squad = (stored === undefined ? await earlierAllotment(tx, uid, rules) : null) ?? allot(rules);
+    const w = rollWallet(ws.data() as Partial<Wallet> | undefined, istDay());
+    const err = f(rules, w, squad); // changes w and squad only if it succeeds
+    tx.set(walletRef(uid), w);
+    tx.set(squadRef(uid), { squad });
+    return { err, state: { ...w, squad } };
+  });
+  if (err) throw new HttpsError("failed-precondition", err);
+  return state;
+}
+
+/** The user's squad, allotting it first if they have none yet. */
+export async function squadOf(uid: string): Promise<string[]> {
+  return kept(clubRules(), (await squadRef(uid).get()).data()?.squad) ?? (await withClub(uid, () => "")).squad;
+}
+
+/** The club: balance (lakhs), today's counts and the squad. Allots the squad the first time. */
+export const clubGet = onCall(OPTS, async (req) => withClub(uidOf(req), () => ""));
 
 export const clubBuy = onCall(OPTS, async (req) => {
   const n = name(req.data?.name);
-  return withClub(uidOf(req), eraOf(req.data?.era), (r, w, s) => r.buy(w, s, n));
+  return withClub(uidOf(req), (r, w, s) => r.buy(w, s, n));
 });
 
 export const clubSell = onCall(OPTS, async (req) => {
   const n = name(req.data?.name);
-  return withClub(uidOf(req), eraOf(req.data?.era), (r, w, s) => r.sell(w, s, n));
+  return withClub(uidOf(req), (r, w, s) => r.sell(w, s, n));
 });
 
 export const clubExchange = onCall(OPTS, async (req) => {
   const out = name(req.data?.out), inn = name(req.data?.in);
-  return withClub(uidOf(req), eraOf(req.data?.era), (r, w, s) => r.exchange(w, s, out, inn));
+  return withClub(uidOf(req), (r, w, s) => r.exchange(w, s, out, inn));
 });
 
 /**

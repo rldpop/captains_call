@@ -8,7 +8,7 @@ import { getFirestore, FieldValue, Transaction } from "firebase-admin/firestore"
 import { emptyStats, performancePoints } from "../engine";
 import { BAT_PLANS, BOWL_PLANS, rndInt } from "./world";
 import { world } from "./dataset";
-import { payMatchRewards } from "./club";
+import { payMatchRewards, squadOf, clubRules } from "./club";
 import { onlineToday, onlineTodayNow, assertUnderLimit, countMatch, MAX_ONLINE_PER_DAY } from "./limits";
 import {
   Game, Side, other, newGame, applyOpeners, eligibleBowlers, remaining, startOver, runOver,
@@ -97,15 +97,16 @@ export const setTeamName = onCall(OPTS, async (req) => {
   return { name };
 });
 
-/** The dataset players this user owns (their allotted squad), with their catalog price. */
+/**
+ * The players this user may pick online: their squad (club.ts, the same squad My Club and the Transfer Market
+ * show, whatever the Play vs System era), with each player's price in lakhs.
+ */
 async function poolPrices(uid: string): Promise<Map<string, number>> {
-  const owned = await db().collection(`users/${uid}/cards`).get();
-  const refs = owned.docs.map((d) => db().doc(`catalog/${d.id}`));
-  const snaps = refs.length ? await db().getAll(...refs) : [];
+  const rules = clubRules();
   const out = new Map<string, number>();
-  for (const s of snaps) {
-    const n = world().matchName(String(s.data()?.name ?? s.id));
-    if (n) out.set(n, Number(s.data()?.price ?? 0));
+  for (const n of await squadOf(uid)) {
+    const m = world().matchName(n);
+    if (m) out.set(m, rules.priceL(m));
   }
   return out;
 }
@@ -123,7 +124,7 @@ function autoXI(pool: Map<string, number>): string[] {
   if (keeper) add(keeper);
   for (const n of rest) { if (xi.filter((x) => w.canBowl(x)).length >= 5) break; if (w.canBowl(n)) add(n); }
   for (const n of rest) add(n);
-  if (w.validate(xi)) throw new HttpsError("failed-precondition", "Allotted players cannot fill a legal XI.");
+  if (w.validate(xi)) throw new HttpsError("failed-precondition", "Your squad cannot fill a legal XI.");
   return xi;
 }
 
@@ -386,7 +387,7 @@ export const ccLineup = onCall(OPTS, async (req) => {
   if (bad) throw new HttpsError("invalid-argument", bad);
   const pool = await poolNames(uid);
   const stray = xi.find((n) => !pool.has(n));
-  if (stray) throw new HttpsError("permission-denied", `${stray} is not in your allotted squad.`);
+  if (stray) throw new HttpsError("permission-denied", `${stray} is not in your squad.`);
 
   await db().runTransaction(async (tx) => {
     const { ref, m, side } = await loadMatch(tx, id, uid);

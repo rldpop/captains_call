@@ -1,25 +1,24 @@
-import 'dart:convert';
-import 'dart:io';
 import 'package:captains_call/club.dart';
 import 'package:captains_call/controller.dart';
-import 'package:captains_call/engine.dart';
-import 'package:captains_call/models.dart';
 import 'package:captains_call/theme.dart';
 import 'package:captains_call/transfer_screen.dart';
 import 'package:captains_call/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'club_world.dart';
 import 'fake_club_server.dart';
 
 void main() {
   testWidgets('sign in, then exchange, buy and sell through the server', (tester) async {
-    World load(String a) => World(Dataset.fromJson(jsonDecode(File(a).readAsStringSync()) as Map<String, dynamic>));
-    final worlds = [for (final e in eras) load(e.asset)];
-    final server = FakeClubServer(worlds);
-    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)
+    final clubWorld = loadClubWorld();
+    final server = FakeClubServer(clubWorld);
+    final g = GameController(eraWorlds: loadEraWorlds(), onlineWorld: clubWorld, clubWorld: clubWorld)
       ..onlineAvailable = true
       ..clubApi = server;
+    // The balance stat in the header (a player in the list may cost the same amount).
+    Finder balance(String v) => find.descendant(
+        of: find.ancestor(of: find.text('BALANCE'), matching: find.byType(Column)).first, matching: find.text(v));
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 2.6;
     addTearDown(tester.view.reset);
@@ -34,7 +33,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(server.calls, ['clubGet']);
     expect(find.text('My Squad ($squadMin)'), findsOneWidget);
-    expect(find.text('₹0 L'), findsOneWidget); // balance starts at zero
+    expect(balance('₹0 L'), findsOneWidget); // balance starts at zero
+    expect(find.text('Your squad for online and My Club matches'), findsOneWidget);
+    // The allotted squad is listed with its card prices: one ₹12-15 Cr player, three at ₹8-12 Cr.
+    final allotted = g.club.squad.toList();
+    expect(allotted.where((n) => priceTier(clubWorld.priceOf(n)) == 'top').length, 1);
+    expect(allotted.where((n) => priceTier(clubWorld.priceOf(n)) == 'mid').length, 3);
+    expect(find.text(fmtMoney(clubWorld.priceOf(allotted.first))), findsWidgets);
+
+    // The Play vs System era does not change the squad, or the players the market offers.
+    for (var era = 0; era < eras.length; era++) {
+      g.setEra(era);
+      await g.loadClub();
+      await tester.pumpAndSettle();
+      expect(g.club.squad, allotted);
+      expect(find.text('My Squad ($squadMin)'), findsOneWidget);
+    }
+    g.setEra(0); // the oldest era: most of the squad's players are not in its data
+    await tester.pumpAndSettle();
+    expect(server.sent.every((d) => !d.containsKey('era')), isTrue);
 
     // Exchange the first player for the first offered target.
     await tester.tap(find.text('Swap').first);
@@ -53,7 +70,7 @@ void main() {
     server.balanceL = 1000;
     await g.loadClub();
     await tester.pumpAndSettle();
-    expect(find.text('₹10 Cr'), findsOneWidget);
+    expect(balance('₹10 Cr'), findsOneWidget);
 
     await tester.tap(find.text('Buy Players'));
     await tester.pumpAndSettle();
@@ -68,7 +85,7 @@ void main() {
     expect(server.calls.last, 'clubBuy');
     final bought = g.club.squad.last;
     expect(g.club.squad.length, squadMin + 1);
-    expect(server.balanceL, 1000 - (g.world.priceOf(bought) * 100).round());
+    expect(server.balanceL, 1000 - (clubWorld.priceOf(bought) * 100).round());
 
     // Sell them back: the money returns.
     await tester.tap(find.text('My Squad (${squadMin + 1})'));

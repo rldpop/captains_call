@@ -141,7 +141,8 @@ class Backend {
     return Map<String, dynamic>.from(res.data as Map);
   }
 
-  /// Returns true if the profile and starter squad were just created.
+  /// Creates the profile the first time, and makes sure the user has their squad (the server allots it the
+  /// first time; the app reads it with clubGet). Returns true if the profile was just created.
   static Future<bool> registerUser(String displayName) async {
     final r = await call('registerUser', {'displayName': displayName.trim()});
     return r['created'] == true;
@@ -234,7 +235,8 @@ class Backend {
   static Stream<QuerySnapshot<Map<String, dynamic>>> ballsStream(String id) =>
       _db.collection('matches/$id/balls').orderBy(FieldPath.documentId, descending: true).limit(12).snapshots();
 
-  /// Loads profile, default team and all owned cards. Null if the user is not registered yet.
+  /// Loads profile, default team and all owned cards (the old card squad, used only by the backend test
+  /// screen: online play and My Club use the club squad). Null if the user is not registered yet.
   static Future<MySquad?> loadSquad() async {
     final u = await _db.doc('users/$uid').get();
     if (!u.exists) return null;
@@ -275,7 +277,19 @@ class BackendClubApi implements ClubApi {
   bool get signedIn => Backend.signedIn && !Backend.isAnonymous;
 
   @override
+  String? get uid => signedIn ? Backend.uid : null;
+
+  @override
+  String? get accountName => signedIn ? Backend.googleName : null;
+
+  @override
+  String? get accountEmail => signedIn ? Backend.email : null;
+
+  @override
   Future<bool> signIn() => Backend.signInWithGoogle();
+
+  @override
+  Future<void> signOut() => Backend.signOut();
 
   @override
   Future<Map<String, dynamic>> call(String fn, Map<String, dynamic> data) async {

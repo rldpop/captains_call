@@ -1,5 +1,7 @@
 // Transfer Market: buy players into "My Club", sell them back for their market price, or exchange
 // them for a player of the same price or cheaper. Each is limited per day (see club.dart).
+// It changes the user's one squad: the one they play online and with My Club. The Play vs System era
+// does not change it, so everything here uses the club's data (GameController.clubWorld), never g.world.
 import 'package:flutter/material.dart';
 import 'club.dart';
 import 'controller.dart';
@@ -33,7 +35,7 @@ class _TransferScreenState extends State<TransferScreen> {
   static const _sorts = {'price': 'Price ↓', 'cheap': 'Price ↑', 'name': 'Name'};
 
   bool _roleOk(GameController g, String n) {
-    final w = g.world;
+    final w = g.clubWorld;
     final r = w.roleOf(n);
     return switch (_role) {
       'bat' => r == 'Batter',
@@ -45,7 +47,7 @@ class _TransferScreenState extends State<TransferScreen> {
   }
 
   List<String> _filter(GameController g, Iterable<String> names) {
-    final w = g.world;
+    final w = g.clubWorld;
     final q = _query.trim().toLowerCase();
     final out = names.where((n) => (q.isEmpty || n.toLowerCase().contains(q)) && _roleOk(g, n)).toList();
     out.sort((a, b) {
@@ -132,7 +134,7 @@ class _TransferScreenState extends State<TransferScreen> {
     if (g.clubOrNull == null) return _Gate(g);
     final club = g.club;
     final squad = _filter(g, club.squad);
-    final market = _filter(g, g.world.players.map((x) => x.name).where((n) => !club.owns(n)));
+    final market = _filter(g, g.clubWorld.players.map((x) => x.name).where((n) => !club.owns(n)));
     return DefaultTabController(
       length: 2,
       child: Scaffold(
@@ -143,7 +145,7 @@ class _TransferScreenState extends State<TransferScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text('Transfer Market', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 19)),
-              Text('${eras[g.eraIdx].label} · ${eras[g.eraIdx].sub}',
+              Text('Your squad for online and My Club matches',
                   style: TextStyle(fontSize: 11.5, color: p.muted, fontWeight: FontWeight.w600)),
             ],
           ),
@@ -420,7 +422,7 @@ class _TransferTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final w = g.world;
+    final w = g.clubWorld;
     final country = countryByName(w.countryOf(name));
     final price = w.priceOf(name);
     final blocked = blocker.isNotEmpty;
@@ -440,14 +442,14 @@ class _TransferTile extends StatelessWidget {
           Stack(
             clipBehavior: Clip.none,
             children: [
-              PlayerPhoto(g, name, size: 46),
+              PlayerPhoto(g, name, size: 46, world: w),
               if (country != null) Positioned(right: -4, bottom: -2, child: CountryFlag(country, width: 18)),
             ],
           ),
           const SizedBox(width: 10),
           Expanded(
             child: InkWell(
-              onTap: () => showPlayerInfo(context, g, name),
+              onTap: () => showPlayerInfo(context, g, name, world: w),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -456,7 +458,7 @@ class _TransferTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 3),
-                  RoleTags(g, name),
+                  RoleTags(g, name, world: w),
                   const SizedBox(height: 3),
                   Text(sub,
                       maxLines: 1,
@@ -555,7 +557,7 @@ class _ExchangeSheetState extends State<_ExchangeSheet> {
   Widget build(BuildContext context) {
     final g = GameScope.of(context);
     final p = context.pal;
-    final w = g.world;
+    final w = g.clubWorld;
     final q = _query.trim().toLowerCase();
     final targets = stableSorted(
       g.clubRules
@@ -597,9 +599,9 @@ class _ExchangeSheetState extends State<_ExchangeSheet> {
                         final n = targets[i];
                         return ListTile(
                           contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                          leading: PlayerPhoto(g, n, size: 40),
+                          leading: PlayerPhoto(g, n, size: 40, world: w),
                           title: Text(n, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                          subtitle: RoleTags(g, n),
+                          subtitle: RoleTags(g, n, world: w),
                           trailing: Text(fmtMoney(w.priceOf(n)),
                               style: TextStyle(fontWeight: FontWeight.w900, color: p.orange)),
                           onTap: () => Navigator.pop(context, n),

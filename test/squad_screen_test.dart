@@ -9,6 +9,7 @@ import 'package:captains_call/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'club_world.dart';
 import 'fake_club_server.dart';
 
 void main() {
@@ -166,15 +167,18 @@ void main() {
   });
 
   testWidgets('club match: cards, no purse, batting number on picked cards', (tester) async {
-    final server = FakeClubServer(worlds)..isSignedIn = true;
-    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)
+    final clubWorld = loadClubWorld();
+    final server = FakeClubServer(clubWorld)..isSignedIn = true;
+    final g = GameController(eraWorlds: worlds, onlineWorld: clubWorld, clubWorld: clubWorld)
       ..onlineAvailable = true
       ..clubApi = server;
-    await g.loadClub();
-    g.startVsSystem(withClub: true);
+    g.setEra(0); // the era is for Play vs System only
+    expect(await g.startClubMatch(), '');
     await pumpSquad(tester, g);
-    expect(find.text('in My Club'), findsOneWidget);
-    expect(find.text('${g.club.squad.length}'), findsOneWidget);
+    expect(find.text('in your squad'), findsOneWidget);
+    expect(find.text('Club match · your squad'), findsOneWidget);
+    expect(g.poolSource, server.squad);
+    expect(find.text('${server.squad!.length}'), findsOneWidget);
     expect(find.textContaining('left of'), findsNothing);
     expect(find.byType(GridView), findsOneWidget);
 

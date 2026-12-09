@@ -1,0 +1,119 @@
+import 'package:flutter/material.dart';
+
+import '../club.dart';
+import '../services/backend.dart';
+import '../theme.dart';
+import '../widgets.dart';
+
+/// One topic of the guide: a heading and its points.
+class _Topic {
+  final String icon, title;
+  final List<String> points;
+  const _Topic(this.icon, this.title, this.points);
+}
+
+final _topics = [
+  const _Topic('🏏', 'The idea', [
+    'You are the captain. Pick your XI, set the batting order and make the calls every over. '
+        'Each ball is played out from the players’ real T20 international records.',
+  ]),
+  _Topic('🎮', 'Game modes', [
+    'Play vs System: pick an era, the overs and a stadium, then build an XI from that era’s players '
+        'on a ₹100 Cr purse. The System picks its own XI.',
+    'Play Online: sign in with Google and play a random opponent with your club squad. '
+        'Up to ${Backend.maxOnlineMatchesPerDay} online matches a day.',
+    'My Club vs System: on the Play Online page, play your club squad against the System. '
+        'There is no purse: you already own the players.',
+    'Transfer Market: buy, sell or exchange club players, up to $maxBuysPerDay of each a day. '
+        'Selling pays back the full price; an exchange is for a player of the same price or cheaper.',
+    'Rewards: a full 20-over online match pays ${fmtMoney(winReward)} for a win and ${fmtMoney(lossReward)} '
+        'for a loss. 5-over matches pay nothing.',
+  ]),
+  const _Topic('📋', 'Picking your XI', [
+    'Pick exactly 11 players, with at least one wicketkeeper and at least 5 bowling options.',
+    'Against the System your XI must fit the ₹100 Cr purse. Online and with My Club you pick from your squad, '
+        'with no purse.',
+    'Drag players to set the batting order, or tap Auto order. Tap a player’s photo for their stats.',
+    'Tap Confirm XI when you are ready.',
+  ]),
+  const _Topic('🪙', 'The toss', [
+    'A coin decides the toss. The winner chooses to bat or bowl first.',
+  ]),
+  const _Topic('🏏', 'Batting', [
+    'Choose your two openers.',
+    'Before each over, pick a batting plan: Balanced; Aggressive (more boundaries, more risk); '
+        'Rotate strike (singles, fewer wickets); Defensive (protects wickets, scores slowly); '
+        'Shield tail (your set batter keeps the strike away from a tail-ender).',
+    'When a wicket falls, pick the next batter.',
+  ]),
+  const _Topic('🎯', 'Bowling', [
+    'Before each over, pick a bowler and a plan: Attack for wickets, Yorkers or Contain runs.',
+    'A bowler can bowl at most 4 overs in a 20-over match (1 in a 5-over match), and never two overs in a row.',
+  ]),
+  const _Topic('⏱️', 'Match phases', [
+    'Powerplay: the first 30% of the overs (overs 1–6 of a T20). Then the middle overs, and the death: '
+        'the last 25% (overs 16–20).',
+    'Plans work differently in each phase: yorkers are best at the death, attacking bowling in the powerplay, '
+        'and rotating the strike or containing runs in the middle overs. Aggressive batting pays most at the death.',
+  ]),
+  const _Topic('🏟️', 'Stadiums', [
+    'Each stadium shows its average first-innings score and a tag: Batting (high-scoring), '
+        'Bowling (low-scoring) or Balanced. Pick your XI and plans to suit the ground.',
+  ]),
+  const _Topic('🌐', 'Playing online', [
+    'You have 30 seconds for each choice, and 5 seconds to choose bat or bowl after winning the toss. '
+        'When time runs out, a choice is made for you.',
+    'A player who loses connection for a minute forfeits the match.',
+  ]),
+  const _Topic('💡', 'Tips', [
+    'Against the System, Autoplay ⏩ keeps playing overs with automatic choices; tap Stop to take over again.',
+    'Tap 📋 Scorecard during a match for the full scorecard.',
+  ]),
+];
+
+/// How to play, from the ☰ menu: the modes, the rules and the calls you make in a match.
+class HowToPlayScreen extends StatelessWidget {
+  const HowToPlayScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Scaffold(
+      appBar: AppBar(title: const Text('How to play')),
+      body: SafeArea(
+        child: Narrow(
+          max: 620,
+          child: ListView.separated(
+            padding: const EdgeInsets.all(16),
+            itemCount: _topics.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 12),
+            itemBuilder: (_, i) {
+              final t = _topics[i];
+              return Panel(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${t.icon}  ${t.title}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 6),
+                    for (final s in t.points)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('•  ', style: TextStyle(color: p.green, fontWeight: FontWeight.w800, height: 1.4)),
+                            Expanded(child: Text(s, style: TextStyle(color: p.text, height: 1.4))),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}

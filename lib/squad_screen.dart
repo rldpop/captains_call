@@ -23,15 +23,17 @@ Future<void> _confirmLeave(BuildContext context, GameController g) async {
 }
 
 /// Text role tags (BAT / BWL / AR / WK): read the same on every device and by screen readers.
+/// [world] is the data the player comes from (default: the current match's).
 class RoleTags extends StatelessWidget {
   final GameController g;
   final String name;
   final double size;
-  const RoleTags(this.g, this.name, {super.key, this.size = 9.5});
+  final World? world;
+  const RoleTags(this.g, this.name, {super.key, this.size = 9.5, this.world});
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final w = g.world;
+    final w = world ?? g.world;
     final r = w.roleOf(name);
     final tags = <(String, Color, String)>[
       if (r == 'Bowler' || r == 'Bowling option')
@@ -117,18 +119,15 @@ class _Header extends StatelessWidget {
     final open = 11 - xi.length;
     final String big, small;
     var bigColor = p.green;
-    if (g.isOnline) {
-      big = '${g.onlinePool.length}';
-      small = 'in your pool';
-    } else if (g.clubMode) {
-      big = '${g.club.squad.length}';
-      small = 'in My Club';
+    if (g.poolLimited) {
+      big = '${g.squadPool.length}'; // online and My Club: the same squad
+      small = 'in your squad';
     } else {
       big = '₹${money(g.purseLeft)} Cr';
       small = 'left of ₹${money(teamBudget)} Cr';
       if (g.purseLeft < 0) bigColor = p.red;
     }
-    final sub = g.isOnline ? 'Online match' : '${g.clubMode ? 'Club match' : 'vs System'} · ${eras[g.eraIdx].label}';
+    final sub = g.isOnline ? 'Online match' : (g.clubMode ? 'Club match · your squad' : 'vs System · ${eras[g.eraIdx].label}');
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(4, 4, 14, 10),
@@ -817,20 +816,24 @@ String _initials(String name) {
 }
 
 /// Round avatar: the player's photo when the data has one, else two initials on team colours.
+/// [world] is the data the player comes from (default: the current match's).
 class PlayerPhoto extends StatelessWidget {
   final GameController g;
   final String name;
   final double size;
+  final World? world;
 
   /// Ring colour; null is the default white ring. A [ringWidth] of 0 draws no ring.
   final Color? ring;
   final double ringWidth;
   final bool shadow;
-  const PlayerPhoto(this.g, this.name, {super.key, this.size = 56, this.ring, this.ringWidth = 2, this.shadow = true});
+  const PlayerPhoto(this.g, this.name,
+      {super.key, this.size = 56, this.ring, this.ringWidth = 2, this.shadow = true, this.world});
 
   @override
   Widget build(BuildContext context) {
-    final cols = _countryColors[g.world.countryOf(name)] ?? (const Color(0xFF2E5E4E), const Color(0xFF1F4D36));
+    final w = world ?? g.world;
+    final cols = _countryColors[w.countryOf(name)] ?? (const Color(0xFF2E5E4E), const Color(0xFF1F4D36));
     final avatar = Container(
       alignment: Alignment.center,
       decoration: BoxDecoration(
@@ -839,7 +842,7 @@ class PlayerPhoto extends StatelessWidget {
       child: Text(_initials(name),
           style: TextStyle(fontSize: size * .36, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: .5)),
     );
-    final url = g.world.photoOf(name);
+    final url = w.photoOf(name);
     return Container(
       width: size,
       height: size,

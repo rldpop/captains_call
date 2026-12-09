@@ -111,7 +111,9 @@ class World {
   // baseline per phase
   final Map<String, double> _bSr = {}, _bAvg = {}, _bEco = {}, _bWk = {};
 
-  World(Dataset d)
+  /// [prices] (₹ Cr by name) replaces the prices worked out from the stats: the user's squad and online
+  /// play use the card prices of assets/club_catalog.json.
+  World(Dataset d, {Map<String, double>? prices})
       : players = d.players,
         venues = d.venues,
         leaguePar = d.leaguePar {
@@ -119,7 +121,7 @@ class World {
       pmap[p.name] = p;
     }
     _buildBaseline();
-    price = _buildPrices();
+    price = prices ?? _buildPrices();
   }
 
   /// Maps a card name from the online catalog onto a dataset player name (null if unknown).
