@@ -12,7 +12,28 @@
           "package_name": "com.captainscall.game"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "536416971185-0e91bit00m445s7ht9pd4ortu0o0992r.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.captainscall.game",
+            "certificate_hash": "9f9731549abe689931deeafc451f0fc49500b143"
+          }
+        },
+        {
+          "client_id": "536416971185-e5pc5v0l5c2vn0n8alvnnckn4opmtf8j.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.captainscall.game",
+            "certificate_hash": "5c1071d8b6d005f158251ccfa9a77b0c846a42af"
+          }
+        },
+        {
+          "client_id": "536416971185-k2uqfg4pg240s539lm1coenv9tabngp0.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyAX0XU3rq1F9-KzHuKz-W87iDZPd7ZQC1M"
@@ -20,7 +41,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "536416971185-k2uqfg4pg240s539lm1coenv9tabngp0.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

@@ -57,7 +57,7 @@ class _TossScreenState extends State<TossScreen> with SingleTickerProviderStateM
     final tailsTeam = g.tossHeadsIsMe ? g.oppLabel : g.myTeam;
     final iWon = g.tossWinner == 0;
 
-    return Scaffold(
+    return GroundScaffold(
       body: SafeArea(
         child: Narrow(
           max: 460,

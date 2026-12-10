@@ -1,4 +1,8 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'club.dart';
 import 'controller.dart';
 import 'models.dart';
@@ -6,6 +10,7 @@ import 'stadiums.dart';
 import 'theme.dart';
 import 'screens/app_menu.dart';
 import 'screens/online_lobby_screen.dart';
+import 'screens/tournament_screen.dart';
 import 'screens/vs_system_screen.dart';
 import 'widgets.dart';
 
@@ -18,7 +23,18 @@ String _onlineSubtitle(GameController g) {
   return 'My Club · ${c.squad.length} players · ${fmtMoney(g.wallet.balance)}';
 }
 
-/// Home: Play vs System or Play Online; each opens its own page with the match settings.
+/// What the Tournament card says under its title.
+String _tourSubtitle(GameController g) {
+  if (!g.onlineAvailable) return 'Not available on this device';
+  if (!g.clubReady) return 'Sign in · 3 daily challenges';
+  final t = g.tournament;
+  if (t == null) return '3 daily challenges · ₹100 Cr to start';
+  if (t.champion) return 'Champion today! New challenges at midnight';
+  if (t.out) return 'Run over for today · new challenges at midnight';
+  return 'Challenge ${t.stage + 1} of ${t.challenges.length} · purse ${fmtMoney(t.budget)}';
+}
+
+/// Home: Play vs System, Tournament vs System or Play Online; each opens its own page.
 /// The ☰ menu has Profile, the theme, How to play and sign in / out.
 class LobbyScreen extends StatefulWidget {
   final ThemeController themeCtl;
@@ -46,73 +62,215 @@ class _LobbyScreenState extends State<LobbyScreen> {
   Widget build(BuildContext context) {
     final g = GameScope.of(context);
     final p = context.pal;
-    return Scaffold(
-      drawer: AppMenu(themeCtl: widget.themeCtl),
-      body: SafeArea(
-        child: Narrow(
-          max: 720,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            children: [
-              Row(
-                children: [
-                  SizedBox(
-                    width: 44,
-                    height: 44,
-                    child: Builder(
-                      builder: (context) => IconButton(
-                        tooltip: 'Menu',
-                        style: IconButton.styleFrom(
-                          backgroundColor: p.panel2,
-                          side: BorderSide(color: p.line),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light, // light status-bar icons over the grass
+      child: Scaffold(
+        backgroundColor: _PitchPainter.farGreen,
+        drawer: AppMenu(themeCtl: widget.themeCtl),
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            // the ground stays put while the cards scroll over it
+            const RepaintBoundary(child: CustomPaint(painter: _PitchPainter())),
+            ListView(
+              padding: EdgeInsets.fromLTRB(
+                  0, MediaQuery.paddingOf(context).top + 12, 0, 24 + MediaQuery.paddingOf(context).bottom),
+              children: [
+                Narrow(
+                  max: 720,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const _HomeHeader(),
+                        const SizedBox(height: 26),
+                        _MenuCard(
+                          icon: '🏏',
+                          title: 'Play vs System',
+                          subtitle: 'Pick an era · build an XI on a ₹100 Cr purse',
+                          onTap: () => _open(const VsSystemScreen()),
                         ),
-                        onPressed: () => Scaffold.of(context).openDrawer(),
-                        icon: Icon(Icons.menu, color: p.text),
-                      ),
+                        const SizedBox(height: 14),
+                        _MenuCard(
+                          icon: '🏆',
+                          title: 'Tournament vs System',
+                          subtitle: _tourSubtitle(g),
+                          onTap: g.onlineAvailable ? () => _open(const TournamentScreen()) : null,
+                        ),
+                        const SizedBox(height: 14),
+                        _MenuCard(
+                          icon: '🌐',
+                          title: 'Play Online',
+                          subtitle: _onlineSubtitle(g),
+                          onTap: g.onlineAvailable ? () => _open(const OnlineLobbyScreen()) : null,
+                        ),
+                      ],
                     ),
                   ),
-                  const Expanded(child: _BrandHeader()),
-                  const SizedBox(width: 44),
-                ],
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 4, bottom: 22),
-                child: Text(
-                  'Pick your XI, make the calls and outthink your opponent',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: p.muted),
                 ),
-              ),
-              _MenuCard(
-                icon: '🖥️',
-                title: 'Play vs System',
-                subtitle: 'Pick an era · build an XI on a ₹100 Cr purse',
-                onTap: () => _open(const VsSystemScreen()),
-              ),
-              const SizedBox(height: 14),
-              _MenuCard(
-                icon: '🌐',
-                title: 'Play Online',
-                subtitle: _onlineSubtitle(g),
-                onTap: g.onlineAvailable ? () => _open(const OnlineLobbyScreen()) : null,
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
+/// The top of the home page, on the grass: the ☰ button, the brand and the tagline.
+class _HomeHeader extends StatelessWidget {
+  const _HomeHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Row(
+          children: [
+            SizedBox(
+              width: 44,
+              height: 44,
+              child: Builder(
+                builder: (context) => IconButton(
+                  tooltip: 'Menu',
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.white.withValues(alpha: .14),
+                    side: BorderSide(color: Colors.white.withValues(alpha: .28)),
+                  ),
+                  onPressed: () => Scaffold.of(context).openDrawer(),
+                  icon: const Icon(Icons.menu, color: Colors.white),
+                ),
+              ),
+            ),
+            const Expanded(child: _BrandHeader(onGrass: true)),
+            const SizedBox(width: 44),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'Pick your XI, make the calls and outthink your opponent',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: .9),
+            fontWeight: FontWeight.w600,
+            shadows: const [Shadow(color: Color(0x80000000), blurRadius: 6)],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The home page's background, the whole screen: a mown outfield seen from behind the bowler's arm, the
+/// stripes narrowing toward the far boundary, and the pitch down the middle with its creases at the
+/// bottom edge. The same in the light and the dark theme.
+class _PitchPainter extends CustomPainter {
+  const _PitchPainter();
+
+  /// The far end of the ground, also the page colour behind it (overscroll, the drawer's edge).
+  static const farGreen = Color(0xFF0B3D24);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final rect = Offset.zero & size;
+
+    // the outfield: deep green, a little lighter toward the viewer
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [farGreen, Color(0xFF14653A), Color(0xFF1B7A45)],
+          stops: [0, .55, 1],
+        ).createShader(rect),
+    );
+
+    // mown stripes in perspective: each band is wide at the bottom and narrows toward a vanishing point
+    // above the top edge
+    const bands = 11;
+    final vanish = Offset(w / 2, -h * .9);
+    final light = Paint()..color = Colors.white.withValues(alpha: .06);
+    double xAt(double xBottom, double y) => vanish.dx + (xBottom - vanish.dx) * (y - vanish.dy) / (h - vanish.dy);
+    final bw = w * 1.6 / bands;
+    for (var i = 0; i < bands; i += 2) {
+      final x0 = -w * .3 + i * bw, x1 = x0 + bw;
+      canvas.drawPath(
+        Path()
+          ..moveTo(x0, h)
+          ..lineTo(x1, h)
+          ..lineTo(xAt(x1, 0), 0)
+          ..lineTo(xAt(x0, 0), 0)
+          ..close(),
+        light,
+      );
+    }
+
+    // the pitch: a worn strip down the middle, fading out toward the far end, with the popping crease
+    // and return creases at the bottom edge
+    final pw = math.min(w * .2, 110.0);
+    final far = h * .12;
+    final pitch = Path()
+      ..moveTo(w / 2 - pw / 2, h)
+      ..lineTo(w / 2 + pw / 2, h)
+      ..lineTo(xAt(w / 2 + pw / 2, far), far)
+      ..lineTo(xAt(w / 2 - pw / 2, far), far)
+      ..close();
+    canvas.drawPath(
+      pitch,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [const Color(0xFFD8C08A).withValues(alpha: 0), const Color(0xFFD8C08A).withValues(alpha: .28)],
+        ).createShader(Rect.fromLTRB(0, far, w, h)),
+    );
+    final crease = Paint()
+      ..color = Colors.white.withValues(alpha: .32)
+      ..strokeWidth = 1.6;
+    final cy = h * .955;
+    canvas.drawLine(Offset(xAt(w / 2 - pw * .85, cy), cy), Offset(xAt(w / 2 + pw * .85, cy), cy), crease);
+    for (final sx in [-pw * .5, pw * .5]) {
+      canvas.drawLine(Offset(xAt(w / 2 + sx, h * .93), h * .93), Offset(xAt(w / 2 + sx, h), h), crease);
+    }
+
+    // a soft vignette so the edges fall away: an ellipse the shape of the screen (drawn as a circle in a
+    // square, then stretched to the full height)
+    canvas.save();
+    canvas.scale(1, h / w);
+    final sq = Rect.fromLTWH(0, 0, w, w);
+    canvas.drawRect(
+      sq,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(0, -.1),
+          radius: .78,
+          colors: [Colors.transparent, Colors.black.withValues(alpha: .42)],
+          stops: const [.6, 1],
+        ).createShader(sq),
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_PitchPainter old) => false;
+}
+
 /// App logo + "CAPTAIN'S CALL" wordmark with a gold "CALL", matching the launcher icon.
 class _BrandHeader extends StatelessWidget {
-  const _BrandHeader();
+  /// Drawn on the home page's grass: white and bright gold whatever the theme.
+  final bool onGrass;
+  const _BrandHeader({this.onGrass = false});
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final dark = p.bg.computeLuminance() < .5;
+    final dark = onGrass || p.bg.computeLuminance() < .5;
     final gold = dark ? const Color(0xFFFBBF24) : const Color(0xFFB27C00);
+    final ink = onGrass ? Colors.white : p.text;
+    final sub = onGrass ? Colors.white.withValues(alpha: .75) : p.muted;
     const title = TextStyle(fontSize: 27, fontWeight: FontWeight.w900, letterSpacing: .8, height: 1);
     return FittedBox(
       fit: BoxFit.scaleDown,
@@ -131,7 +289,7 @@ class _BrandHeader extends StatelessWidget {
             children: [
               Text.rich(
                 TextSpan(children: [
-                  TextSpan(text: 'CAPTAIN’S ', style: title.copyWith(color: p.text)),
+                  TextSpan(text: 'CAPTAIN’S ', style: title.copyWith(color: ink)),
                   TextSpan(text: 'CALL', style: title.copyWith(color: gold)),
                 ]),
               ),
@@ -143,7 +301,7 @@ class _BrandHeader extends StatelessWidget {
                   const SizedBox(width: 6),
                   Text(
                     'T20 STRATEGY',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 3, color: p.muted),
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 3, color: sub),
                   ),
                 ],
               ),
@@ -155,7 +313,8 @@ class _BrandHeader extends StatelessWidget {
   }
 }
 
-/// A big home-page button; greyed out when [onTap] is null.
+/// A big home-page button: frosted dark glass over the grass, so the stripes show through but the text
+/// stays readable. Greyed out when [onTap] is null.
 class _MenuCard extends StatelessWidget {
   final String icon, title;
   final String? subtitle;
@@ -163,47 +322,53 @@ class _MenuCard extends StatelessWidget {
   const _MenuCard({required this.icon, required this.title, required this.onTap, this.subtitle});
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
+    final radius = BorderRadius.circular(20);
     return Opacity(
       opacity: onTap == null ? .5 : 1,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: onTap,
-          child: Ink(
-            height: 170,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: p.green),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [p.green.withValues(alpha: .20), p.panel],
-              ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+          child: Material(
+            color: const Color(0xFF061E12).withValues(alpha: .47),
+            shape: RoundedRectangleBorder(
+              borderRadius: radius,
+              side: BorderSide(color: Colors.white.withValues(alpha: .27), width: 1.2),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(icon, style: const TextStyle(fontSize: 46)),
-                const SizedBox(height: 10),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-                  ),
+            child: InkWell(
+              onTap: onTap,
+              splashColor: Colors.white.withValues(alpha: .12),
+              highlightColor: Colors.white.withValues(alpha: .06),
+              child: SizedBox(
+                height: 170,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(icon, style: const TextStyle(fontSize: 46)),
+                    const SizedBox(height: 10),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(title,
+                            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Colors.white)),
+                      ),
+                    ),
+                    if (subtitle != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 3, 12, 0),
+                        child: Text(subtitle!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                fontSize: 11.5,
+                                color: Colors.white.withValues(alpha: .8),
+                                fontWeight: FontWeight.w600)),
+                      ),
+                  ],
                 ),
-                if (subtitle != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 3, 12, 0),
-                    child: Text(subtitle!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 11.5, color: p.muted, fontWeight: FontWeight.w600)),
-                  ),
-              ],
+              ),
             ),
           ),
         ),

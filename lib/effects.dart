@@ -1,5 +1,9 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'settings.dart';
+
+/// How long the wicket effect plays. It covers the whole screen, so the next-batter picker waits for it.
+const wicketFxMs = 1700;
 
 /// Wrap any screen with [BallEffects]. Whenever [seq] changes, the effect for
 /// [kind] plays on top of [child]:
@@ -28,9 +32,10 @@ class _BallEffectsState extends State<BallEffects> with SingleTickerProviderStat
     if (widget.seq == _seen) return;
     _seen = widget.seq;
     if (widget.kind != 'six' && widget.kind != 'wkt') return;
+    if (AppSettings.calm(context)) return; // Settings → Reduced animations, or the phone's own setting
     _kind = widget.kind;
     if (_kind == 'six') _drift = math.Random(_seen).nextDouble() * 2 - 1;
-    _c.duration = Duration(milliseconds: _kind == 'six' ? 1000 : 1700);
+    _c.duration = Duration(milliseconds: _kind == 'six' ? 1000 : wicketFxMs);
     _c.forward(from: 0);
   }
 

@@ -8,6 +8,8 @@ import 'engine.dart';
 import 'game_screen.dart';
 import 'lobby_screen.dart';
 import 'models.dart';
+import 'settings.dart';
+import 'sounds.dart';
 import 'squad_screen.dart';
 import 'stadiums.dart';
 import 'theme.dart';
@@ -35,8 +37,17 @@ Future<void> main() async {
   final onlineWorld = World(online, prices: prices);
   final clubWorld =
       World(featured.isEmpty ? online : Dataset(online.players, featured, online.leaguePar), prices: prices);
+  // Tournament vs System uses the same market players, priced from their stats the way vs System prices an
+  // era (functions/buildTournamentPrices.js), so its ₹100–150 Cr purses go as far as vs System's ₹100 Cr.
+  final tourPrices =
+      clubPricesFromJson(jsonDecode(await rootBundle.loadString('assets/tournament_prices.json')) as Map<String, dynamic>);
+  final tourWorld =
+      World(featured.isEmpty ? online : Dataset(online.players, featured, online.leaguePar), prices: tourPrices);
   final theme = await ThemeController.load();
-  final controller = GameController(eraWorlds: eraWorlds, onlineWorld: onlineWorld, clubWorld: clubWorld);
+  await AppSettings.instance.load();
+  Sounds.instance.preload(); // in the background, so the first six isn't silent
+  final controller =
+      GameController(eraWorlds: eraWorlds, onlineWorld: onlineWorld, clubWorld: clubWorld, tourWorld: tourWorld);
   try {
     await Firebase.initializeApp();
     controller.onlineAvailable = true;

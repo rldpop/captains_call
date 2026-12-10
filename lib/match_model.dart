@@ -73,7 +73,11 @@ class Innings {
 }
 
 class OverCtx {
-  final String bowler, batPlan, bowlPlan, phase;
+  final String bowler, phase;
+  /// The plans in use. Either side may change its plan after a wicket; [batPlans] and [bowlPlans]
+  /// list the plans of this over in order.
+  String batPlan, bowlPlan;
+  final List<String> batPlans, bowlPlans;
   final int runsBefore, wkBefore, overIdx;
   final List<BallEvent> events = [];
   int legalThis = 0, attempts = 0;
@@ -85,7 +89,13 @@ class OverCtx {
     required this.runsBefore,
     required this.wkBefore,
     required this.overIdx,
-  });
+  })  : batPlans = [batPlan],
+        bowlPlans = [bowlPlan];
+
+  void changePlan({String? bat, String? bowl}) {
+    if (bat != null && bat.isNotEmpty && bat != batPlan) batPlans.add(batPlan = bat);
+    if (bowl != null && bowl.isNotEmpty && bowl != bowlPlan) bowlPlans.add(bowlPlan = bowl);
+  }
 }
 
 class LastWicket {

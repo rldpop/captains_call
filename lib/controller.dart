@@ -5,8 +5,13 @@ import 'dart:math';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 import 'club.dart';
+import 'effects.dart' show wicketFxMs;
+import 'settings.dart';
+import 'sounds.dart';
 import 'engine.dart';
 import 'match_model.dart';
+import 'models.dart';
+import 'tournament.dart';
 import 'services/backend.dart';
 import 'stadiums.dart';
 
@@ -70,8 +75,11 @@ const eras = [
 const defaultEra = 2;
 
 class GameController extends ChangeNotifier {
-  GameController({required this.eraWorlds, required this.onlineWorld, World? clubWorld})
-      : clubWorld = clubWorld ?? onlineWorld;
+  GameController({required this.eraWorlds, required this.onlineWorld, World? clubWorld, World? tourWorld})
+      : clubWorld = clubWorld ?? onlineWorld,
+        // Without the table, the same prices worked out here (never the card prices, which the server refuses).
+        tourWorld = tourWorld ?? World(Dataset((clubWorld ?? onlineWorld).players, (clubWorld ?? onlineWorld).venues,
+            (clubWorld ?? onlineWorld).leaguePar));
 
   /// One World per entry of [eras]; used by Play vs System.
   final List<World> eraWorlds;
@@ -83,9 +91,13 @@ class GameController extends ChangeNotifier {
   /// the Transfer Market and My Club matches use this, on the vs System stadiums.
   final World clubWorld;
 
+  /// Tournament vs System: the same market players as [clubWorld], at their tournament prices
+  /// (assets/tournament_prices.json), worked out from the stats as vs System prices an era.
+  final World tourWorld;
+
   /// The Play vs System era. It changes only Play vs System: never the user's squad.
   int eraIdx = defaultEra;
-  World get world => isOnline ? onlineWorld : (clubMode ? clubWorld : eraWorlds[eraIdx]);
+  World get world => isOnline ? onlineWorld : (tourMode ? tourWorld : (clubMode ? clubWorld : eraWorlds[eraIdx]));
 
   AppPhase phase = AppPhase.lobby;
 
@@ -187,6 +199,7 @@ class GameController extends ChangeNotifier {
     _msT = Timer(Duration(milliseconds: e.runs == 6 ? 1050 : 650), () {
       milestone = m;
       msSeq++;
+      Sounds.instance.play(mark >= 100 ? Sfx.century : Sfx.fifty);
       notifyListeners();
     });
   }
@@ -211,12 +224,24 @@ class GameController extends ChangeNotifier {
 
   // ---- game ----
   String? tossPopupTitle, tossPopupMsg;
+  /// Set when the first innings ends: the innings-break card is up until [dismissInningsBreak].
+  InningsBreak? inningsBreak;
   bool openersOpen = false;
   List<String> openerChosen = [];
   bool _openerPending = false;
   MatchState? match;
   List<String> eligible = [];
   String? selBowler;
+  /// While you bat: the bowler the other side has named for the coming over, so you see who is coming on
+  /// before you pick a plan, as in real cricket. The System names him as soon as the previous over ends;
+  /// online he shows once the opponent has locked their choice. The bowling plan stays hidden.
+  String? oppBowler;
+  /// Online, while an over waits at a wicket: its bowler (the server shows him, never the plans).
+  String? midOverBowler;
+  /// After a wicket, with balls left in the over: the new batter, shown to the bowling side, which may
+  /// change its plan before the over carries on. Set while it is your choice.
+  String? replanBatter;
+  Completer<String>? _replanC;
   String selBatPlan = 'balanced', selBowlPlan = 'attacking';
   List<BallEvent> shownBalls = [];
   String ballsNote = 'Ball-by-ball results will appear here.';
@@ -228,12 +253,18 @@ class GameController extends ChangeNotifier {
   String fxKind = '';
   List<String>? batterOpts;
   String batterMsg = '';
+  /// The next-batter picker also offers the batting approach: balls are left in the over.
+  bool planAfterWicket = false;
   Completer<String>? _batterC;
   bool autoOn = false, _autoRunning = false;
   int _gen = 0;
   Timer? _flashT;
 
-  int get ballMs => autoOn ? 120 : 650;
+  int get ballMs => autoOn ? 120 : (AppSettings.instance.speed == BallSpeed.fast ? 350 : 650);
+
+  /// The pause after a wicket ball before the game moves on: long enough for the stumps animation
+  /// (skipped in autoplay), which would otherwise play on top of the next-batter picker.
+  int get wicketMs => autoOn || AppSettings.instance.reducedMotion ? max(900, ballMs) : wicketFxMs;
 
   void _n() => notifyListeners();
   Future<void> _wait(int ms) => Future<void>.delayed(Duration(milliseconds: ms));
@@ -379,12 +410,19 @@ class GameController extends ChangeNotifier {
     }
   }
 
+  /// Deletes the account, its club and team name on the server, and signs out. Throws if it fails.
+  Future<void> deleteAccount() async {
+    await clubApi.deleteAccount();
+    myName = '';
+    forgetClub();
+  }
+
   /// Google sign-in for the club; loads it on success.
   Future<void> clubSignIn() async {
     try {
       if (!await clubApi.signIn()) return;
     } catch (e) {
-      clubError = 'Sign-in failed: $e';
+      clubError = e is SignInError ? '$e' : 'Sign-in failed: $e';
       _n();
       return;
     }
@@ -457,6 +495,190 @@ class GameController extends ChangeNotifier {
     _n();
   }
 
+  // ===================== tournament vs system =====================
+  // The server makes three challenges a day, the same for everyone, and keeps each player's run
+  // (functions/src/cc/tournament.ts). The matches are played here, on the club data, as in Play vs System:
+  // the server checks the XI when it is locked (tourStart) and gets the two innings when the match ends
+  // (tourResult). A win adds ₹10 Cr × net run rate to the tournament purse; the purse is tournament money only.
+
+  /// Today's tournament as the server last sent it (null until loaded).
+  Tournament? tournament;
+  bool tourBusy = false;
+  String tourError = '';
+
+  /// A match of the tournament is being set up or played.
+  bool tourMode = false;
+  TourChallenge? tourChallenge;
+
+  /// The purse for the current tournament match, ₹ Cr.
+  double tourBudget = teamBudget;
+
+  /// The server has accepted the XI: leaving before the result counts as a loss.
+  bool _tourPlaying = false;
+
+  /// What the match meant for the tournament, shown with the result ('' while it is being sent).
+  String tourMsg = '';
+
+  /// A finished match's result the server has not received yet; sent before the tournament is loaded again.
+  Map<String, dynamic>? _tourUnsent;
+  int _tourUnsentTries = 0;
+
+  /// The lobby's match length and stadium, put back after a tournament match.
+  int? _lobbyOvers, _lobbyGround;
+
+  Future<Map<String, dynamic>> _tourCall(String fn, Map<String, dynamic> data) async {
+    final r = await clubApi.call(fn, data);
+    tournament = Tournament.fromServer(r);
+    return r;
+  }
+
+  /// Fetches today's challenges and the player's run. Sends a result still waiting to go first.
+  /// Returns '' or the error, which is also kept in [tourError].
+  Future<String> loadTournament() async {
+    if (!clubReady) return tourError = 'Sign in with Google to play the tournament.';
+    tourBusy = true;
+    _n();
+    var err = '';
+    try {
+      final unsent = _tourUnsent;
+      if (unsent != null) {
+        // Never tourGet first: it would count the unreported match as left unfinished.
+        try {
+          await _tourCall('tourResult', unsent);
+          _tourUnsent = null;
+        } catch (_) {
+          if (++_tourUnsentTries < 3) rethrow;
+          _tourUnsent = null; // refused every time: give up on it
+          await _tourCall('tourGet', {});
+        }
+      } else {
+        await _tourCall('tourGet', {});
+      }
+    } catch (e) {
+      err = e is String ? e : 'Could not reach the server. Check your connection.';
+    }
+    tourError = err;
+    tourBusy = false;
+    _n();
+    return err;
+  }
+
+  /// Starts today's next challenge: the squad screen with the System's XI already picked, on the day's
+  /// stadium, with the tournament purse. Returns '' or why it cannot start.
+  String startTournament() {
+    final t = tournament;
+    final c = t?.next;
+    if (t == null || c == null) return 'There is no challenge to play right now.';
+    if (phase != AppPhase.lobby) return '';
+    final w = tourWorld;
+    final sys = [for (final n in c.xi) w.matchName(n)].whereType<String>().toList();
+    if (sys.length != 11) return 'Today’s challenge does not match the game data. Update the app.';
+    _lobbyOvers = overs;
+    _lobbyGround = groundIdx;
+    tourMode = true;
+    tourChallenge = c;
+    tourBudget = t.budget;
+    tourMsg = '';
+    _tourPlaying = false;
+    clubMode = false;
+    squadPool = [];
+    overs = c.overs;
+    groundIdx = c.groundIn(w.venues);
+    aiName = c.team;
+    selected = [[], w.orderXI(sys)];
+    locked = false;
+    manualOrd = false;
+    swapIdx = null;
+    sqMsg = '';
+    query = '';
+    roleFilter = 'all';
+    countryFilter = 'all';
+    hideTaken = false;
+    showXI = true;
+    phase = AppPhase.squad;
+    _n();
+    return '';
+  }
+
+  Future<void> _lockTour() async {
+    final c = tourChallenge!;
+    sqMsg = 'Locking your XI…';
+    _n();
+    try {
+      await _tourCall('tourStart', {'stage': c.stage, 'xi': selected[0]});
+    } catch (e) {
+      locked = false;
+      sqMsg = e is String ? e : 'Could not reach the server. Check your connection.';
+      _n();
+      return;
+    }
+    if (!tourMode || phase != AppPhase.squad) return; // left while it was locking
+    _tourPlaying = true;
+    sqMsg = '';
+    _beginToss();
+  }
+
+  /// Sends the finished match to the server; tries a few times, then keeps it for [loadTournament].
+  Future<void> _reportTour(MatchState m) async {
+    final c = tourChallenge!;
+    Map<String, int> inns(Innings s) => {'runs': s.runs, 'wickets': s.wickets, 'balls': s.legal};
+    final mine = m.finished[m.firstBat == 0 ? 0 : 1], theirs = m.finished[m.firstBat == 0 ? 1 : 0];
+    final data = {'stage': c.stage, 'batFirst': m.firstBat == 0, 'mine': inns(mine), 'theirs': inns(theirs)};
+    _tourPlaying = false;
+    _tourUnsent = data;
+    _tourUnsentTries = 0;
+    tourMsg = 'Sending your result to the tournament…';
+    _n();
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        await _tourCall('tourResult', data);
+        _tourUnsent = null;
+        final sum = _tourSummary(c.stage);
+        tourMsg = sum.isNotEmpty ? sum : 'Today’s tournament ended before your result arrived.';
+        _n();
+        return;
+      } catch (_) {
+        await _wait(1500 * (attempt + 1));
+      }
+    }
+    tourMsg = 'Could not reach the server. Your result will be sent when you open the tournament again.';
+    _n();
+  }
+
+  String _tourSummary(int stage) {
+    final t = tournament;
+    final r = t?.resultOf(stage);
+    if (t == null || r == null || r.left) return '';
+    if (!r.won) {
+      return '${r.tied ? 'A tie is not a win' : 'You lost'}: your tournament is over for today. '
+          'New challenges at midnight (India time).';
+    }
+    final gain = 'NRR ${r.nrrText} × ₹10 Cr = +${fmtMoney(r.earned)}';
+    if (t.champion) return '$gain. You won all three of today’s challenges!';
+    final c = t.challenges[t.stage];
+    return '$gain → next purse ₹${fmtCr(t.budget)} Cr. Challenge ${t.stage + 1} of ${t.challenges.length}: '
+        '${c.team} with a ₹${fmtCr(c.systemBudget)} Cr XI.';
+  }
+
+  /// Leaving: a tournament match whose XI the server accepted, left before the end, counts as a loss.
+  void _endTour() {
+    if (!tourMode) return;
+    final c = tourChallenge;
+    if (_tourPlaying && c != null && !(match?.done ?? false)) {
+      _tourCall('tourResult', {'stage': c.stage, 'left': true}).then((_) => _n()).catchError((_) => <String, dynamic>{});
+    }
+    _tourPlaying = false;
+    tourMode = false;
+    tourChallenge = null;
+    tourBudget = teamBudget;
+    if (_lobbyOvers != null) overs = _lobbyOvers!;
+    if (_lobbyGround != null) groundIdx = _lobbyGround!;
+    _lobbyOvers = _lobbyGround = null;
+  }
+
+  /// Leaving now would end today's tournament run.
+  bool get tourLeaveLoses => tourMode && _tourPlaying && !(match?.done ?? false);
+
   // ===================== online =====================
   Map<String, dynamic> _mp(dynamic v) => v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
   List<String> _strs(dynamic v) => v is List ? v.map((e) => e.toString()).toList() : <String>[];
@@ -479,6 +701,7 @@ class GameController extends ChangeNotifier {
     oppName = '';
     myServerName = '';
     onlineStatus = 'Opponent found — pick your XI.';
+    Sounds.instance.preload();
     syncMsg = null;
     _sending = false;
     _animating = false;
@@ -487,6 +710,8 @@ class GameController extends ChangeNotifier {
     _seenInnings = 0;
     _queue = Future<void>.value();
     match = null;
+    inningsBreak = null;
+    _resultPlayed = false;
     selected = [[], []];
     locked = false;
     manualOrd = false;
@@ -501,6 +726,10 @@ class GameController extends ChangeNotifier {
     selBatPlan = 'balanced';
     selBowlPlan = 'attacking';
     selBowler = null;
+    oppBowler = null;
+    midOverBowler = null;
+    replanBatter = null;
+    batterOpts = null;
     shownBalls = [];
     ballsNote = 'Ball-by-ball results will appear here.';
     overLabel = 'No deliveries yet';
@@ -532,6 +761,10 @@ class GameController extends ChangeNotifier {
     _sending = false;
     _n();
   }
+
+  /// Tests only: applies a match document as if the server had just sent it.
+  @visibleForTesting
+  Future<void> applyServerDoc(Map<String, dynamic> d) => _applyServer(d);
 
   Future<void> _applyServer(Map<String, dynamic> d) async {
     final gen = _gen;
@@ -626,10 +859,7 @@ class GameController extends ChangeNotifier {
       await _animate(chunk, gen); // replay the over on the old scoreboard, then show the new one
       if (gen != _gen) return;
       if (ms.innings != _seenInnings) {
-        gameMsg = 'First innings complete. Second innings begins — target ${ms.inn.target}.';
-        _n();
-        await _wait(1200);
-        if (gen != _gen) return;
+        if (!ms.done && ms.finished.isNotEmpty) inningsBreak = InningsBreak.of(ms);
         shownBalls = [];
         ballsNote = 'Second innings started.';
         overSummary = '';
@@ -646,11 +876,17 @@ class GameController extends ChangeNotifier {
     final type = (aw['type'] ?? '').toString();
     final mine = aw['side'] == mySide;
     final wt = _mp(d['waiting']);
+    // An over stopped at a wicket: the server shows its bowler and how many balls are left, never the plans.
+    final ctx = _mp(gm['ctx']);
+    midOverBowler = ctx.isEmpty ? null : (ctx['bowler'] ?? '').toString();
     syncMsg = null;
     gameMsg = '';
     batterOpts = null;
+    replanBatter = null;
+    oppBowler = null;
     if (ms.done) {
       openersOpen = false;
+      _playResult(ms);
       final paid = _i(_mp(d['clubRewards'])[mySide]); // lakhs, paid by the server
       rewardMsg = paid > 0 ? ' Club reward: +${fmtMoney(paid / 100)} added to your balance.' : '';
       gameMsg = 'Match completed.$rewardMsg';
@@ -668,29 +904,47 @@ class GameController extends ChangeNotifier {
       openersOpen = false;
       ms.waitBat = true;
       if (mine) {
-        final w = ms.lastWicket;
-        batterMsg = (w != null && w.inn == ms.innings ? 'OUT: ${w.batter} ${w.how} — ${w.runs} (${w.balls}). ' : '') +
-            '${ms.inn.wickets} wicket(s) down · ${ms.inn.runs}/${ms.inn.wickets}. Select the next batter.';
-        batterOpts = ms.inn.remaining;
-        gameMsg = 'Select the incoming batter to continue this over.';
+        _offerBatter(ms, ms.inn.remaining,
+            planToo: _i(ctx['legalThis']) < 6 && _i(ctx['attempts']) < 20 && ms.inn.legal < ms.maxOvers * 6);
       } else {
         syncMsg = '${ms.teams[ms.batTeam]} is choosing the next batter…';
       }
+    } else if (type == 'replan') {
+      // the new batter is in: the bowling side sees him and may change its plan for the rest of the over
+      openersOpen = false;
+      final nb = (aw['batter'] ?? ms.inn.striker).toString();
+      if (mine) {
+        replanBatter = nb;
+        gameMsg = 'New batter: $nb. Keep your bowling plan or change it.';
+      } else {
+        syncMsg = '$oppName is choosing a bowling plan for $nb…';
+      }
     } else if (type == 'over') {
       openersOpen = false;
-      final role = userBowling ? 'bowl' : 'bat';
-      final otherRole = userBowling ? 'bat' : 'bowl';
-      if (wt[role] == true) {
-        syncMsg = 'Choice locked. Waiting for your opponent…';
-      } else if (wt[otherRole] == true) {
-        gameMsg = 'Your opponent has chosen. Your turn!';
+      if (aw['side'] == null) {
+        // a match that began before choices took turns: both sides choose at once
+        final role = userBowling ? 'bowl' : 'bat';
+        final otherRole = userBowling ? 'bat' : 'bowl';
+        if (wt[role] == true) {
+          syncMsg = 'Choice locked. Waiting for your opponent…';
+        } else if (wt[otherRole] == true) {
+          gameMsg = 'Your opponent has chosen. Your turn!';
+        }
+      } else if (userBowling) {
+        // the bowling side goes first; once it has, the batting side sees the bowler and locks last
+        if (!mine) syncMsg = 'Bowler and plan locked. $oppName is choosing a batting approach…';
+      } else if (mine) {
+        oppBowler = (aw['bowler'] ?? '').toString();
+        gameMsg = '$oppName has picked ${oppBowler!} to bowl. Choose your batting approach.';
+      } else {
+        syncMsg = '$oppName is choosing the bowler…';
       }
     }
     if (syncMsg != null) gameMsg = syncMsg!;
     _noteTimeout(d);
     final myTurn = !ms.done &&
-        (((type == 'openers' || type == 'batter') && mine) ||
-            (type == 'over' && wt[userBowling ? 'bowl' : 'bat'] != true));
+        (((type == 'openers' || type == 'batter' || type == 'replan') && mine) ||
+            (type == 'over' && (aw['side'] == null ? wt[userBowling ? 'bowl' : 'bat'] != true : mine)));
     _syncTurnTimers(ms.done ? '' : type, myTurn, _i(d['deadlineMs']));
     _n();
   }
@@ -803,6 +1057,9 @@ class GameController extends ChangeNotifier {
         if (opts.isEmpty) return;
         _flash('⏱ Time up — ${opts.first} sent in automatically.', 'four', 2200);
         chooseBatter(opts.first);
+      case 'replan':
+        _flash('⏱ Time up — bowling ${bowlPlans[selBowlPlan]} for the rest of the over.', 'four', 2200);
+        confirmReplan();
       case 'over':
         if (userBowling && selBowler == null) {
           _callTimeout(_oppKey); // no eligible bowler on our side: let the server choose
@@ -824,15 +1081,25 @@ class GameController extends ChangeNotifier {
     }
     if (at == 0 || at == _seenTimeoutAt) return;
     _seenTimeoutAt = at;
+    final type = (t['type'] ?? '').toString();
     final who = t['side'] == 'both' ? 'Both captains' : (t['side'] == mySide ? 'You' : oppName);
-    final what = switch ((t['type'] ?? '').toString()) {
-      'lineup' => 'XI was',
-      'toss' => 'toss call (bat first) was',
-      'openers' => 'openers were',
-      'batter' => 'next batter was',
-      _ => 'over choices were',
+    if (t['side'] == mySide) {
+      // keep the plan shown in line with what the server used
+      if (type == 'bowler') selBowlPlan = 'attacking';
+      if (type == 'plan') selBatPlan = 'balanced';
+    }
+    final what = switch (type) {
+      'lineup' => 'XI was picked automatically',
+      'toss' => 'toss call (bat first) was made automatically',
+      'openers' => 'openers were picked automatically',
+      'batter' => 'next batter was sent in automatically',
+      // only the late side is told the plan: the other side must not learn it before the over
+      'bowler' => t['side'] == mySide ? 'bowler was picked automatically, with Attack for wickets' : 'bowler was picked automatically',
+      'plan' => 'batting approach was set to Balanced',
+      'replan' => 'bowling plan stays as it was',
+      _ => 'over choices were picked automatically',
     };
-    final msg = '⏱ $who ran out of time — $what picked automatically.';
+    final msg = '⏱ $who ran out of time — $what.';
     if (phase != AppPhase.game) onlineStatus = msg;
     _flash(msg, 'four', 2200);
   }
@@ -957,7 +1224,7 @@ class GameController extends ChangeNotifier {
       overSummary = '${over - 1}.$legal  $bowler to ${e.batter} — ${ballText(e)}';
       _flashFor(e);
       _n();
-      await _wait(e.wicket ? max(900, ballMs) : ballMs);
+      await _wait(e.wicket ? wicketMs : ballMs);
       if (gen != _gen) {
         _animating = false;
         return;
@@ -970,12 +1237,15 @@ class GameController extends ChangeNotifier {
   void _flashFor(BallEvent e) {
     if (e.outcome == 'noBall') {
       _flash('NO BALL! FREE HIT next ball', 'fhf', 1600);
-      _buzz();
+      _buzz(e);
       return;
     }
     if ((e.wicket || e.runs == 6) && !autoOn) {
-      fxSeq++;
-      fxKind = e.wicket ? 'wkt' : 'six';
+      if (!AppSettings.instance.reducedMotion) {
+        fxSeq++;
+        fxKind = e.wicket ? 'wkt' : 'six';
+      }
+      Sounds.instance.play(e.wicket ? Sfx.wicket : Sfx.six);
     }
     if (e.wicket || e.runs == 4 || e.runs == 6) {
       _flash(
@@ -983,7 +1253,7 @@ class GameController extends ChangeNotifier {
         e.wicket ? 'wkt' : (e.runs == 6 ? 'six' : 'four'),
         1400,
       );
-      _buzz();
+      _buzz(e);
     }
   }
 
@@ -1117,6 +1387,7 @@ class GameController extends ChangeNotifier {
   void backToLobby() {
     final id = matchId;
     if (id != null) Backend.ccLeave(id).catchError((_) {}); // tells the opponent; harmless if already finished
+    _endTour();
     _sub?.cancel();
     _sub = null;
     _stopTurnTimers();
@@ -1138,11 +1409,20 @@ class GameController extends ChangeNotifier {
     if (c != null && !c.isCompleted) c.complete('');
     _batterC = null;
     batterOpts = null;
+    final rc = _replanC;
+    if (rc != null && !rc.isCompleted) rc.complete('');
+    _replanC = null;
+    replanBatter = null;
+    planAfterWicket = false;
+    oppBowler = null;
+    midOverBowler = null;
     openersOpen = false;
     tossPopupTitle = null;
     _resetMilestones();
     _openerPending = false;
     match = null;
+    inningsBreak = null;
+    _resultPlayed = false;
     selected = [[], []];
     locked = false;
     phase = AppPhase.lobby;
@@ -1155,7 +1435,9 @@ class GameController extends ChangeNotifier {
   }
 
   // ===================== squad =====================
-  double get purseLeft => teamBudget - world.teamCost(selected[0]);
+  /// The team budget, ₹ Cr: ₹100 Cr vs System, the day's tournament purse in a tournament match.
+  double get purse => tourMode ? tourBudget : teamBudget;
+  double get purseLeft => purse - world.teamCost(selected[0]);
 
   void _reorder() {
     if (!manualOrd && selected[0].length > 1) selected[0] = world.orderXI(selected[0]);
@@ -1188,13 +1470,19 @@ class GameController extends ChangeNotifier {
   /// Players in the current pool from country [c].
   int countryCount(String c) => poolSource.where((n) => world.countryOf(n) == c).length;
 
-  /// Does player [n] pass the role chip [key]?
-  bool roleMatches(String n, String key) => switch (key) {
-        'all' => true,
-        'wk' => world.isKeeper(n),
-        'bowl' => world.canBowl(n),
-        _ => world.roleOf(n) == key,
-      };
+  /// Does player [n] pass the role chip [key]? Each chip matches the tag on the player's card
+  /// ([RoleTags]), so a batter who bowls part-time is under BAT only, not BOWL.
+  bool roleMatches(String n, String key) {
+    final r = world.roleOf(n);
+    return switch (key) {
+      'all' => true,
+      'wk' => world.isKeeper(n),
+      'bat' => r != 'Bowler' && r != 'Bowling option' && r != 'All-rounder',
+      'bowl' => r == 'Bowler' || r == 'Bowling option',
+      'ar' => r == 'All-rounder',
+      _ => r == key,
+    };
+  }
 
   /// How many players in the pool pass the role chip [key].
   int roleCount(String key) => poolSource.where((n) => roleMatches(n, key)).length;
@@ -1213,7 +1501,7 @@ class GameController extends ChangeNotifier {
 
   /// vs System only: adding [n] would take the XI over the purse.
   bool overBudget(String n) =>
-      !poolLimited && !selected[0].contains(n) && world.teamCost([...selected[0], n]) > teamBudget + 1e-9;
+      !poolLimited && !selected[0].contains(n) && world.teamCost([...selected[0], n]) > purse + 1e-9;
 
   /// Why the XI cannot be locked yet, in a few words; '' when it can.
   String get lockBlocker {
@@ -1223,7 +1511,7 @@ class GameController extends ChangeNotifier {
     if (!xi.any(world.isKeeper)) parts.add('a keeper');
     final b = xi.where(world.canBowl).length;
     if (b < 5) parts.add('${5 - b} bowling option${5 - b > 1 ? 's' : ''}');
-    if (parts.isEmpty) return world.validate(xi, budget: !poolLimited);
+    if (parts.isEmpty) return world.validate(xi, budget: !poolLimited, purse: purse);
     if (xi.length >= 11) parts[0] = 'Need ${parts[0]}';
     return parts.join(' · ');
   }
@@ -1252,8 +1540,8 @@ class GameController extends ChangeNotifier {
       sqMsg = '$n is already in the other XI.';
     } else if (sel.length >= 11) {
       sqMsg = 'An XI has exactly 11 players. Untick someone first.';
-    } else if (!poolLimited && world.teamCost([...sel, n]) > teamBudget + 1e-9) {
-      sqMsg = 'Adding $n would exceed the ₹${money(teamBudget)} Cr team budget.';
+    } else if (!poolLimited && world.teamCost([...sel, n]) > purse + 1e-9) {
+      sqMsg = 'Adding $n would exceed the ₹${fmtCr(purse)} Cr team budget.';
     } else {
       sel.add(n);
       sqMsg = '';
@@ -1315,7 +1603,7 @@ class GameController extends ChangeNotifier {
       _autoFillOnline();
       return;
     }
-    final r = world.completeXIFull(selected, 0);
+    final r = world.completeXIFull(selected, 0, budget: purse);
     selected[0] = r.xi;
     _reorder();
     swapIdx = null;
@@ -1351,7 +1639,7 @@ class GameController extends ChangeNotifier {
 
   void lockSquad() {
     if (locked) return;
-    final bad = world.validate(selected[0], budget: !poolLimited);
+    final bad = world.validate(selected[0], budget: !poolLimited, purse: purse);
     if (bad.isNotEmpty) {
       sqMsg = bad;
       _n();
@@ -1362,6 +1650,10 @@ class GameController extends ChangeNotifier {
     sqMsg = '';
     if (isOnline) {
       _lockOnline();
+      return;
+    }
+    if (tourMode) {
+      _lockTour();
       return;
     }
     _beginToss();
@@ -1405,6 +1697,9 @@ class GameController extends ChangeNotifier {
     final teams = [myTeam, aiName];
     final v = world.venues[groundIdx.clamp(0, world.venues.length - 1)];
     _resetMilestones();
+    inningsBreak = null;
+    _resultPlayed = false;
+    Sounds.instance.preload();
     match = MatchState(
       groundName: v.name,
       par: v.par,
@@ -1429,6 +1724,11 @@ class GameController extends ChangeNotifier {
     _refreshBowler();
     tossPopupTitle = null; // the toss result is already shown on the coin-flip screen
     _offerOpeners();
+    _n();
+  }
+
+  void dismissInningsBreak() {
+    inningsBreak = null;
     _n();
   }
 
@@ -1546,6 +1846,15 @@ class GameController extends ChangeNotifier {
     });
     eligible = el;
     if (selBowler == null || !el.contains(selBowler)) selBowler = el.isNotEmpty ? el.first : null;
+    oppBowler = (!isOnline && !userBowling) ? aiChoice(true).bowler : null;
+  }
+
+  /// Who bowls the over in play, or the next one, as far as you can know: null while the other side
+  /// has not named him yet (online).
+  String? get bowlerNow {
+    final m = match;
+    if (m == null) return null;
+    return m.pending?.bowler ?? midOverBowler ?? (userBowling ? selBowler : oppBowler);
   }
 
   void setBowler(String? v) {
@@ -1633,7 +1942,7 @@ class GameController extends ChangeNotifier {
     } else {
       batPlan = selBatPlan;
       final c = aiChoice(true);
-      bowler = c.bowler;
+      bowler = oppBowler ?? c.bowler; // the bowler it named after the last over
       bowlPlan = c.plan;
     }
     await _startOver(bowler, batPlan, bowlPlan);
@@ -1760,29 +2069,35 @@ class GameController extends ChangeNotifier {
       _showBall(ev, ctx);
       final d = ballMs;
       if (wicket) {
-        if (s.wickets >= 10) {
+        if (s.wickets >= 10 || s.legal >= m.maxOvers * 6) {
+          // all out, or the innings' last ball: no one else comes in
           _n();
-          await _wait(d);
+          await _wait(autoOn ? d : wicketMs);
           if (gen != _gen) return;
           _finishOver(ctx);
           return;
         }
         m.waitBat = true;
         _n();
-        await _wait(max(900, d));
+        await _wait(wicketMs);
         if (gen != _gen) return;
         final opts = s.remaining;
         if (opts.isEmpty) {
           m.waitBat = false;
           continue;
         }
-        final pick = await _askBatter(opts);
+        final ballsLeft = ctx.legalThis < 6 && ctx.attempts < 20; // plans may change for them
+        final pick = await _askBatter(opts, planToo: ballsLeft);
         if (gen != _gen) return;
         final p = opts.contains(pick) ? pick : opts.first;
         s.striker = p;
         s.used.add(p);
         s.batStats.putIfAbsent(p, () => BatStat());
         m.waitBat = false;
+        if (ballsLeft) {
+          await _replanAfterWicket(ctx, p);
+          if (gen != _gen) return;
+        }
         gameMsg = '';
         _n();
         continue;
@@ -1793,14 +2108,24 @@ class GameController extends ChangeNotifier {
     }
   }
 
-  Future<String> _askBatter(List<String> opts) async {
+  /// Opens the next-batter picker. With balls left in the over ([planToo]) it also offers the batting
+  /// approach for the rest of the over.
+  void _offerBatter(MatchState m, List<String> opts, {required bool planToo}) {
+    final w = m.lastWicket;
+    planAfterWicket = planToo;
+    final out = w != null && w.inn == m.innings ? 'OUT: ${w.batter} ${w.how} — ${w.runs} (${w.balls}). ' : '';
+    final ask = planToo
+        ? 'Keep or change your approach for the rest of this over, then tap the next batter.'
+        : 'Select the next batter.';
+    batterMsg = '$out${m.inn.wickets} wicket(s) down · ${m.inn.runs}/${m.inn.wickets}. $ask';
+    batterOpts = opts;
+    gameMsg = planToo ? 'Select the incoming batter to continue this over.' : 'Select the incoming batter.';
+  }
+
+  Future<String> _askBatter(List<String> opts, {required bool planToo}) async {
     final m = match!;
     if (m.batTeam == 1 || autoOn) return opts.first; // the system / autoplay sends in the next batter
-    final w = m.lastWicket;
-    batterMsg = (w != null && w.inn == m.innings ? 'OUT: ${w.batter} ${w.how} — ${w.runs} (${w.balls}). ' : '') +
-        '${m.inn.wickets} wicket(s) down · ${m.inn.runs}/${m.inn.wickets}. Select the next batter.';
-    batterOpts = opts;
-    gameMsg = 'Select the incoming batter to continue this over.';
+    _offerBatter(m, opts, planToo: planToo);
     final c = Completer<String>();
     _batterC = c;
     _n();
@@ -1810,14 +2135,54 @@ class GameController extends ChangeNotifier {
     return pick;
   }
 
+  /// Sends in the next batter, with the batting approach now selected when the picker offered one.
   void chooseBatter(String name) {
     if (isOnline) {
       batterOpts = null;
-      _call(() => Backend.ccBatter(matchId!, name));
+      final plan = planAfterWicket ? selBatPlan : null;
+      _call(() => Backend.ccBatter(matchId!, name, plan: plan));
       return;
     }
     final c = _batterC;
     if (c != null && !c.isCompleted) c.complete(name);
+  }
+
+  /// The bowling side has seen the new batter: the over carries on with the bowling plan now selected.
+  void confirmReplan() {
+    if (replanBatter == null) return;
+    replanBatter = null;
+    if (isOnline) {
+      _call(() => Backend.ccReplan(matchId!, selBowlPlan));
+      return;
+    }
+    final c = _replanC;
+    if (c != null && !c.isCompleted) c.complete(selBowlPlan);
+    _n();
+  }
+
+  /// Against the System, after a wicket with balls left in the over: both sides may change plan for the
+  /// rest of it. The batting side chose with its new batter; the bowling side now sees him and chooses.
+  /// The System picks again with its usual logic; autoplay picks for both sides.
+  Future<void> _replanAfterWicket(OverCtx ctx, String batter) async {
+    if (autoOn) {
+      ctx.changePlan(bat: aiChoice(false).plan, bowl: aiChoice(true).plan);
+      return;
+    }
+    if (!userBowling) {
+      ctx.changePlan(bat: selBatPlan, bowl: aiChoice(true).plan);
+      return;
+    }
+    ctx.changePlan(bat: aiChoice(false).plan);
+    selBowlPlan = ctx.bowlPlan;
+    replanBatter = batter;
+    gameMsg = 'New batter: $batter. Keep your bowling plan or change it.';
+    final c = Completer<String>();
+    _replanC = c;
+    _n();
+    final plan = await c.future;
+    _replanC = null;
+    replanBatter = null;
+    ctx.changePlan(bowl: plan);
   }
 
   String ballText(BallEvent e) {
@@ -1835,11 +2200,35 @@ class GameController extends ChangeNotifier {
     return t[e.outcome] ?? e.outcome;
   }
 
-  /// Small vibration that goes with every ball animation (four / six / wicket / free hit).
-  /// Skipped during autoplay so fast-forwarding doesn't buzz constantly.
-  void _buzz() {
-    if (!autoOn) HapticFeedback.lightImpact();
+  /// The vibration that goes with a ball's flash, stronger for bigger moments: heavy for a wicket, medium
+  /// for a six, light for a four or a no-ball. Skipped during autoplay so fast-forwarding doesn't buzz
+  /// constantly.
+  void _buzz(BallEvent e) {
+    if (autoOn || !AppSettings.instance.vibrate) return;
+    if (e.wicket) {
+      HapticFeedback.heavyImpact();
+    } else if (e.runs == 6) {
+      HapticFeedback.mediumImpact();
+    } else {
+      HapticFeedback.lightImpact();
+    }
   }
+
+  /// The win, lose or tie sound, once per match. A match that ended without two innings (a forfeit
+  /// online) plays none.
+  void _playResult(MatchState m) {
+    if (_resultPlayed || m.finished.length < 2) return;
+    _resultPlayed = true;
+    final a = m.finished[0].runs, b = m.finished[1].runs;
+    if (a == b) {
+      Sounds.instance.play(Sfx.tie);
+    } else {
+      final winner = b > a ? 1 - m.firstBat : m.firstBat;
+      Sounds.instance.play(winner == 0 ? Sfx.win : Sfx.lose);
+    }
+  }
+
+  bool _resultPlayed = false;
 
   void _flash(String text, String kind, int ms) {
     _flashT?.cancel();
@@ -1859,12 +2248,15 @@ class GameController extends ChangeNotifier {
     if (bx != null) _checkMilestone(e, bx.runs, bx.balls, bx.fours, bx.sixes);
     if (e.outcome == 'noBall') {
       _flash('NO BALL! FREE HIT next ball', 'fhf', 1600);
-      _buzz();
+      _buzz(e);
       return;
     }
     if ((e.wicket || e.runs == 6) && !autoOn) {
-      fxSeq++;
-      fxKind = e.wicket ? 'wkt' : 'six';
+      if (!AppSettings.instance.reducedMotion) {
+        fxSeq++;
+        fxKind = e.wicket ? 'wkt' : 'six';
+      }
+      Sounds.instance.play(e.wicket ? Sfx.wicket : Sfx.six);
     }
     if (e.wicket || e.runs == 4 || e.runs == 6) {
       _flash(
@@ -1872,7 +2264,7 @@ class GameController extends ChangeNotifier {
         e.wicket ? 'wkt' : (e.runs == 6 ? 'six' : 'four'),
         1400,
       );
-      _buzz();
+      _buzz(e);
     }
   }
 
@@ -1884,10 +2276,12 @@ class GameController extends ChangeNotifier {
     s.lastBowler = ctx.bowler;
     final overNo = (s.legal + 5) ~/ 6;
     final runs = s.runs - ctx.runsBefore, wk = s.wickets - ctx.wkBefore;
-    s.overHistory.add(OverRecord(overNo, runs, wk, ctx.bowler, ctx.batPlan, ctx.bowlPlan, ctx.events.toList()));
+    // plans changed after a wicket read "aggressive → defensive"
+    final batPlan = ctx.batPlans.join(' → '), bowlPlan = ctx.bowlPlans.join(' → ');
+    s.overHistory.add(OverRecord(overNo, runs, wk, ctx.bowler, batPlan, bowlPlan, ctx.events.toList()));
     shownBalls = ctx.events.toList();
     overLabel = 'Over $overNo · ${ctx.bowler}';
-    overSummary = '$runs runs · $wk wicket(s) · ${ctx.batPlan} batting · ${ctx.bowlPlan} bowling';
+    overSummary = '$runs runs · $wk wicket(s) · $batPlan batting · $bowlPlan bowling';
     s.freeHit = false;
     m.pending = null;
     m.waitBat = false;
@@ -1910,6 +2304,7 @@ class GameController extends ChangeNotifier {
       m.innings = 2;
       m.inn = Innings(m.xi[second], m.xi[m.firstBat], 2, s.runs + 1);
       gameMsg = 'First innings complete. Second innings begins — target ${s.runs + 1}.';
+      inningsBreak = InningsBreak.of(m);
       shownBalls = [];
       ballsNote = 'Second innings started.';
       overSummary = '';
@@ -1941,6 +2336,8 @@ class GameController extends ChangeNotifier {
     m.resultDetail = '$detail Final scores: ${a.runs}/${a.wickets} and ${b.runs}/${b.wickets}.';
     autoOn = false;
     gameMsg = 'Match completed.';
+    _playResult(m);
+    if (tourMode) _reportTour(m);
     _n();
   }
 
@@ -1976,7 +2373,9 @@ class GameController extends ChangeNotifier {
         }
         if (mm.inningsOver) break;
         final bowl = aiChoice(true), bat = aiChoice(false);
-        if (bowl.bowler == null) {
+        // While the System bowls, it keeps the bowler it has already named.
+        final bowler = userBowling ? bowl.bowler : (oppBowler ?? bowl.bowler);
+        if (bowler == null) {
           if (++fails >= 3) {
             _stopAuto('Autoplay stopped: no eligible bowler available.');
             break;
@@ -1984,8 +2383,8 @@ class GameController extends ChangeNotifier {
           await _wait(100);
           continue;
         }
-        selBowler = bowl.bowler;
-        await _startOver(bowl.bowler, bat.plan, bowl.plan);
+        selBowler = bowler;
+        await _startOver(bowler, bat.plan, bowl.plan);
       }
     } finally {
       _autoRunning = false;
@@ -1994,4 +2393,47 @@ class GameController extends ChangeNotifier {
       _stopAuto(match != null && match!.done ? null : 'Innings complete — autoplay stopped.');
     }
   }
+}
+
+/// What the innings-break card shows: the first innings' total, its top batters and bowlers, and what the
+/// chase needs. Built from [MatchState.finished] once the second innings has been set up.
+class InningsBreak {
+  final String batTeam, chaseTeam;
+  final int runs, wickets, legal, target, maxOvers;
+  final double par;
+  /// True when the player's side (team 0) bats second.
+  final bool userChasing;
+  final List<(String, BatStat)> topBat;
+  final List<(String, BowlStat)> topBowl;
+
+  InningsBreak._(this.batTeam, this.chaseTeam, this.runs, this.wickets, this.legal, this.target, this.maxOvers,
+      this.par, this.userChasing, this.topBat, this.topBowl);
+
+  factory InningsBreak.of(MatchState m) {
+    final f = m.finished.first;
+    final bat = [
+      for (final e in f.batStats.entries)
+        if (e.value.balls > 0 || e.value.runs > 0) (e.key, e.value)
+    ]..sort((a, b) => b.$2.runs != a.$2.runs ? b.$2.runs - a.$2.runs : a.$2.balls - b.$2.balls);
+    final bowl = [
+      for (final e in f.bowlStats.entries)
+        if (e.value.balls > 0) (e.key, e.value)
+    ]..sort((a, b) => b.$2.wickets != a.$2.wickets ? b.$2.wickets - a.$2.wickets : a.$2.runs - b.$2.runs);
+    return InningsBreak._(
+      m.finishedTeams.first,
+      m.teams[m.batTeam],
+      f.runs,
+      f.wickets,
+      f.legal,
+      m.inn.target ?? f.runs + 1,
+      m.maxOvers,
+      m.par,
+      m.batTeam == 0,
+      bat.take(3).toList(),
+      bowl.take(3).toList(),
+    );
+  }
+
+  /// The run rate the chase needs from the first ball.
+  double get requiredRate => target / maxOvers;
 }

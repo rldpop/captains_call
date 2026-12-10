@@ -54,7 +54,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
       );
     }
 
-    return Scaffold(
+    return GroundScaffold(
       body: SafeArea(
         child: Narrow(
           child: Column(

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'controller.dart';
+import 'settings.dart';
 import 'theme.dart';
 
 /// Pops up when a batter reaches 50, 100, 150, 200…
@@ -24,6 +25,7 @@ class _MilestonePopupState extends State<MilestonePopup> with SingleTickerProvid
   late int _seen = widget.seq;
   Milestone? _m;
   List<_Piece> _pieces = const [];
+  bool _calm = false; // reduced animations: the card without the confetti
 
   @override
   void didUpdateWidget(MilestonePopup old) {
@@ -34,7 +36,8 @@ class _MilestonePopupState extends State<MilestonePopup> with SingleTickerProvid
     if (d == null) return;
     _m = d;
     _pieces = _makePieces(d.mark >= 100 ? 36 : 24, widget.seq);
-    HapticFeedback.lightImpact();
+    if (AppSettings.instance.vibrate) HapticFeedback.lightImpact();
+    _calm = AppSettings.calm(context);
     _c.forward(from: 0);
   }
 
@@ -62,9 +65,10 @@ class _MilestonePopupState extends State<MilestonePopup> with SingleTickerProvid
           fit: StackFit.expand,
           children: [
             IgnorePointer(child: ColoredBox(color: Colors.black.withOpacity(.45 * a))),
-            IgnorePointer(
-              child: CustomPaint(size: Size.infinite, painter: _BurstPainter(t, _pieces, a)),
-            ),
+            if (!_calm)
+              IgnorePointer(
+                child: CustomPaint(size: Size.infinite, painter: _BurstPainter(t, _pieces, a)),
+              ),
             Center(
               child: Opacity(
                 opacity: a,
@@ -216,6 +220,48 @@ class _RingPainter extends CustomPainter {
 }
 
 // ───────────────────────────── confetti ─────────────────────────────
+
+/// A one-off confetti burst over the whole screen, played when it first appears (the match-won moment).
+/// Touches pass through; reduced animations (the setting or the phone's own) skip it.
+class WinConfetti extends StatefulWidget {
+  const WinConfetti({super.key});
+
+  @override
+  State<WinConfetti> createState() => _WinConfettiState();
+}
+
+class _WinConfettiState extends State<WinConfetti> with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 2200));
+  final List<_Piece> _pieces = _makePieces(90, 11);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_c.isAnimating && _c.value == 0 && !AppSettings.calm(context)) _c.forward();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (context, _) {
+          if (!_c.isAnimating) return const SizedBox.shrink();
+          final t = _c.value;
+          final fade = t < .7 ? 1.0 : 1 - (t - .7) / .3;
+          return CustomPaint(size: Size.infinite, painter: _BurstPainter(t * 1.4, _pieces, fade));
+        },
+      ),
+    );
+  }
+}
 
 class _Piece {
   final double angle, speed, size;

@@ -17,8 +17,8 @@ the ground, the phase of the innings and the matchup, then picks the plan that f
 | Platforms | Android and iOS (Flutter), portrait only, light and dark themes |
 | Match length | 20 or 5 overs a side |
 | Players | Real T20I records from 9 teams: Australia, Bangladesh, England, India, New Zealand, Pakistan, South Africa, Sri Lanka and West Indies |
-| Modes | Play vs System, My Club vs System, Play Online, Transfer Market |
-| Account | None needed for Play vs System. Google sign-in for the club and online play |
+| Modes | Play vs System, Tournament vs System, My Club vs System, Play Online, Transfer Market |
+| Account | None needed for Play vs System. Google sign-in for the tournament, the club and online play |
 | Home market | India: money in ₹ crore and lakh, daily limits reset at midnight India time, servers in Mumbai (`asia-south1`) |
 
 ## Design pillars
@@ -35,8 +35,13 @@ the ground, the phase of the innings and the matchup, then picks the plan that f
 ## Core loops
 
 **Match loop:** pick the XI → toss → choose the openers → each over, pick a plan (and a bowler when
-fielding) → watch the over ball by ball → pick the next batter after a wicket → innings break with the
+fielding; the batting side sees the bowler first) → watch the over ball by ball → after a wicket, the next
+batter comes in and either side may change its plan for the rest of the over → innings break with the
 target → the chase → result and scorecard.
+
+**Tournament loop (signed in, daily):** today's challenge 1 on ₹100 Cr → win → the purse grows by
+₹10 Cr × net run rate → challenge 2 against a ₹130 Cr System XI → challenge 3 against ₹150 Cr → a loss
+ends the run; everything resets at midnight India time.
 
 **Club loop (signed in):** play 20-over online matches → earn money → buy, sell and swap players in the
 Transfer Market → field a stronger squad online.
@@ -46,6 +51,7 @@ Transfer Market → field a stronger squad online.
 | Mode | Opponent | Player pool | Budget | Sign-in | Pays |
 |---|---|---|---|---|---|
 | Play vs System | The System (AI) | One era: 2005–15 (179 players), 2016–22 (162) or 2023–26 (119, the default) | ₹100 Cr purse | No | Nothing |
+| Tournament vs System | The System, 3 daily challenges | 227 market players, at tournament prices (₹3.5–20 Cr) | ₹100 Cr, plus ₹10 Cr × NRR per win | Google | Tournament purse only |
 | My Club vs System | The System | The player's club squad | None: the players are already owned | Google | Nothing |
 | Play Online | A random player who chose the same match length | The player's club squad | None | Google | 20 overs: ₹50 L for a win, ₹15 L for a loss or tie. 5 overs: nothing |
 | Transfer Market | None | 227 market players | Club balance | Google | Not applicable |
@@ -58,27 +64,67 @@ also sets the stadium for My Club vs System, offers the same stadiums except Lor
 the 2005–15 data. An online match is played at the stadium chosen by the player who was already waiting in
 the queue.
 
+## Tournament vs System
+
+- **Challenges:** the server makes three challenges each India day, the same for every player, the first
+  time anyone asks for them (`tournaments/{day}` in Firestore). Each has a stadium (one of the six featured
+  grounds), 20 overs, a System team name and a System XI picked from the market players at their tournament
+  prices within ₹100 Cr, ₹130 Cr and ₹150 Cr. The System XI has its usual shape: a keeper and 4 more batters,
+  5 bowlers and one more batter or all-rounder.
+- **The purse:** the player starts the day with ₹100 Cr and builds an XI from the 227 market players (not the
+  club squad), without the System's players. A win adds ₹10 Cr × the match's net run rate, so a win with an
+  NRR of 2 makes the next purse ₹120 Cr. An all-out side counts its full 20 overs in the NRR, as in cricket.
+- **The run:** the challenges are played in order, and each opens only when the one before is won (the
+  server refuses any other). A loss, a tie or leaving a match after the XI is locked ends the run for the
+  day; winning all three makes the player the day's champion. Every player meets the same three System XIs.
+- **Leaderboard:** the day's top 10 (`tournaments/{day}/board`), ranked by wins first (champions with 3
+  above players with 2), then by the average net run rate of the three challenges. A player gets a line once they have played all three (won the first two, then played
+  the third, won or lost); leaving a match keeps them off it. It shows the player's team name and starts
+  empty each day.
+- **Explaining the rules:** the Tournament page opens a five-row rules sheet on the first visit (ⓘ and Rules
+  reopen it). Hints repeat each rule where it matters: how the purse was built, *Win challenge N to unlock*
+  on locked cards, a strip on the squad screen naming the opponent, a confirmation before the XI is locked
+  (leaving after that is a loss), the NRR × ₹10 Cr sum on the result card, and an ⓘ on the leaderboard.
+- **Money:** the tournament purse is for the tournament only. It never reaches the club wallet, and it goes
+  back to ₹100 Cr at midnight India time with the next day's challenges.
+- **How it runs:** the match is played on the phone, as in Play vs System, with autoplay. The server checks
+  the XI when it is locked (`tourStart`) and gets both innings when the match ends (`tourResult`), works out
+  the NRR and pays the purse. A result the phone could not send is sent the next time the tournament page
+  opens; a match that was never reported counts as left. Code: `functions/src/cc/tournament.ts`,
+  `tournamentRules.ts`, `lib/tournament.dart` and `lib/screens/tournament_screen.dart`.
+
 ## Building the XI
 
 - **Rules:** exactly 11 players, at least one wicketkeeper and at least 5 bowling options (bowlers,
-  all-rounders and part-timers). Against the System, the XI must also fit the ₹100 Cr purse.
+  all-rounders and part-timers). Against the System, the XI must also fit the ₹100 Cr purse (in the
+  tournament, the day's tournament purse).
 - **The System picks first** in Play vs System, and its players can't be picked. In My Club matches it
   never takes one of the player's own squad.
 - **Tools:** search, role chips, a country filter (Play vs System), and sorting by price, name or role.
   Auto-fill completes a legal XI, Auto order sorts the batting order by total runs, players can be dragged
-  to reorder, and tapping a photo shows the player's record.
-- **Play vs System prices:** ₹2–20 Cr in ₹0.5 Cr steps, worked out from the era's stats. Batting value
-  weights strike rate above average. Bowling value uses economy, average and strike rate. Small samples are
-  discounted, and all-rounders get extra credit for their second skill.
+  to reorder, and tapping a player's avatar shows their record.
+- **Play vs System prices:** worked out from the era's stats on a ₹2–20 Cr scale in ₹0.5 Cr steps; in
+  practice the cheapest player costs ₹4–5.5 Cr and the median about ₹10–11.5 Cr, so the cheapest legal XI
+  costs about ₹70 Cr. Batting value weights strike rate above average. Bowling value uses economy, average
+  and strike rate. Small samples are discounted, and all-rounders get extra credit for their second skill.
+- **Tournament prices:** the 227 market players priced the same way from their stats in the online data
+  (₹3.5–20 Cr, median ₹9.5 Cr; the cheapest legal XI costs ₹68 Cr and the 11 dearest ₹175.5 Cr), so the
+  ₹100 / ₹130 / ₹150 Cr purses go as far as vs System's ₹100 Cr. `functions/buildTournamentPrices.js` writes
+  `assets/tournament_prices.json` and `functions/tournament_prices.json`; the app and the server both use it.
 - **Club prices:** fixed card prices of ₹1–15 Cr from `assets/club_catalog.json`. The same prices apply in
-  the market and online.
+  the market, online and in My Club matches, but not in the tournament.
 
 ## The captain's calls
 
 - **Toss:** a coin flip. The winner chooses to bat or bowl.
 - **Openers:** the batting side picks two openers and who faces first.
-- **Every over:** the batting side picks a batting plan. The fielding side picks a bowler and a bowling plan.
-- **After a wicket:** the batting side picks the next batter.
+- **Every over:** the fielding side picks a bowler and a bowling plan first. The batting side then sees the
+  bowler, never the plan, and picks a batting plan, as in real cricket. The System names its bowler as soon
+  as the previous over ends; online, the bowling side locks its choice first and the batting side locks last.
+- **After a wicket:** the batting side picks the next batter. With balls left in the over, it may also change
+  its batting plan for the rest of the over; then the bowling side sees the new batter and may change its
+  bowling plan. The changes stay hidden until the over is played, and the over's summary lists the plans in
+  order (for example *aggressive → defensive*). A wicket on the innings' last ball brings no one in.
 
 **Batting plans**
 
@@ -145,12 +191,15 @@ spare) or a tie. There is no Super Over.
   purse. Some randomness makes it change from match to match.
 - **Bowling:** the eligible bowler with the best economy for the phase, with a little noise. Plans: Attack
   70% of the time in the powerplay, Contain or Attack evenly in the middle overs, Yorkers 60% of the time
-  at the death.
+  at the death. It names the bowler as soon as the previous over ends, and the player's batting panel shows
+  him with his economy and strike rate for the phase. It picks the plan when the over starts.
 - **Batting first:** Aggressive 40% of the time in the powerplay and 60% at the death, Rotate strike 30% of
   the time in the middle overs, Balanced otherwise.
 - **Chasing:** Aggressive when it needs more than 11 an over, Rotate strike when it needs under 6.5, and
   Balanced in between.
 - **Wickets down:** with 7 or more wickets down, it often holds back from Aggressive in either innings.
+- **After a wicket:** with balls left in the over, it picks its plan again with the same logic: when batting,
+  as it sends in the next batter; when bowling, once it has seen the player's new batter.
 - **Toss:** it bats or bowls at random.
 - **Autoplay** is available in matches against the System only. It plays the rest of the current innings
   with the System's logic for both sides, until the innings ends or the player taps Stop.
@@ -186,14 +235,19 @@ are exchanges and online matches: two online wins (₹1 Cr) buy the cheapest pla
 - **Matchmaking:** *Find online opponent* pairs the player with someone waiting for the same match length.
   If no one is waiting, the player joins the queue until someone arrives or the player cancels.
 - **Team name:** each player saves a team name that no one else can use. Opponents see it.
-- **The server runs the match.** Phones never write match data. Each side sends its choices, and once both
-  are in, the server plays the over with secure randomness. Both phones then replay it ball by ball with the
-  same animations. Neither side can see the other's choices before the over is played.
-- **Decision clock:** 60 seconds to pick the XI, 30 seconds for each choice in the match (the openers, each
-  over, the next batter) and 5 seconds for the toss winner's bat-or-bowl call. When time runs out, a choice
-  is made automatically: the XI is filled from the squad, a late toss winner bats, the top two in the
-  batting order open, the next in the order comes in, batting is Balanced, and the first eligible bowler
-  bowls with Attack.
+- **The server runs the match.** Phones never write match data. Each over, the bowling side sends its bowler
+  and plan first. The batting side, which now sees the bowler, sends its plan last, and the server plays the
+  over with secure randomness. After a wicket with balls left in the over, the batting side sends the next
+  batter (and its plan for the rest of the over), then the bowling side, which now sees him, sends its plan,
+  and the over carries on. Both phones replay the balls with the same animations. Plans stay on the server,
+  so neither side sees the other's plan before the over is played.
+- **Decision clock:** 60 seconds to pick the XI, 30 seconds for each choice in the match (the openers, the
+  bowler, the batting plan, the next batter and the plan after a new batter) and 5 seconds for the toss
+  winner's bat-or-bowl call. Only the side whose turn it is has a clock; the batting side's starts once it
+  sees the bowler. When time runs out, a choice is made automatically: the XI is filled from the squad, a
+  late toss winner bats, the top two in the batting order open, the first eligible bowler bowls with Attack,
+  batting is Balanced, the next in the order comes in, and after a new batter the bowling plan stays as it
+  was.
 - **Connection:** phones check in about every 15 seconds. A player who can't be reached for a minute
   forfeits.
 - **Daily limit:** 20 online matches a day per player. A match counts as soon as two players are paired,
@@ -206,8 +260,20 @@ are exchanges and online matches: two online wins (₹1 Cr) buy the cheapest pla
 - Each ball flashes its result: FOUR!, SIX!, WICKET! or NO BALL! FREE HIT. A six sends the ball off the
   screen with banners, a wicket scatters the stumps and shakes the screen, and the phone vibrates lightly.
 - Batters who reach 50, 100, 150 and so on get a milestone card with confetti.
-- Player cards show 268 head-shots and country flags. Stadium cards show photos of the grounds.
+- Player cards show an initials avatar in team colours and a country flag. Stadium cards show photos of the grounds.
 - The full scorecard is one tap away during a match: batting, extras, fall of wickets and bowling figures.
+- An innings-break card shows the first-innings total against par, the top 3 batters and bowlers, the target
+  and the required rate.
+- The result panel names a player of the match and up to 3 key moments (the biggest over, the turning wicket,
+  then the winning hit or the best spell), throws confetti when the player wins, and shares a score card
+  image. Player of the match uses impact points against the match run rate R: runs + 0.5 × (runs − balls ×
+  R/6) + 5 for a 50 (10 for a 100), plus 20 a wicket (+5 for a top-4 batter) + (balls × R/6 − runs
+  conceded). It goes to the winners' best unless a loser has 1.5 times the points. Code:
+  `lib/match_awards.dart`.
+- Sound effects for sixes, wickets, fifties, hundreds and the result (`lib/sounds.dart`, `assets/sounds/`).
+- Settings (☰ menu, or ⋮ during a match): sound effects, vibration, reduced animations (no full-screen six
+  and wicket effects, shake or confetti; the phone's own reduce-motion setting does the same) and ball speed
+  (normal or fast). Stored on the phone (`lib/settings.dart`).
 
 ## Tech at a glance
 
@@ -216,7 +282,7 @@ are exchanges and online matches: two online wins (₹1 Cr) buy the cheapest pla
 | App | Flutter (Dart), no WebView. The match engine is `lib/engine.dart` and the game state machine is `lib/controller.dart` |
 | Backend | Firebase: Google sign-in, Firestore and Cloud Functions in TypeScript (`functions/src`) |
 | Online engine | A server-side port of the match engine in `functions/src/cc/` |
-| Game data | `assets/player_stats_*.json` (one file per era, plus the online and club set) and `assets/club_catalog.json` (card prices). `functions/buildOnlineDataset.js` and `functions/buildClubCatalog.js` build the online set and the prices |
+| Game data | `assets/player_stats_*.json` (one file per era, plus the online and club set) and `assets/club_catalog.json` (card prices) and `assets/tournament_prices.json`. `functions/buildOnlineDataset.js`, `functions/buildClubCatalog.js` and `functions/buildTournamentPrices.js` build the online set and the two price tables |
 | Offline | Play vs System runs entirely on the phone. If Firebase isn't available, the online features are hidden |
 
 ## In the code, not yet in the game

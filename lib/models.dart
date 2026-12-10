@@ -74,6 +74,42 @@ class Bowling {
         );
 }
 
+/// A phase a player specialises in: batting (average there) or bowling (strike rate there).
+class PhaseTag {
+  static const phases = ['powerplay', 'middle', 'death'];
+
+  final String phase;
+  final bool bowling;
+
+  /// Batting average, or balls per wicket, in that phase.
+  final double value;
+
+  /// Runs, or wickets, in that phase: what picked it.
+  final double count;
+  const PhaseTag(this.phase, this.bowling, this.value, this.count);
+
+  /// Powerplay Specialist, Middle-overs Specialist, Finisher; New-ball, Middle-overs, Death Specialist.
+  String get label => switch ((bowling, phase)) {
+        (false, 'powerplay') => 'Powerplay Specialist',
+        (false, 'middle') => 'Middle-overs Specialist',
+        (false, _) => 'Finisher',
+        (true, 'powerplay') => 'New-ball Specialist',
+        (true, 'middle') => 'Middle-overs Specialist',
+        (true, _) => 'Death Specialist',
+      };
+
+  /// The label without "Specialist", for tight spaces.
+  String get short => label.replaceAll(' Specialist', '');
+
+  String get stat => '${bowling ? 'SR' : 'avg'} ${value.toStringAsFixed(1)}';
+
+  String get spoken {
+    final where = switch (phase) { 'powerplay' => 'the powerplay', 'middle' => 'the middle overs', _ => 'the death' };
+    return '$label: ${bowling ? 'bowling strike rate' : 'batting average'} '
+        '${value.toStringAsFixed(1)} in $where';
+  }
+}
+
 class Player {
   final String name, role;
 
@@ -102,6 +138,30 @@ class Player {
   });
 
   PhaseStats phase(String ph) => phases[ph] ?? const PhaseStats();
+
+  /// Up to two specialist tags for the squad screen: the batting phase where the player made the most
+  /// runs (at least 100, averaging over 25 there) and the bowling phase where he took the most wickets
+  /// (at least 10). Ties go to the better average or strike rate.
+  List<PhaseTag> get phaseTags {
+    PhaseTag? bat, bowl;
+    for (final ph in PhaseTag.phases) {
+      final s = phase(ph);
+      if (s.runs >= 100) {
+        final avg = s.runs / (s.dismissals < 1 ? 1 : s.dismissals);
+        if (avg > 25 &&
+            (bat == null || s.runs > bat.count || (s.runs == bat.count && avg > bat.value))) {
+          bat = PhaseTag(ph, false, avg, s.runs);
+        }
+      }
+      if (s.wickets >= 10 && s.bowlBalls > 0) {
+        final sr = s.bowlBalls / s.wickets;
+        if (bowl == null || s.wickets > bowl.count || (s.wickets == bowl.count && sr < bowl.value)) {
+          bowl = PhaseTag(ph, true, sr, s.wickets);
+        }
+      }
+    }
+    return [if (bat != null) bat, if (bowl != null) bowl];
+  }
 
   factory Player.fromJson(Map<String, dynamic> j) {
     final ph = <String, PhaseStats>{};

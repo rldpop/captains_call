@@ -20,6 +20,13 @@ final _topics = [
   _Topic('🎮', 'Game modes', [
     'Play vs System: pick an era, the overs and a stadium, then build an XI from that era’s players '
         'on a ₹100 Cr purse. The System picks its own XI.',
+    'Tournament vs System: three challenges a day, the same for every captain (sign in with Google). '
+        'Build an XI from the market players on a ₹100 Cr purse. Each win adds ₹10 Cr × your net run rate to '
+        'your purse for the next challenge, while the System’s XI costs up to ₹100 Cr, ₹130 Cr, then ₹150 Cr. '
+        'Each challenge opens only when you win the one before, and every captain meets the same System XIs. '
+        'A loss, a tie or leaving a match ends your run for the day. Players who play all three make the day’s '
+        'top-10 leaderboard, ranked by wins, then average net run rate. Tournament money never reaches your club, '
+        'and everything starts again at midnight, India time.',
     'Play Online: sign in with Google and play a random opponent with your club squad. '
         'Up to ${Backend.maxOnlineMatchesPerDay} online matches a day.',
     'My Club vs System: on the Play Online page, play your club squad against the System. '
@@ -31,9 +38,10 @@ final _topics = [
   ]),
   const _Topic('📋', 'Picking your XI', [
     'Pick exactly 11 players, with at least one wicketkeeper and at least 5 bowling options.',
-    'Against the System your XI must fit the ₹100 Cr purse. Online and with My Club you pick from your squad, '
+    'Against the System your XI must fit the ₹100 Cr purse (in the tournament, your tournament purse). '
+        'Online and with My Club you pick from your squad, '
         'with no purse.',
-    'Drag players to set the batting order, or tap Auto order. Tap a player’s photo for their stats.',
+    'Drag players to set the batting order, or tap Auto order. Tap a player’s avatar for their stats.',
     'Tap Confirm XI when you are ready.',
   ]),
   const _Topic('🪙', 'The toss', [
@@ -44,10 +52,16 @@ final _topics = [
     'Before each over, pick a batting plan: Balanced; Aggressive (more boundaries, more risk); '
         'Rotate strike (singles, fewer wickets); Defensive (protects wickets, scores slowly); '
         'Shield tail (your set batter keeps the strike away from a tail-ender).',
-    'When a wicket falls, pick the next batter.',
+    'You see who is bowling the next over before you pick your plan, as in real cricket. His plan stays '
+        'hidden until the over is played.',
+    'When a wicket falls, pick the next batter. If balls are left in the over, you can also change your '
+        'plan for the rest of it.',
   ]),
   const _Topic('🎯', 'Bowling', [
-    'Before each over, pick a bowler and a plan: Attack for wickets, Yorkers or Contain runs.',
+    'Before each over, pick a bowler and a plan: Attack for wickets, Yorkers or Contain runs. You choose '
+        'first: the batting side sees your bowler, never your plan.',
+    'When you take a wicket with balls left in the over, you see the new batter and can change your plan '
+        'for the rest of the over.',
     'A bowler can bowl at most 4 overs in a 20-over match (1 in a 5-over match), and never two overs in a row.',
   ]),
   const _Topic('⏱️', 'Match phases', [
@@ -67,7 +81,7 @@ final _topics = [
   ]),
   const _Topic('💡', 'Tips', [
     'Against the System, Autoplay ⏩ keeps playing overs with automatic choices; tap Stop to take over again.',
-    'Tap 📋 Scorecard during a match for the full scorecard.',
+    'Tap 📋 at the top of the match screen for the full scorecard. ⋮ starts a new match (or leaves an online one).',
   ]),
 ];
 
@@ -78,7 +92,7 @@ class HowToPlayScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    return Scaffold(
+    return GroundScaffold(
       appBar: AppBar(title: const Text('How to play')),
       body: SafeArea(
         child: Narrow(

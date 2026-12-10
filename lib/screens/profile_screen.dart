@@ -35,6 +35,38 @@ Future<bool> askSignOut(BuildContext context) async {
   return true;
 }
 
+/// Asks twice, then deletes the account and its club for good. Returns true once deleted.
+Future<bool> askDeleteAccount(BuildContext context) async {
+  final g = GameScope.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Delete account?'),
+      content: const Text('This permanently deletes your club squad, balance, team name and tournament '
+          'progress, and removes your sign-in from Captain’s Call. It cannot be undone. '
+          'Play vs System keeps working without an account.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+          onPressed: () => Navigator.pop(c, true),
+          child: const Text('Delete for good'),
+        ),
+      ],
+    ),
+  );
+  if (ok != true) return false;
+  try {
+    await g.deleteAccount();
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text('Could not delete the account: $e')));
+    return false;
+  }
+  messenger.showSnackBar(const SnackBar(content: Text('Your account has been deleted')));
+  return true;
+}
+
 /// A round badge with the account's first letter (a person icon when there is no name).
 class AccountAvatar extends StatelessWidget {
   final String? name;
@@ -117,7 +149,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final g = GameScope.of(context);
     final p = context.pal;
-    return Scaffold(
+    return GroundScaffold(
       appBar: AppBar(title: const Text('Profile')),
       body: SafeArea(
         child: Narrow(
@@ -214,6 +246,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
       const SizedBox(height: 22),
       PBtn('Sign out', () => askSignOut(context), secondary: true),
+      const SizedBox(height: 10),
+      Center(
+        child: TextButton(
+          onPressed: () => askDeleteAccount(context),
+          child: Text('Delete account', style: TextStyle(color: p.red)),
+        ),
+      ),
     ];
   }
 }

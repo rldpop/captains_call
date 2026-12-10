@@ -1,0 +1,280 @@
+// The app's side of the online turn order: the bowling side names its bowler and plan first, the batting
+// side sees the bowler (never the plan) and locks last; after a wicket the batting side sends in the next
+// batter and may change its approach, then the bowling side sees him and may change its plan.
+// The server's match documents are built here by hand, and Backend.fakeCall answers the callables.
+import 'package:captains_call/controller.dart';
+import 'package:captains_call/game_screen.dart';
+import 'package:captains_call/services/backend.dart';
+import 'package:captains_call/theme.dart';
+import 'package:captains_call/widgets.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'club_world.dart';
+
+void main() {
+  final worlds = loadEraWorlds();
+  final clubWorld = loadClubWorld();
+
+  // Two legal XIs from the online players: 6 bowling options and 5 others each.
+  final bowlers = clubWorld.pmap.keys.where(clubWorld.canBowl).toList();
+  final others = clubWorld.pmap.keys.where((n) => !clubWorld.canBowl(n)).toList();
+  final xiA = [...others.take(5), ...bowlers.take(6)];
+  final xiB = [...others.skip(5).take(5), ...bowlers.skip(6).take(6)];
+  late String me; // the side whose phone this is
+  var docs = 0;
+
+  /// A live match document as the server writes it. Side A bats first; [legal] balls have been bowled.
+  Map<String, dynamic> doc({
+    required Map<String, dynamic> awaiting,
+    Map<String, dynamic>? ctx,
+    Map<String, dynamic> waiting = const {'bat': false, 'bowl': false},
+    Map<String, dynamic>? timedOut,
+    int legal = 9,
+    int wickets = 1,
+  }) =>
+      {
+        'status': 'live',
+        'players': {
+          'A': {'name': 'Home XI', 'uid': 'ua'},
+          'B': {'name': 'Rivals', 'uid': 'ub'},
+        },
+        'xi': {'A': xiA, 'B': xiB},
+        'config': {'overs': 20, 'ground': 0},
+        'tossWinner': me, // no toss popup over the game screen
+        'tossChoice': 'bat',
+        'game': {
+          'teams': {'A': 'Home XI', 'B': 'Rivals'},
+          'firstBatSide': 'A',
+          'innings': 1,
+          'seq': 4,
+          'chunk': {},
+          'done': false,
+          'inn': {
+            'bat': xiA,
+            'bowl': xiB,
+            'num': 1,
+            'runs': 12,
+            'wickets': wickets,
+            'legal': legal,
+            'striker': xiA[2],
+            'non': xiA[1],
+            'used': xiA.take(2 + wickets).toList(),
+            'lastBowler': xiB[6],
+            'batStats': [],
+            'bowlStats': [],
+            'overHistory': [],
+            'fow': [],
+          },
+          if (ctx != null) 'ctx': ctx,
+        },
+        'awaiting': awaiting,
+        'waiting': waiting,
+        'deadlineMs': DateTime.now().millisecondsSinceEpoch + 30000 + ++docs, // a new deadline each time
+        if (timedOut != null) 'timedOut': timedOut,
+        'seen': {},
+      };
+
+  /// The over in play, stopped at a wicket with [legalThis] balls bowled: the server shows its bowler only.
+  Map<String, dynamic> stopped(String bowler, int legalThis) => {
+        'bowler': bowler,
+        'batPlan': '',
+        'bowlPlan': '',
+        'batPlans': [],
+        'bowlPlans': [],
+        'legalThis': legalThis,
+        'attempts': legalThis,
+      };
+
+  late List<(String, Map<String, dynamic>)> calls;
+
+  /// The one server call made since [calls] was last cleared.
+  void expectCall(String name, Map<String, dynamic> data) {
+    expect(calls, hasLength(1));
+    expect(calls.single.$1, name);
+    expect(calls.single.$2, data);
+  }
+
+  /// An online match seen from [side], with the server's calls recorded in [calls].
+  Future<GameController> online(WidgetTester tester, String side) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    calls = [];
+    me = side;
+    Backend.fakeCall = (name, data) async {
+      calls.add((name, data));
+      return {};
+    };
+    addTearDown(() => Backend.fakeCall = null);
+    final g = GameController(eraWorlds: worlds, onlineWorld: clubWorld, clubWorld: clubWorld);
+    g.matchId = 'm1';
+    g.mySide = side;
+    return g;
+  }
+
+  /// Shows the game screen (tablet width: the wide test font overflows a phone-width view).
+  Future<void> show(WidgetTester tester, GameController g) async {
+    tester.view.physicalSize = const Size(1600, 2340);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(GameScope(
+      controller: g,
+      child: MaterialApp(theme: buildTheme(true), home: const GameScreen()),
+    ));
+  }
+
+  /// Leaves the match: stops its timers.
+  Future<void> leave(WidgetTester tester, GameController g) async {
+    await tester.pumpWidget(const SizedBox());
+    g.backToLobby();
+    await tester.pump(const Duration(seconds: 3));
+  }
+
+  testWidgets('batting online: you wait for the bowler, then see him and lock your approach last', (tester) async {
+    final g = await online(tester, 'A');
+    await g.applyServerDoc(doc(awaiting: {'type': 'over', 'side': 'B'}));
+    expect(g.userBowling, isFalse);
+    expect(g.syncMsg, 'Rivals is choosing the bowler…');
+    expect(g.oppBowler, isNull);
+    expect(g.bowlerNow, isNull, reason: 'the last over’s bowler is not shown as bowling');
+    expect(g.turnLeft, isNull, reason: 'not your turn yet');
+    expect(g.busy, isTrue);
+    await show(tester, g);
+    expect(find.text('Waiting for Rivals to choose the bowler…'), findsOneWidget);
+    expect(find.text('Not named yet'), findsOneWidget);
+    expect(find.text(xiB[6]), findsNothing);
+
+    final x = xiB[7];
+    await g.applyServerDoc(doc(
+        awaiting: {'type': 'over', 'side': 'A', 'bowler': x}, waiting: {'bat': false, 'bowl': true}));
+    await tester.pump();
+    expect(g.oppBowler, x);
+    expect(g.syncMsg, isNull);
+    expect(g.turnLeft, GameController.turnSecs, reason: 'your 30 seconds start once you can see him');
+    expect(g.gameMsg, contains('$x to bowl'));
+    expect(find.text(x), findsNWidgets(2), reason: 'in the batting panel and on the scoreboard');
+    expect(find.textContaining('Waiting for Rivals'), findsNothing);
+
+    g.setBatPlan('aggressive');
+    await g.playOver();
+    expectCall('ccOver', {'matchId': 'm1', 'plan': 'aggressive'});
+    await leave(tester, g);
+  });
+
+  testWidgets('batting online: after a wicket you send in the next batter and may change your approach',
+      (tester) async {
+    final g = await online(tester, 'A');
+    final x = xiB[7];
+    await g.applyServerDoc(doc(awaiting: {'type': 'batter', 'side': 'A'}, ctx: stopped(x, 3), wickets: 2));
+    expect(g.batterOpts, xiA.skip(4).toList());
+    expect(g.planAfterWicket, isTrue, reason: '3 balls are left in the over');
+    expect(g.midOverBowler, x);
+    expect(g.bowlerNow, x, reason: 'he finishes the over');
+    expect(g.turnLeft, GameController.turnSecs);
+    await show(tester, g);
+    expect(find.text('BATTING APPROACH FOR THE REST OF THIS OVER'), findsOneWidget);
+    await tester.tap(find.text('Defensive').last);
+    await tester.pump();
+    expect(g.selBatPlan, 'defensive');
+    await tester.tap(find.text(xiA[4]).last);
+    await tester.pump();
+    expectCall('ccBatter', {'matchId': 'm1', 'batter': xiA[4], 'plan': 'defensive'});
+
+    // Out on the over's last ball: the next over starts afresh, so no approach is asked for.
+    calls.clear();
+    await g.applyServerDoc(doc(awaiting: {'type': 'batter', 'side': 'A'}, ctx: stopped(x, 6), wickets: 2, legal: 12));
+    await tester.pump();
+    expect(g.planAfterWicket, isFalse);
+    expect(find.text('BATTING APPROACH FOR THE REST OF THIS OVER'), findsNothing);
+    g.chooseBatter(xiA[4]);
+    await tester.pump();
+    expectCall('ccBatter', {'matchId': 'm1', 'batter': xiA[4]});
+
+    // Then the bowling side sees him and picks its plan: you wait.
+    await g.applyServerDoc(
+        doc(awaiting: {'type': 'replan', 'side': 'B', 'batter': xiA[4]}, ctx: stopped(x, 3), wickets: 2));
+    expect(g.syncMsg, 'Rivals is choosing a bowling plan for ${xiA[4]}…');
+    expect(g.replanBatter, isNull);
+    expect(g.turnLeft, isNull);
+    await leave(tester, g);
+  });
+
+  testWidgets('bowling online: you choose first; after a wicket you see the new batter and may change your plan',
+      (tester) async {
+    final g = await online(tester, 'B');
+    await g.applyServerDoc(doc(awaiting: {'type': 'over', 'side': 'B'}));
+    expect(g.userBowling, isTrue);
+    expect(g.syncMsg, isNull);
+    expect(g.turnLeft, GameController.turnSecs);
+    expect(g.busy, isFalse);
+    final bowler = g.selBowler!;
+    g.setBowlPlan('yorker');
+    await g.playOver();
+    expectCall('ccOver', {'matchId': 'm1', 'plan': 'yorker', 'bowler': bowler});
+
+    // Locked: the batting side now sees your bowler and chooses.
+    await g.applyServerDoc(doc(
+        awaiting: {'type': 'over', 'side': 'A', 'bowler': bowler}, waiting: {'bat': false, 'bowl': true}));
+    expect(g.syncMsg, 'Bowler and plan locked. Home XI is choosing a batting approach…');
+    expect(g.turnLeft, isNull);
+
+    // A wicket: they pick the next batter while you wait.
+    await g.applyServerDoc(doc(awaiting: {'type': 'batter', 'side': 'A'}, ctx: stopped(bowler, 2), wickets: 2));
+    expect(g.syncMsg, 'Home XI is choosing the next batter…');
+    expect(g.batterOpts, isNull);
+
+    // He is in: you see him and keep or change your plan.
+    final nb = xiA[4];
+    calls.clear();
+    await g.applyServerDoc(
+        doc(awaiting: {'type': 'replan', 'side': 'B', 'batter': nb}, ctx: stopped(bowler, 2), wickets: 2));
+    expect(g.replanBatter, nb);
+    expect(g.turnLeft, GameController.turnSecs);
+    expect(g.bowlerNow, bowler);
+    await show(tester, g);
+    expect(find.text('New batter in'), findsOneWidget);
+    expect(find.textContaining('Home XI sent in $nb'), findsOneWidget);
+    await tester.tap(find.text('Contain').last);
+    await tester.pump();
+    await tester.tap(find.text('Continue the over ▶'));
+    await tester.pump();
+    expectCall('ccReplan', {'matchId': 'm1', 'plan': 'contain'});
+    expect(g.replanBatter, isNull);
+    expect(find.text('New batter in'), findsNothing);
+    await leave(tester, g);
+  });
+
+  testWidgets('a timed-out bowler is announced, and only the late side is told the plan', (tester) async {
+    for (final side in ['A', 'B']) {
+      final g = await online(tester, side);
+      await g.applyServerDoc(doc(awaiting: {'type': 'over', 'side': 'B'}));
+      g.setBowlPlan('contain');
+      final at = DateTime.now().millisecondsSinceEpoch;
+      await g.applyServerDoc(doc(
+          awaiting: {'type': 'over', 'side': 'A', 'bowler': xiB[7]},
+          waiting: {'bat': false, 'bowl': true},
+          timedOut: {'side': 'B', 'type': 'bowler', 'at': at}));
+      if (side == 'B') {
+        expect(g.flashText, '⏱ You ran out of time — bowler was picked automatically, with Attack for wickets.');
+        expect(g.selBowlPlan, 'attacking', reason: 'the plan shown is the one the server used');
+      } else {
+        expect(g.flashText, '⏱ Rivals ran out of time — bowler was picked automatically.');
+      }
+      await leave(tester, g);
+    }
+  });
+
+  testWidgets('a match that began before choices took turns still plays: both sides choose at once',
+      (tester) async {
+    final g = await online(tester, 'A');
+    await g.applyServerDoc(doc(awaiting: {'type': 'over'}));
+    expect(g.syncMsg, isNull);
+    expect(g.turnLeft, GameController.turnSecs);
+    await g.applyServerDoc(doc(awaiting: {'type': 'over'}, waiting: {'bat': true, 'bowl': false}));
+    expect(g.syncMsg, 'Choice locked. Waiting for your opponent…');
+    expect(g.turnLeft, isNull);
+    await leave(tester, g);
+  });
+}

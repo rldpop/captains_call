@@ -99,6 +99,9 @@ abstract class ClubApi {
   String? get accountEmail;
   Future<bool> signIn();
   Future<void> signOut();
+
+  /// Deletes the account and everything the server keeps for it, then signs out.
+  Future<void> deleteAccount();
   Future<Map<String, dynamic>> call(String fn, Map<String, dynamic> data);
 }
 

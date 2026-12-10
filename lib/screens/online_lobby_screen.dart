@@ -227,7 +227,7 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
     final p = context.pal;
     return PopScope(
       canPop: true,
-      child: Scaffold(
+      child: GroundScaffold(
         appBar: AppBar(title: const Text('Play Online')),
         body: SafeArea(
           child: Narrow(

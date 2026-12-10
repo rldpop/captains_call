@@ -1,0 +1,133 @@
+// Checks the Tournament vs System rules (src/cc/tournamentRules.ts) on the real online data and prices.
+// Plain node, no emulators:
+//   npm --prefix functions run build
+//   node functions/test/tournamentTest.js
+const assert = require("assert");
+const { world } = require("../lib/cc/dataset.js");
+const T = require("../lib/cc/tournamentRules.js");
+
+const rules = T.tourRules(world());
+const cost = (xi) => xi.reduce((s, n) => s + rules.priceL(n), 0);
+const role = (n) => rules.w.roleOf(n);
+
+// 1. The System's XI: 11 different players, a keeper, 5 bowlers, 5 batters and one batter or all-rounder,
+//    within its purse, and it spends most of it. A richer System fields a dearer XI.
+const avg = {};
+for (const b of T.SYSTEM_BUDGETS_L) {
+  let sum = 0;
+  for (let i = 0; i < 200; i++) {
+    const xi = T.pickSystemXI(rules, b, Math.random);
+    assert.equal(new Set(xi).size, 11);
+    assert.ok(cost(xi) <= b, `within ₹${b / 100} Cr`);
+    assert.ok(cost(xi) >= b * 0.9, `spends the purse (₹${cost(xi) / 100} of ₹${b / 100} Cr)`);
+    assert.ok(xi.some((n) => rules.isKeeper(n)), "a keeper");
+    assert.equal(xi.filter((n) => role(n) === "Bowler").length, 5);
+    assert.equal(xi.filter((n) => role(n) === "Batter").length + xi.filter((n) => role(n) === "All-rounder").length, 6);
+    assert.ok(xi.filter((n) => role(n) === "All-rounder").length <= 1);
+    sum += cost(xi);
+  }
+  avg[b] = sum / 200;
+}
+assert.ok(avg[10000] < avg[13000] && avg[13000] < avg[15000], JSON.stringify(avg));
+
+// 2. A day's challenges: three stadiums and names, budgets 100 / 130 / 150 Cr, 20 overs.
+const ch = T.makeChallenges(rules, Math.random);
+assert.deepEqual(ch.map((c) => c.systemBudgetL), [10000, 13000, 15000]);
+assert.equal(new Set(ch.map((c) => c.stadium)).size, 3);
+assert.equal(new Set(ch.map((c) => c.team)).size, 3);
+assert.ok(ch.every((c) => c.overs === 20 && T.STADIUM_KEYS.includes(c.stadium)));
+
+// 3. The player's XI: legal, in the pool, none of the System's players, within the purse.
+const free = rules.players().filter((n) => !ch[0].xi.includes(n)).sort((a, b) => rules.priceL(a) - rules.priceL(b));
+const cheapXI = [
+  free.find((n) => rules.isKeeper(n)),
+  ...free.filter((n) => rules.isBowler(n) && !rules.isKeeper(n)).slice(0, 5),
+];
+for (const n of free) if (cheapXI.length < 11 && !cheapXI.includes(n)) cheapXI.push(n);
+assert.equal(T.xiBlocker(rules, cheapXI, T.START_BUDGET_L, ch[0]), "");
+assert.match(T.xiBlocker(rules, [...cheapXI.slice(0, 10), ch[0].xi[0]], T.START_BUDGET_L, ch[0]), /plays for/);
+assert.match(T.xiBlocker(rules, cheapXI, cost(cheapXI) - 1, ch[0]), /more than your/);
+assert.match(T.xiBlocker(rules, cheapXI.slice(0, 10), T.START_BUDGET_L, ch[0]), /11 different/);
+
+// 4. Net run rate: 180/5 in 20 v 150/10 in 18 overs counts the full 20 overs for the all-out side.
+assert.ok(Math.abs(T.nrrOf({ runs: 180, wickets: 5, balls: 120 }, { runs: 150, wickets: 10, balls: 108 }, 20) - 1.5) < 1e-9);
+// Chased 151 in 15 overs (90 balls) against 150/8.
+assert.ok(Math.abs(T.nrrOf({ runs: 151, wickets: 3, balls: 90 }, { runs: 150, wickets: 8, balls: 120 }, 20) - (151 / 15 - 7.5)) < 1e-9);
+
+// 5. Scores must be a finished match.
+const full = (runs, wickets) => ({ runs, wickets, balls: 120 });
+assert.equal(T.scoreBlocker(full(180, 5), { runs: 150, wickets: 10, balls: 108 }, true, 20), "");
+assert.equal(T.scoreBlocker({ runs: 151, wickets: 3, balls: 90 }, full(150, 8), false, 20), "");
+assert.match(T.scoreBlocker({ runs: 100, wickets: 3, balls: 90 }, full(150, 8), false, 20), /not finished/);
+assert.match(T.scoreBlocker(full(180, 5), { runs: 120, wickets: 4, balls: 60 }, true, 20), /not finished/);
+assert.match(T.scoreBlocker({ runs: 170, wickets: 3, balls: 90 }, full(150, 8), false, 20), /past the target/);
+assert.match(T.scoreBlocker(full(180, 5), { runs: 150, wickets: 11, balls: 108 }, true, 20), /Bad score/);
+
+// 6. A run: win (purse grows by 10 Cr × NRR), win, loss ends it; a fresh day starts again at 100 Cr.
+let st = T.rollTour(undefined, "2026-12-09");
+assert.deepEqual(st, T.freshTour("2026-12-09"));
+st.status = "playing";
+T.settle(st, full(180, 5), { runs: 150, wickets: 10, balls: 108 }, 20); // NRR 1.5 -> ₹15 Cr
+assert.equal(st.budgetL, 11500);
+assert.equal(st.stage, 1);
+assert.equal(st.status, "open");
+assert.equal(st.results[0].earnedL, 1500);
+st.status = "playing";
+T.settle(st, full(200, 2), full(140, 9), 20); // NRR 3 -> ₹30 Cr
+assert.equal(st.budgetL, 14500);
+assert.equal(st.stage, 2);
+st.status = "playing";
+T.settle(st, full(140, 9), { runs: 141, wickets: 2, balls: 100 }, 20);
+assert.equal(st.status, "out");
+assert.equal(st.budgetL, 14500, "a loss pays nothing");
+assert.equal(st.results.length, 3);
+assert.deepEqual(T.rollTour(st, "2026-12-09"), st, "same day: kept");
+assert.deepEqual(T.rollTour(st, "2026-12-10"), T.freshTour("2026-12-10"), "next day: cleared");
+
+// Three wins: champion. A tie or a match left unfinished ends the run.
+st = T.freshTour("d");
+for (let i = 0; i < 3; i++) {
+  st.status = "playing";
+  T.settle(st, full(160, 5), full(150, 9), 20);
+}
+assert.equal(st.status, "champion");
+assert.equal(st.budgetL, 10000 + 3 * 500); // NRR 0.5 each -> ₹5 Cr each
+st = T.freshTour("d");
+st.status = "playing";
+T.settle(st, full(150, 5), full(150, 9), 20);
+assert.equal(st.status, "out");
+assert.ok(st.results[0].tied);
+st = T.freshTour("d");
+st.status = "playing";
+T.leave(st);
+assert.equal(st.status, "out");
+assert.ok(st.results[0].left);
+
+// 7. Leaderboard: only runs that played all three challenges; average of the three NRRs.
+st = T.freshTour("d");
+assert.equal(T.boardEntry(st, "A"), null);
+st.status = "playing";
+T.settle(st, full(180, 5), { runs: 150, wickets: 10, balls: 108 }, 20); // +1.5
+assert.equal(T.boardEntry(st, "A"), null, "one match is not enough");
+st.status = "playing";
+T.settle(st, full(200, 2), full(140, 9), 20); // +3
+st.status = "playing";
+T.settle(st, full(140, 9), { runs: 141, wickets: 2, balls: 120 }, 20); // lost the third: -0.05
+const e = T.boardEntry(st, "A");
+assert.equal(e.wins, 2);
+assert.ok(Math.abs(e.avgNrr - (1.5 + 3 - 0.05) / 3) < 1e-3, JSON.stringify(e));
+st = T.freshTour("d");
+for (let i = 0; i < 2; i++) {
+  st.status = "playing";
+  T.settle(st, full(160, 5), full(150, 9), 20);
+}
+st.status = "playing";
+T.leave(st);
+assert.equal(T.boardEntry(st, "B"), null, "leaving the third keeps you off the board");
+
+// Wins first, then average NRR: a champion with a tiny NRR beats a 2-win run with a huge one.
+const keys = [T.rankKey(3, 0.01), T.rankKey(2, 25), T.rankKey(2, -3), T.rankKey(3, -0.5)];
+assert.deepEqual([...keys].sort((a, b) => b - a), [keys[0], keys[3], keys[1], keys[2]]);
+assert.equal(e.rankKey, T.rankKey(2, e.avgNrr));
+
+console.log("tournament rules OK", JSON.stringify(Object.fromEntries(Object.entries(avg).map(([k, v]) => [k, v / 100]))));

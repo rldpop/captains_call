@@ -137,10 +137,8 @@ class _TransferScreenState extends State<TransferScreen> {
     final market = _filter(g, g.clubWorld.players.map((x) => x.name).where((n) => !club.owns(n)));
     return DefaultTabController(
       length: 2,
-      child: Scaffold(
+      child: GroundScaffold(
         appBar: AppBar(
-          backgroundColor: p.bg,
-          surfaceTintColor: Colors.transparent,
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -657,10 +655,8 @@ class _Gate extends StatelessWidget {
     } else {
       body = const CircularProgressIndicator();
     }
-    return Scaffold(
+    return GroundScaffold(
       appBar: AppBar(
-        backgroundColor: p.bg,
-        surfaceTintColor: Colors.transparent,
         title: const Text('Transfer Market', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 19)),
       ),
       body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Narrow(max: 420, child: body))),

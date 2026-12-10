@@ -19,7 +19,7 @@ class VsSystemScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final g = GameScope.of(context);
     final p = context.pal;
-    return Scaffold(
+    return GroundScaffold(
       appBar: AppBar(title: const Text('Play vs System')),
       body: SafeArea(
         child: Narrow(

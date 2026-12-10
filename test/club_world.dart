@@ -13,3 +13,8 @@ List<World> loadEraWorlds() => [for (final e in eras) World(Dataset.fromJson(_js
 /// The club's data, as main.dart builds it: the online players at their card prices (assets/club_catalog.json).
 World loadClubWorld() =>
     World(Dataset.fromJson(_json('assets/player_stats_online.json')), prices: clubPricesFromJson(_json('assets/club_catalog.json')));
+
+/// Tournament vs System's data, as main.dart builds it: the same players at their tournament prices
+/// (assets/tournament_prices.json).
+World loadTourWorld() => World(Dataset.fromJson(_json('assets/player_stats_online.json')),
+    prices: clubPricesFromJson(_json('assets/tournament_prices.json')));

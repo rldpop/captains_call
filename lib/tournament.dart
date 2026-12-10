@@ -1,0 +1,156 @@
+// Tournament vs System, as the server reports it (functions/src/cc/tournament.ts). The server owns the day's
+// challenges and each player's run; the app only displays them and plays the matches.
+//
+// Each India day there are three challenges, the same for everyone. The player starts with a ₹100 Cr
+// tournament purse, and each win adds ₹10 Cr × the match's net run rate to it for the next challenge.
+// A loss, a tie or leaving a match ends the run for the day. The purse never reaches the club wallet.
+import 'models.dart';
+import 'stadiums.dart';
+
+/// One of the day's challenges: the System's team, its XI and purse, and the stadium.
+class TourChallenge {
+  final int stage; // 0, 1, 2
+  final String team;
+  final String stadium; // lower-case part of the venue name (FeaturedStadium.key)
+  final int overs;
+  final double systemBudget; // ₹ Cr
+  final List<String> xi;
+
+  const TourChallenge({
+    required this.stage,
+    required this.team,
+    required this.stadium,
+    required this.overs,
+    required this.systemBudget,
+    required this.xi,
+  });
+
+  factory TourChallenge.fromServer(Map<String, dynamic> j) => TourChallenge(
+        stage: (j['stage'] as num?)?.toInt() ?? 0,
+        team: (j['team'] ?? 'The System').toString(),
+        stadium: (j['stadium'] ?? '').toString(),
+        overs: (j['overs'] as num?)?.toInt() ?? 20,
+        systemBudget: ((j['systemBudgetL'] as num?)?.toDouble() ?? 10000) / 100,
+        xi: ((j['xi'] as List?) ?? const []).map((e) => e.toString()).toList(),
+      );
+
+  /// Index of this challenge's stadium in [venues] (0 if it is not there).
+  int groundIn(List<Venue> venues) {
+    final i = venues.indexWhere((v) => v.name.toLowerCase().contains(stadium));
+    return i < 0 ? 0 : i;
+  }
+
+  /// The stadium's country and photo, if it is one of the featured grounds.
+  FeaturedStadium? get featured {
+    for (final f in featuredStadiums) {
+      if (f.key == stadium) return f;
+    }
+    return null;
+  }
+}
+
+/// How one challenge went.
+class TourResult {
+  final int stage;
+  final bool won, tied, left;
+  final double nrr;
+  final double earned; // ₹ Cr
+  final String score; // "182/6 v 160/9", the player's innings first
+
+  const TourResult({
+    required this.stage,
+    required this.won,
+    required this.tied,
+    required this.left,
+    required this.nrr,
+    required this.earned,
+    required this.score,
+  });
+
+  factory TourResult.fromServer(Map<String, dynamic> j) => TourResult(
+        stage: (j['stage'] as num?)?.toInt() ?? 0,
+        won: j['won'] == true,
+        tied: j['tied'] == true,
+        left: j['left'] == true,
+        nrr: (j['nrr'] as num?)?.toDouble() ?? 0,
+        earned: ((j['earnedL'] as num?)?.toDouble() ?? 0) / 100,
+        score: (j['score'] ?? '').toString(),
+      );
+
+  String get nrrText => '${nrr >= 0 ? '+' : ''}${nrr.toStringAsFixed(3)}';
+}
+
+/// A line of the day's leaderboard: a player who played all three challenges, ranked by average NRR.
+class BoardEntry {
+  final int rank;
+  final String name;
+  final double avgNrr;
+  final int wins;
+  final bool me;
+
+  const BoardEntry({required this.rank, required this.name, required this.avgNrr, required this.wins, required this.me});
+
+  factory BoardEntry.fromServer(Map<String, dynamic> j) => BoardEntry(
+        rank: (j['rank'] as num?)?.toInt() ?? 0,
+        name: (j['name'] ?? 'Captain').toString(),
+        avgNrr: (j['avgNrr'] as num?)?.toDouble() ?? 0,
+        wins: (j['wins'] as num?)?.toInt() ?? 0,
+        me: j['me'] == true,
+      );
+
+  String get nrrText => '${avgNrr >= 0 ? '+' : ''}${avgNrr.toStringAsFixed(3)}';
+}
+
+/// Today's tournament: the challenges, the player's run and the leaderboard.
+class Tournament {
+  final String day;
+  final List<TourChallenge> challenges;
+
+  /// The next challenge to play (3 once all are won).
+  final int stage;
+
+  /// The purse for the next challenge, ₹ Cr.
+  final double budget;
+
+  /// 'open' (the next challenge can be played), 'playing', 'out' (lost) or 'champion' (won all three).
+  final String status;
+  final List<TourResult> results;
+
+  /// The day's top 10, best average NRR first.
+  final List<BoardEntry> board;
+
+  const Tournament({
+    this.board = const [],
+    required this.day,
+    required this.challenges,
+    required this.stage,
+    required this.budget,
+    required this.status,
+    required this.results,
+  });
+
+  factory Tournament.fromServer(Map<String, dynamic> j) {
+    Map<String, dynamic> m(dynamic v) => v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
+    final st = m(j['state']);
+    return Tournament(
+      day: (j['day'] ?? '').toString(),
+      challenges: [for (final c in (j['challenges'] as List?) ?? const []) TourChallenge.fromServer(m(c))],
+      stage: (st['stage'] as num?)?.toInt() ?? 0,
+      budget: ((st['budgetL'] as num?)?.toDouble() ?? 10000) / 100,
+      status: (st['status'] ?? 'open').toString(),
+      results: [for (final r in (st['results'] as List?) ?? const []) TourResult.fromServer(m(r))],
+      board: [for (final b in (j['board'] as List?) ?? const []) BoardEntry.fromServer(m(b))],
+    );
+  }
+
+  bool get canPlay => status == 'open' && stage < challenges.length;
+  bool get champion => status == 'champion';
+  bool get out => status == 'out';
+  TourChallenge? get next => canPlay ? challenges[stage] : null;
+  TourResult? resultOf(int stage) {
+    for (final r in results) {
+      if (r.stage == stage) return r;
+    }
+    return null;
+  }
+}

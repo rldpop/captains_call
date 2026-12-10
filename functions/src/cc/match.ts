@@ -1,6 +1,7 @@
 // Server-side match state machine (port of the over logic in lib/controller.dart).
 // A `Game` is plain JSON stored in the match document. One call plays an over, or the part
-// of an over up to a wicket, and then stops so the batting side can pick the next batter.
+// of an over up to a wicket, and then stops so the batting side can pick the next batter
+// (and both sides can change their plans before the rest of the over).
 import { World, phaseOf, rnd } from "./world";
 
 export type Side = "A" | "B";
@@ -19,8 +20,9 @@ export interface Inn {
   batStats: BatStat[]; bowlStats: BowlStat[]; overHistory: OverRec[]; fow: string[];
   lastBowler: string | null; freeHit: boolean;
 }
+/** The over in play. Plans can change after a wicket: batPlans / bowlPlans list them in order (the last is in use). */
 export interface Ctx {
-  bowler: string; batPlan: string; bowlPlan: string; phase: string;
+  bowler: string; batPlan: string; bowlPlan: string; batPlans: string[]; bowlPlans: string[]; phase: string;
   runsBefore: number; wkBefore: number; overIdx: number; events: BallEv[]; legalThis: number; attempts: number;
 }
 export interface LastWicket { inn: number; batter: string; how: string; runs: number; balls: number; score: string }
@@ -119,9 +121,30 @@ export function eligibleBowlers(w: World, g: Game): string[] {
 export function startOver(w: World, g: Game, bowler: string, batPlan: string, bowlPlan: string): void {
   const s = g.inn;
   g.ctx = {
-    bowler, batPlan, bowlPlan, phase: phaseOf(Math.floor(s.legal / 6), g.maxOvers),
+    bowler, batPlan, bowlPlan, batPlans: [batPlan], bowlPlans: [bowlPlan], phase: phaseOf(Math.floor(s.legal / 6), g.maxOvers),
     runsBefore: s.runs, wkBefore: s.wickets, overIdx: Math.floor(s.legal / 6), events: [], legalThis: 0, attempts: 0,
   };
+}
+
+/** After a wicket: a side changes its plan for the rest of the over. */
+export function changePlan(ctx: Ctx, role: "bat" | "bowl", plan: string): void {
+  const now = role === "bat" ? ctx.batPlan : ctx.bowlPlan;
+  if (plan === now) return;
+  const log = role === "bat" ? (ctx.batPlans ??= [now]) : (ctx.bowlPlans ??= [now]);
+  log.push(plan);
+  if (role === "bat") ctx.batPlan = plan; else ctx.bowlPlan = plan;
+}
+
+/** Balls are still to come in the over a wicket stopped. */
+export function ballsLeftInOver(g: Game): boolean {
+  const s = g.inn, ctx = g.ctx;
+  return !!ctx && ctx.legalThis < 6 && ctx.attempts < 20 && s.legal < g.maxOvers * 6;
+}
+
+/** The batting side has chosen the incoming batter. */
+export function sendInBatter(g: Game, batter: string): void {
+  const s = g.inn;
+  s.striker = batter; s.used.push(batter); bs(s, batter);
 }
 
 /** Plays balls of the current over until it ends or a wicket needs a new batter. */
@@ -169,7 +192,8 @@ export function runOver(w: World, g: Game): void {
       }
     }
     ctx.events.push({ outcome, desc, runs, legal, wicket, batter, freeHit, how: wicket ? bx.how : "" });
-    if (wicket && s.wickets < 10) {
+    // A new batter is needed unless the side is all out or the innings' last ball has gone.
+    if (wicket && s.wickets < 10 && s.legal < g.maxOvers * 6) {
       if (remaining(s).length === 0) continue;
       needBatter = true;
       break;
@@ -183,23 +207,18 @@ export function runOver(w: World, g: Game): void {
   finishOver(g, chunkBase);
 }
 
-/** Batting side has chosen the incoming batter; carry on with the same over. */
-export function resumeAfterBatter(w: World, g: Game, batter: string): void {
-  const s = g.inn;
-  s.striker = batter; s.used.push(batter); bs(s, batter);
-  runOver(w, g);
-}
-
 function finishOver(g: Game, base: { seq: number; over: number; bowler: string; all: BallEv[]; start: number }): void {
   const s = g.inn, ctx = g.ctx!;
   if (ctx.legalThis === 6) { const t = s.striker; s.striker = s.non; s.non = t; }
   s.lastBowler = ctx.bowler;
   const overNo = Math.floor((s.legal + 5) / 6);
   const runs = s.runs - ctx.runsBefore, wk = s.wickets - ctx.wkBefore;
-  s.overHistory.push({ over: overNo, runs, wickets: wk, bowler: ctx.bowler, batPlan: ctx.batPlan, bowlPlan: ctx.bowlPlan, events: ctx.events });
+  // Plans changed after a wicket show in order, e.g. "aggressive → defensive".
+  const batPlan = (ctx.batPlans ?? [ctx.batPlan]).join(" → "), bowlPlan = (ctx.bowlPlans ?? [ctx.bowlPlan]).join(" → ");
+  s.overHistory.push({ over: overNo, runs, wickets: wk, bowler: ctx.bowler, batPlan, bowlPlan, events: ctx.events });
   g.chunk = {
     ...base, overDone: true, label: `Over ${overNo} · ${ctx.bowler}`,
-    summary: `${runs} runs · ${wk} wicket(s) · ${ctx.batPlan} batting · ${ctx.bowlPlan} bowling`,
+    summary: `${runs} runs · ${wk} wicket(s) · ${batPlan} batting · ${bowlPlan} bowling`,
   };
   s.freeHit = false;
   g.ctx = null;
@@ -246,6 +265,16 @@ function finishInnings(g: Game): void {
 export function compactFinished(g: Game): Game {
   const slim = (s: Inn): Inn => ({ ...s, overHistory: [] });
   return { ...g, inn: slim(g.inn), finished: g.finished.map(slim), ctx: null };
+}
+
+/** The plans of the over in play. While the over waits at a wicket they are kept in a secret doc. */
+export type Plans = Pick<Ctx, "batPlan" | "bowlPlan" | "batPlans" | "bowlPlans">;
+export const plansOf = (ctx: Ctx): Plans =>
+  ({ batPlan: ctx.batPlan, bowlPlan: ctx.bowlPlan, batPlans: ctx.batPlans, bowlPlans: ctx.bowlPlans });
+
+/** The game as both phones may read it: an over waiting at a wicket shows the bowler but no plans. */
+export function publicGame(g: Game): Game {
+  return g.ctx ? { ...g, ctx: { ...g.ctx, batPlan: "", bowlPlan: "", batPlans: [], bowlPlans: [] } } : g;
 }
 
 export const coinFlip = (): Side => (rnd() < 0.5 ? "A" : "B");

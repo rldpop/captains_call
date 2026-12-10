@@ -1,0 +1,257 @@
+// Tournament vs System rules, server side. Pure (no Firebase) so they can be tested with plain node.
+//
+// Each India day the server makes three challenges, the same for everyone: a stadium and a System XI picked
+// from the market players at their tournament prices, within ₹100 Cr, ₹130 Cr and ₹150 Cr. The tournament
+// prices (functions/tournament_prices.json, from buildTournamentPrices.js) are worked out from the stats the
+// way Play vs System prices an era (₹3.5–20 Cr, median ₹9.5 Cr), not the club card prices, so the purses
+// go as far as they do there. A player starts the day with a ₹100 Cr tournament purse. Each win adds ₹10 Cr × the match's net run rate to it, for the next
+// challenge. A loss, a tie or a match left unfinished ends the player's run for the day. The purse is
+// tournament money only: it never reaches the club wallet, and it starts again at ₹100 Cr the next day.
+import * as fs from "fs";
+import * as path from "path";
+import { ClubRules, Prices } from "./clubRules";
+import { World } from "./world";
+
+export const STAGES = 3;
+export const TOUR_OVERS = 20;
+export const START_BUDGET_L = 10_000; // ₹100 Cr, in lakhs
+export const SYSTEM_BUDGETS_L = [10_000, 13_000, 15_000];
+export const NRR_REWARD_L = 1_000; // ₹10 Cr for each 1.0 of net run rate
+
+let _prices: Prices | null = null;
+/** The tournament price table in lakhs, functions/tournament_prices.json (written by buildTournamentPrices.js). */
+export function tourPrices(): Prices {
+  if (!_prices) {
+    const raw = JSON.parse(fs.readFileSync(path.join(__dirname, "../../tournament_prices.json"), "utf8"));
+    _prices = raw.players as Prices;
+  }
+  return _prices;
+}
+
+/** The market players at their tournament prices (the roles and stats come from `w`, the online data). */
+export const tourRules = (w: World) => new ClubRules(tourPrices(), w);
+
+/** Lower-case parts of the stadium names (lib/stadiums.dart, featuredStadiums). The app finds the ground by these. */
+export const STADIUM_KEYS = ["wankhede", "perth stadium", "lord's", "mount maunganui", "kingsmead", "gaddafi"];
+
+/** The System's team names (aiNames in lib/controller.dart). */
+export const TEAM_NAMES = [
+  "Royal Strikers", "Harbour Titans", "Desert Falcons", "Coastal Kings", "Mountain Warriors",
+  "Thunder Riders", "Silver Panthers", "Capital Lions", "Ocean Hawks", "Storm Chasers",
+];
+
+export interface Challenge {
+  stage: number; // 0, 1, 2
+  team: string;
+  stadium: string; // a STADIUM_KEYS entry
+  overs: number;
+  systemBudgetL: number;
+  xi: string[];
+}
+
+/** One innings as the app reports it: legal balls faced. */
+export interface Inns { runs: number; wickets: number; balls: number }
+
+export interface TourResult {
+  stage: number;
+  won: boolean;
+  tied: boolean;
+  left: boolean; // the match was left unfinished
+  nrr: number;
+  earnedL: number;
+  score: string; // "182/6 v 160/9", the player's innings first
+}
+
+export type TourStatus = "open" | "playing" | "out" | "champion";
+
+/** One player's tournament day: `stage` is the next (or current) challenge, `budgetL` the purse for it. */
+export interface TourState {
+  day: string;
+  stage: number;
+  budgetL: number;
+  status: TourStatus;
+  xi: string[]; // the XI locked for the match being played
+  results: TourResult[];
+}
+
+export const freshTour = (day: string): TourState =>
+  ({ day, stage: 0, budgetL: START_BUDGET_L, status: "open", xi: [], results: [] });
+
+/** The stored state, or a fresh one when it belongs to another day (the purse resets at IST midnight). */
+export function rollTour(raw: Partial<TourState> | undefined, today: string): TourState {
+  if (!raw || raw.day !== today) return freshTour(today);
+  const status = (["open", "playing", "out", "champion"] as TourStatus[]).includes(raw.status as TourStatus) ?
+    raw.status as TourStatus : "open";
+  return {
+    day: today, stage: Math.max(0, Math.min(STAGES, Number(raw.stage ?? 0))),
+    budgetL: Math.max(0, Math.round(Number(raw.budgetL ?? START_BUDGET_L))), status,
+    xi: Array.isArray(raw.xi) ? raw.xi.map(String) : [],
+    results: Array.isArray(raw.results) ? raw.results as TourResult[] : [],
+  };
+}
+
+const JITTER_L = 400; // up to ₹4 Cr of noise on each price, so the System's picks vary
+const PACE_L = 500; // a pick may cost at most the average left per slot plus ₹5 Cr, to spread the purse
+
+type Slot = "K" | "B" | "O" | "F";
+
+/**
+ * The System's XI within `budgetL`: a keeper and 4 more batters, 5 bowlers and one more batter or
+ * all-rounder (the System's quota in the app, World.completeXI with aiQuota). It spends the purse on the
+ * dearest players it can, with some noise. Throws if the market cannot make one.
+ */
+export function pickSystemXI(rules: ClubRules, budgetL: number, rand: () => number): string[] {
+  const role = (n: string) => rules.w.roleOf(n);
+  const isB = (n: string) => role(n) === "Batter";
+  const isO = (n: string) => role(n) === "Bowler";
+  const isA = (n: string) => role(n) === "All-rounder";
+  const fits: Record<Slot, (n: string) => boolean> = {
+    K: (n) => isB(n) && rules.isKeeper(n), B: isB, O: isO, F: (n) => isB(n) || isA(n),
+  };
+  const players = rules.players();
+  const asc = [...players].sort((a, b) => rules.priceL(a) - rules.priceL(b) || a.localeCompare(b));
+  const jit = new Map(players.map((n) => [n, rules.priceL(n) + rand() * JITTER_L]));
+  const desc = [...players].sort((a, b) => jit.get(b)! - jit.get(a)! || a.localeCompare(b));
+
+  /** The cheapest way to fill `need` from players not in `taken`, or Infinity. */
+  const reserve = (need: Record<Slot, number>, taken: Set<string>): number => {
+    const used = new Set(taken);
+    let sum = 0;
+    for (const s of ["K", "O", "B", "F"] as Slot[]) {
+      for (let k = 0; k < need[s]; k++) {
+        const n = asc.find((x) => !used.has(x) && fits[s](x));
+        if (n === undefined) return Infinity;
+        used.add(n);
+        sum += rules.priceL(n);
+      }
+    }
+    return sum;
+  };
+
+  const need: Record<Slot, number> = { K: 1, B: 4, O: 5, F: 1 };
+  if (reserve(need, new Set()) > budgetL) throw new Error("The market cannot make a System XI on this budget.");
+  const xi: string[] = [];
+  let spent = 0;
+  for (const pace of [true, false]) {
+    for (const n of desc) {
+      if (xi.length === 11) break;
+      if (xi.includes(n)) continue;
+      const slot = (["K", "B", "O", "F"] as Slot[]).find((s) => need[s] > 0 && fits[s](n));
+      if (!slot) continue;
+      const p = rules.priceL(n);
+      if (pace && p > (budgetL - spent) / (11 - xi.length) + PACE_L) continue;
+      const after = { ...need, [slot]: need[slot] - 1 };
+      if (spent + p + reserve(after, new Set([...xi, n])) > budgetL) continue;
+      xi.push(n);
+      spent += p;
+      need[slot]--;
+    }
+  }
+  if (xi.length !== 11) throw new Error("Could not complete the System XI.");
+  return xi;
+}
+
+/** The day's three challenges: different stadiums and team names, the System getting richer each time. */
+export function makeChallenges(rules: ClubRules, rand: () => number): Challenge[] {
+  const pick = <T>(arr: T[], k: number): T[] => {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a.slice(0, k);
+  };
+  const grounds = pick(STADIUM_KEYS, STAGES), names = pick(TEAM_NAMES, STAGES);
+  return SYSTEM_BUDGETS_L.map((b, stage) => ({
+    stage, team: names[stage], stadium: grounds[stage], overs: TOUR_OVERS, systemBudgetL: b,
+    xi: pickSystemXI(rules, b, rand),
+  }));
+}
+
+/** Why `xi` cannot play challenge `c` on a purse of `budgetL`, or "". */
+export function xiBlocker(rules: ClubRules, xi: string[], budgetL: number, c: Challenge): string {
+  if (xi.length !== 11 || new Set(xi).size !== 11) return "Pick 11 different players.";
+  const unknown = xi.find((n) => !rules.has(n));
+  if (unknown) return `${unknown} is not in the tournament player pool.`;
+  const theirs = xi.find((n) => c.xi.includes(n));
+  if (theirs) return `${theirs} plays for ${c.team}.`;
+  if (!xi.some((n) => rules.isKeeper(n))) return "You need a wicketkeeper.";
+  if (xi.filter((n) => rules.isBowler(n)).length < 5) return "You need at least 5 bowling options.";
+  const cost = xi.reduce((s, n) => s + rules.priceL(n), 0);
+  if (cost > budgetL) return `Your XI costs ₹${(cost / 100).toFixed(2)} Cr, more than your ₹${(budgetL / 100).toFixed(2)} Cr purse.`;
+  return "";
+}
+
+/** Net run rate of one match. An all-out side counts its full quota of overs, as in cricket. */
+export function nrrOf(mine: Inns, theirs: Inns, overs: number): number {
+  const ov = (i: Inns) => (i.wickets >= 10 ? overs : i.balls / 6);
+  const rate = (i: Inns) => (ov(i) > 0 ? i.runs / ov(i) : 0);
+  return rate(mine) - rate(theirs);
+}
+
+/** Why the reported scores cannot be a finished match, or "". `batFirst`: the player batted first. */
+export function scoreBlocker(mine: Inns, theirs: Inns, batFirst: boolean, overs: number): string {
+  for (const i of [mine, theirs]) {
+    for (const v of [i.runs, i.wickets, i.balls]) if (!Number.isInteger(v) || v < 0) return "Bad score.";
+    if (i.wickets > 10 || i.balls > overs * 6 || i.runs > i.balls * 6 + 150) return "Bad score.";
+  }
+  const [first, second] = batFirst ? [mine, theirs] : [theirs, mine];
+  if (first.wickets < 10 && first.balls < overs * 6) return "The first innings was not finished.";
+  if (second.runs > first.runs + 6) return "The chase went past the target.";
+  if (second.runs <= first.runs && second.wickets < 10 && second.balls < overs * 6) {
+    return "The second innings was not finished.";
+  }
+  return "";
+}
+
+const fmtInns = (i: Inns) => `${i.runs}/${i.wickets}`;
+
+/** Records a finished match of the current challenge in `st`. */
+export function settle(st: TourState, mine: Inns, theirs: Inns, overs: number) {
+  const won = mine.runs > theirs.runs, tied = mine.runs === theirs.runs;
+  const nrr = Math.round(nrrOf(mine, theirs, overs) * 1000) / 1000;
+  const earnedL = won ? Math.max(0, Math.round(nrr * NRR_REWARD_L)) : 0;
+  st.results.push({
+    stage: st.stage, won, tied, left: false, nrr, earnedL, score: `${fmtInns(mine)} v ${fmtInns(theirs)}`,
+  });
+  st.xi = [];
+  if (!won) {
+    st.status = "out";
+    return;
+  }
+  st.budgetL += earnedL;
+  st.stage++;
+  st.status = st.stage >= STAGES ? "champion" : "open";
+}
+
+export const BOARD_SIZE = 10;
+
+/** A player's line on the day's leaderboard. */
+export interface BoardEntry { name: string; avgNrr: number; nrrs: number[]; wins: number; rankKey: number }
+
+/**
+ * One number to sort the board by: more wins first, then the higher average NRR. An over can't yield
+ * more than a few dozen runs, so an average NRR is far inside ±1000 and never crosses a win.
+ */
+export const rankKey = (wins: number, avgNrr: number) => wins * 1000 + avgNrr;
+
+/**
+ * The leaderboard line for a run, or null: a player is on the board once they have played all three
+ * challenges (won the first two, then played the third, won or lost), ranked by wins (3 before 2), then by
+ * the average of the three matches' net run rates. A match left unfinished keeps the player off it.
+ */
+export function boardEntry(st: TourState, name: string): BoardEntry | null {
+  const byStage = Array.from({ length: STAGES }, (_, i) => st.results.find((r) => r.stage === i));
+  if (byStage.some((r) => !r || r.left)) return null;
+  const nrrs = byStage.map((r) => r!.nrr);
+  const avg = nrrs.reduce((a, b) => a + b, 0) / STAGES;
+  const avgNrr = Math.round(avg * 1000) / 1000, wins = byStage.filter((r) => r!.won).length;
+  return { name, avgNrr, nrrs, wins, rankKey: rankKey(wins, avgNrr) };
+}
+
+/** The match of the current challenge was left unfinished: it counts as a loss. */
+export function leave(st: TourState) {
+  st.results.push({ stage: st.stage, won: false, tied: false, left: true, nrr: 0, earnedL: 0, score: "" });
+  st.xi = [];
+  st.status = "out";
+}

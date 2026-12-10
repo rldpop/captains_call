@@ -44,7 +44,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(g.selected[0], [pool[0]]);
     expect(find.text('1/11'), findsNWidgets(2));
-    expect(avatarOf(pool[0]), findsNWidgets(2)); // list row and XI bar
+    expect(avatarOf(pool[0]), findsOneWidget); // the list row
+    expect(find.text(shortName(pool[0])), findsWidgets); // the XI bar's slot card
     expect(find.text('Confirm XI'), findsNothing);
 
     // A full, legal XI shows Confirm, which locks the squad and moves on to the toss.
@@ -110,7 +111,7 @@ void main() {
     expect(find.text('An XI has exactly 11 players. Untick someone first.'), findsOneWidget);
   });
 
-  testWidgets('XI sheet: batting order, swap, remove', (tester) async {
+  testWidgets('XI bar: the batting order drops down; swap, remove', (tester) async {
     final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
     final pool = g.filteredPool().where((n) => !g.takenByOpponent(n)).take(3).toList();
     for (final n in pool) {
@@ -187,5 +188,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(g.selected[0], [first]);
     expect(find.descendant(of: find.byType(GridView), matching: find.text('1')), findsOneWidget); // batting number
+  });
+
+  test('XI slot names: the first name, or the surname after initials, up to 7 letters', () {
+    expect(shortName('Abhishek Sharma'), 'Abhish.');
+    expect(shortName('Rohit Sharma'), 'Rohit');
+    expect(shortName('JJ Bumrah'), 'Bumrah');
+    expect(shortName('AB de Villiers'), 'Villie.');
+    expect(shortName('Babar Azam'), 'Babar');
+    expect(shortName('Shaheen Shah Afridi'), 'Shaheen');
+    expect(shortName('Christopher Jordan'), 'Christ.');
   });
 }

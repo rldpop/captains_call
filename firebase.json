@@ -35,5 +35,13 @@
     "ui": {
       "enabled": false
     }
+  },
+  "hosting": {
+    "public": "hosting/public",
+    "ignore": [
+      "firebase.json",
+      "**/.*"
+    ],
+    "cleanUrls": false
   }
 }

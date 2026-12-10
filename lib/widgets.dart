@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'controller.dart';
 import 'engine.dart';
 import 'match_model.dart';
 import 'models.dart';
+import 'settings.dart';
 import 'theme.dart';
 
 /// Gives every screen access to the game controller.
@@ -283,7 +285,12 @@ class StrategyCards extends StatelessWidget {
                     opacity: enabled ? 1 : .42,
                     child: InkWell(
                       borderRadius: BorderRadius.circular(12),
-                      onTap: enabled ? () => onChanged(e.key) : null,
+                      onTap: enabled
+                          ? () {
+                              if (AppSettings.instance.vibrate) HapticFeedback.selectionClick();
+                              onChanged(e.key);
+                            }
+                          : null,
                       child: Container(
                         padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
                         decoration: BoxDecoration(
@@ -296,10 +303,7 @@ class StrategyCards extends StatelessWidget {
                           children: [
                             Text(e.value[0], style: const TextStyle(fontSize: 20)),
                             const SizedBox(height: 2),
-                            Text(e.value[1],
-                                textAlign: TextAlign.center,
-                                maxLines: 2,
-                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, height: 1.1)),
+                            _cardLabel(e.value[1]),
                           ],
                         ),
                       ),
@@ -312,6 +316,16 @@ class StrategyCards extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A strategy card's name. Two words wrap at the space; one long word ("Aggressive" in a narrow card)
+/// shrinks to fit rather than breaking in the middle.
+Widget _cardLabel(String label) {
+  final text = Text(label,
+      textAlign: TextAlign.center,
+      maxLines: 2,
+      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, height: 1.1));
+  return label.contains(' ') ? text : FittedBox(fit: BoxFit.scaleDown, child: text);
 }
 
 // ======================= player stat cards =======================

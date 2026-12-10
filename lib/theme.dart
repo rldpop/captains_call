@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 @immutable
@@ -36,19 +37,19 @@ class Pal extends ThemeExtension<Pal> {
   });
 
   static const dark = Pal(
-    bg: Color(0xFF0B1220),
-    panel: Color(0xFF131F32),
-    panel2: Color(0xFF1A2940),
-    line: Color(0xFF2B3D57),
-    text: Color(0xFFEDF4FF),
-    muted: Color(0xFF9FB0C8),
-    green: Color(0xFF43D49A),
-    lime: Color(0xFFB6EF72),
+    bg: Color(0xFF0C3A24),
+    panel: Color(0xFF082A1A),
+    panel2: Color(0xFF0F4029),
+    line: Color(0xFF2C5C42),
+    text: Color(0xFFF1F8F3),
+    muted: Color(0xFFA8C7B5),
+    green: Color(0xFF5BE49B),
+    lime: Color(0xFFC4F07A),
     orange: Color(0xFFFFBD69),
     red: Color(0xFFFF7185),
     blue: Color(0xFF79B8FF),
-    field: Color(0xFF0C1727),
-    row: Color(0xFF0D192A),
+    field: Color(0xFF092F1D),
+    row: Color(0xFF0A2E1C),
     onGreen: Color(0xFF062017),
     fourBg: Color(0xFF0F3D5E),
     fourFg: Color(0xFFCFE9FF),
@@ -59,24 +60,24 @@ class Pal extends ThemeExtension<Pal> {
     wktBg: Color(0xFF612A3A),
     wktFg: Color(0xFFFFDCE2),
     wktLine: Color(0xFFDD4444),
-    ballBg: Color(0xFF22334B),
-    ballLine: Color(0xFF405570),
+    ballBg: Color(0xFF15462E),
+    ballLine: Color(0xFF3A6B50),
   );
 
   static const light = Pal(
-    bg: Color(0xFFF2F5FA),
+    bg: Color(0xFFE7F1EA),
     panel: Color(0xFFFFFFFF),
-    panel2: Color(0xFFEAF0F8),
-    line: Color(0xFFD9E2EE),
-    text: Color(0xFF0F1B33),
-    muted: Color(0xFF3F5176),
-    green: Color(0xFF0F9D6A),
+    panel2: Color(0xFFEAF3ED),
+    line: Color(0xFFCFE0D4),
+    text: Color(0xFF0F2A1C),
+    muted: Color(0xFF45604F),
+    green: Color(0xFF14653A),
     lime: Color(0xFF3F7D0A),
     orange: Color(0xFFB45F06),
     red: Color(0xFFD1364D),
     blue: Color(0xFF1F63C9),
-    field: Color(0xFFF6F8FC),
-    row: Color(0xFFF7F9FD),
+    field: Color(0xFFF4F9F5),
+    row: Color(0xFFF6FAF7),
     onGreen: Color(0xFFFFFFFF),
     fourBg: Color(0xFFE5EEFC),
     fourFg: Color(0xFF0B3F8F),
@@ -87,8 +88,8 @@ class Pal extends ThemeExtension<Pal> {
     wktBg: Color(0xFFFDE9EC),
     wktFg: Color(0xFFA3182E),
     wktLine: Color(0xFFE59AA6),
-    ballBg: Color(0xFFEEF2F8),
-    ballLine: Color(0xFFC5D1E2),
+    ballBg: Color(0xFFEDF4EF),
+    ballLine: Color(0xFFC3D8CA),
   );
 
   @override
@@ -112,9 +113,79 @@ ThemeData buildTheme(bool dark) {
       seedColor: p.green,
       brightness: dark ? Brightness.dark : Brightness.light,
     ).copyWith(primary: p.green, onPrimary: p.onGreen, surface: p.panel),
+    // every app bar sits on the home page's far-end green, white text, in both themes
+    appBarTheme: const AppBarTheme(
+      backgroundColor: groundGreen,
+      foregroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      systemOverlayStyle: SystemUiOverlayStyle.light,
+    ),
     textTheme: Typography.material2021().black.apply(bodyColor: p.text, displayColor: p.text),
     extensions: [p],
   );
+}
+
+/// The far end of the home page's ground: the app bars' colour in both themes.
+const groundGreen = Color(0xFF0B3D24);
+
+/// The page behind every screen but home: the theme's grass colour with faint mown stripes.
+class Ground extends StatelessWidget {
+  final Widget child;
+  const Ground({super.key, required this.child});
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final dark = p.bg.computeLuminance() < .5;
+    return CustomPaint(
+      painter: _StripePainter(p.bg, dark ? Colors.white.withValues(alpha: .035) : groundGreen.withValues(alpha: .035)),
+      child: child,
+    );
+  }
+}
+
+class _StripePainter extends CustomPainter {
+  final Color bg, stripe;
+  const _StripePainter(this.bg, this.stripe);
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = bg);
+    final paint = Paint()..color = stripe;
+    const band = 36.0;
+    for (var x = band; x < size.width; x += band * 2) {
+      canvas.drawRect(Rect.fromLTWH(x, 0, band, size.height), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StripePainter old) => old.bg != bg || old.stripe != stripe;
+}
+
+/// A [Scaffold] on the striped [Ground].
+class GroundScaffold extends StatelessWidget {
+  final PreferredSizeWidget? appBar;
+  final Widget? body, floatingActionButton, bottomNavigationBar, drawer;
+  final bool? resizeToAvoidBottomInset;
+  const GroundScaffold({
+    super.key,
+    this.appBar,
+    this.body,
+    this.floatingActionButton,
+    this.bottomNavigationBar,
+    this.drawer,
+    this.resizeToAvoidBottomInset,
+  });
+  @override
+  Widget build(BuildContext context) => Ground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: appBar,
+          body: body,
+          floatingActionButton: floatingActionButton,
+          bottomNavigationBar: bottomNavigationBar,
+          drawer: drawer,
+          resizeToAvoidBottomInset: resizeToAvoidBottomInset,
+        ),
+      );
 }
 
 /// Dark / light mode, remembered between launches.

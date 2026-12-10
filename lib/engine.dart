@@ -425,7 +425,8 @@ class World {
 
   // ---------- squad auto-fill ----------
   /// Completes team [t]'s squad to a legal XI (11, 5+ bowlers, a keeper, within the purse). Returns the new squad; [selected] is not mutated.
-  List<String> completeXI(List<List<String>> selected, int t, {double jitter = 1.6, bool aiQuota = false}) {
+  List<String> completeXI(List<List<String>> selected, int t,
+      {double jitter = 1.6, bool aiQuota = false, double budget = teamBudget}) {
     final taken = <String>{...selected[0], ...selected[1]};
     final mine = selected[t].toList();
     final start = mine.length;
@@ -507,8 +508,8 @@ class World {
             others = oth;
           }
           final reserve = [...used, ...others].fold<double>(0, (s, n) => s + priceOf(n));
-          if (spent + priceOf(cand) + reserve > teamBudget + 1e-9) continue;
-          if (pace && priceOf(cand) > (teamBudget - spent) / slots + 7) continue;
+          if (spent + priceOf(cand) + reserve > budget + 1e-9) continue;
+          if (pace && priceOf(cand) > (budget - spent) / slots + 7) continue;
           pick = cand;
           break;
         }
@@ -524,11 +525,11 @@ class World {
 
   /// Auto-complete that always succeeds: drops the most expensive pick and retries if needed.
   ({List<String> xi, int dropped}) completeXIFull(List<List<String>> selected, int t,
-      {double jitter = 1.6, bool aiQuota = false}) {
+      {double jitter = 1.6, bool aiQuota = false, double budget = teamBudget}) {
     final sel = [selected[0].toList(), selected[1].toList()];
     int dropped = 0;
     for (int guard = 0; guard < 12; guard++) {
-      sel[t] = completeXI(sel, t, jitter: jitter, aiQuota: aiQuota);
+      sel[t] = completeXI(sel, t, jitter: jitter, aiQuota: aiQuota, budget: budget);
       if (sel[t].length >= 11) break;
       if (sel[t].isEmpty) break;
       final worst = stableSorted(sel[t], (a, b) => priceOf(b).compareTo(priceOf(a))).first;
@@ -539,13 +540,14 @@ class World {
   }
 
   /// Returns an error message, or '' if the XI is legal.
-  String validate(List<String> xi, {bool budget = true}) {
+  /// [purse] is the team budget in ₹ Cr: ₹100 Cr, or the tournament purse.
+  String validate(List<String> xi, {bool budget = true, double purse = teamBudget}) {
     if (xi.length != 11) return 'Pick exactly 11 players (${xi.length}/11).';
     final b = xi.where(canBowl).length;
     if (b < 5) return 'You need at least 5 bowling options ($b/5).';
     if (!xi.any(isKeeper)) return 'You need at least one wicketkeeper (WK tag).';
     final c = teamCost(xi);
-    if (budget && c > teamBudget + 1e-9) return 'Over budget: ₹${money(c)} Cr of ₹${money(teamBudget)} Cr.';
+    if (budget && c > purse + 1e-9) return 'Over budget: ₹${money(c)} Cr of ₹${money(purse)} Cr.';
     return '';
   }
 }
