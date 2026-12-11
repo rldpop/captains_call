@@ -103,14 +103,14 @@ class MatchAwards {
       } else {
         how = big.wickets > 0 ? _n(big.wickets, 'wicket') : 'no boundaries';
       }
-      out.add(KeyMoment('💥', 'Biggest over',
-          'Over ${big.over} of the ${bigInn == 0 ? '1st' : '2nd'} innings: ${big.runs} off ${big.bowler}. $how.'));
+      out.add(KeyMoment('💥', 'Biggest over', '${big.runs} off ${big.bowler}. $how.',
+          tag: 'Ov ${big.over} · ${_inns(bigInn)}'));
     }
 
     // 2) the turning wicket: the end of the losing side's biggest stand, else their top scorer's dismissal
     final lostIdx = winner == null ? 1 : (winner == m.firstBat ? 1 : 0); // innings index of the losing side
     final lost = m.finished[lostIdx];
-    final w = _turningWicket(lost);
+    final w = _turningWicket(lost, lostIdx);
     if (w != null) out.add(w);
 
     // 3) the finish: the winning hit in a chase, the best spell when defending
@@ -120,7 +120,8 @@ class MatchAwards {
         final left = m.maxOvers * 6 - b.legal;
         const hit = {'six': 'a six', 'four': 'a four', 'three': 'three runs', 'two': 'two runs', 'one': 'a single', 'wide': 'a wide', 'noBall': 'a no-ball'};
         out.add(KeyMoment('🏁', 'The finish',
-            '${last.batter} finished it with ${hit[last.outcome] ?? 'the winning runs'}, ${left == 0 ? 'off the last ball' : '${_n(left, 'ball')} to spare'}.'));
+            '${last.batter} finished it with ${hit[last.outcome] ?? 'the winning runs'}, ${left == 0 ? 'off the last ball' : '${_n(left, 'ball')} to spare'}.',
+            tag: 'Ov ${b.overHistory.last.over} · ${_inns(1)}'));
       }
     } else if (winner != null) {
       final spell = b.bowlStats.entries.where((e) => e.value.balls > 0).fold<MapEntry<String, BowlStat>?>(
@@ -132,7 +133,8 @@ class MatchAwards {
               : x);
       if (spell != null && spell.value.wickets > 0) {
         final st = spell.value;
-        out.add(KeyMoment('🎯', 'Best spell', '${spell.key} took ${st.wickets}/${st.runs} in ${_overs(st.balls)} overs to defend ${a.runs}.'));
+        out.add(KeyMoment('🎯', 'Best spell', '${spell.key} took ${st.wickets}/${st.runs} in ${_overs(st.balls)} ${st.balls == 6 ? 'over' : 'overs'} to defend ${a.runs}.',
+            tag: _inns(1)));
       }
     } else {
       out.add(KeyMoment('🤝', 'Scores level', 'Both sides made ${a.runs}. No Super Over: the match is tied.'));
@@ -140,7 +142,7 @@ class MatchAwards {
     return out;
   }
 
-  static KeyMoment? _turningWicket(Innings s) {
+  static KeyMoment? _turningWicket(Innings s, int innIdx) {
     var stand = 0, score = 0, legal = 0;
     String? bestBatter, bestHow;
     var bestStand = -1, bestScore = 0, bestLegal = 0;
@@ -167,15 +169,17 @@ class MatchAwards {
       final top = s.batStats.entries.where((e) => e.value.out).fold<MapEntry<String, BatStat>?>(
           null, (x, e) => x == null || e.value.runs > x.value.runs ? e : x);
       if (top == null) return null;
-      return KeyMoment('☝️', 'Turning wicket', '${top.key} ${top.value.how} for ${top.value.runs}.');
+      return KeyMoment('☝️', 'Turning wicket', '${top.key} ${top.value.how} for ${top.value.runs}.', tag: _inns(innIdx));
     }
     final runs = s.batStats[bestBatter]?.runs ?? 0;
     final when = s.target != null
         ? 'with ${math.max(0, s.target! - bestScore)} still needed'
         : 'at $bestScore in over ${(bestLegal + 5) ~/ 6}';
-    return KeyMoment('☝️', 'Turning wicket', '$bestBatter $bestHow for $runs ended a $bestStand-run stand, $when.');
+    return KeyMoment('☝️', 'Turning wicket', '$bestBatter $bestHow for $runs ended a $bestStand-run stand, $when.',
+        tag: 'Ov ${(bestLegal + 5) ~/ 6} · ${_inns(innIdx)}');
   }
 
+  static String _inns(int i) => i == 0 ? '1st inns' : '2nd inns';
   static String _n(int n, String one, [String? many]) => '$n ${n == 1 ? one : (many ?? '${one}s')}';
   static String _overs(int balls) => balls % 6 == 0 ? '${balls ~/ 6}' : '${balls ~/ 6}.${balls % 6}';
 }
@@ -224,5 +228,74 @@ class Potm {
 
 class KeyMoment {
   final String icon, title, text;
-  const KeyMoment(this.icon, this.title, this.text);
+
+  /// When it happened, such as "Ov 17 · 2nd inns"; '' when not known.
+  final String tag;
+  const KeyMoment(this.icon, this.title, this.text, {this.tag = ''});
+
+  Map<String, String> toJson() => {'icon': icon, 'title': title, 'text': text, if (tag.isNotEmpty) 'tag': tag};
+  factory KeyMoment.fromJson(Map<String, dynamic> j) => KeyMoment(
+      (j['icon'] ?? '').toString(), (j['title'] ?? '').toString(), (j['text'] ?? '').toString(),
+      tag: (j['tag'] ?? '').toString());
+}
+
+/// What the result panel shows, as plain text, so it can be kept with a tournament result and shown
+/// again later on the tournament page (where the match itself is gone).
+class MatchSummary {
+  final String title, detail;
+
+  /// Player of the match, or '' when there is none.
+  final String potmName, potmTeam, potmFigures, potmReason;
+  final List<KeyMoment> moments;
+
+  const MatchSummary({
+    required this.title,
+    required this.detail,
+    this.potmName = '',
+    this.potmTeam = '',
+    this.potmFigures = '',
+    this.potmReason = '',
+    this.moments = const [],
+  });
+
+  factory MatchSummary.of(MatchState m, MatchAwards? a) {
+    final p = a?.potm;
+    return MatchSummary(
+      title: m.resultTitle,
+      detail: m.resultDetail,
+      potmName: p?.name ?? '',
+      potmTeam: p == null ? '' : m.teams[p.team],
+      potmFigures: p?.figures ?? '',
+      potmReason: p?.reason ?? '',
+      moments: a?.moments ?? const [],
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'title': title,
+        'detail': detail,
+        if (potmName.isNotEmpty)
+          'potm': {'name': potmName, 'team': potmTeam, 'figures': potmFigures, 'reason': potmReason},
+        'moments': [for (final k in moments) k.toJson()],
+      };
+
+  /// Null when the server kept no summary (results reported by an older app).
+  static MatchSummary? fromJson(dynamic v) {
+    if (v is! Map) return null;
+    final j = Map<String, dynamic>.from(v);
+    final p = j['potm'] is Map ? Map<String, dynamic>.from(j['potm'] as Map) : const <String, dynamic>{};
+    String s(Map<String, dynamic> m, String k) => (m[k] ?? '').toString();
+    return MatchSummary(
+      title: s(j, 'title'),
+      detail: s(j, 'detail'),
+      potmName: s(p, 'name'),
+      potmTeam: s(p, 'team'),
+      potmFigures: s(p, 'figures'),
+      potmReason: s(p, 'reason'),
+      moments: [
+        for (final k in (j['moments'] as List?) ?? const [])
+          if (k is Map) KeyMoment.fromJson(Map<String, dynamic>.from(k)),
+      ],
+    );
+  }
 }

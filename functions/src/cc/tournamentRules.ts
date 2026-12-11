@@ -60,6 +60,39 @@ export interface TourResult {
   nrr: number;
   earnedL: number;
   score: string; // "182/6 v 160/9", the player's innings first
+  summary?: MatchSummary; // the app's result panel, shown again on the tournament page
+}
+
+/** Display text only (the result, player of the match and key moments), as the app worked it out. */
+export interface MatchSummary {
+  title: string;
+  detail: string;
+  potm?: { name: string; team: string; figures: string; reason: string };
+  moments: { icon: string; title: string; text: string; tag?: string }[];
+}
+
+/** Keeps a summary the app sent to plain, short strings; null when there is nothing usable. */
+export function cleanSummary(v: unknown): MatchSummary | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const str = (x: unknown, max: number) => (typeof x === "string" ? x.slice(0, max) : "");
+  const title = str(o.title, 80);
+  if (!title) return null;
+  const out: MatchSummary = { title, detail: str(o.detail, 240), moments: [] };
+  const p = o.potm as Record<string, unknown> | undefined;
+  if (p && typeof p === "object" && str(p.name, 40)) {
+    out.potm = { name: str(p.name, 40), team: str(p.team, 40), figures: str(p.figures, 30), reason: str(p.reason, 200) };
+  }
+  if (Array.isArray(o.moments)) {
+    for (const k of o.moments.slice(0, 3)) {
+      if (!k || typeof k !== "object") continue;
+      const m = k as Record<string, unknown>;
+      if (!str(m.title, 30)) continue;
+      const tag = str(m.tag, 30);
+      out.moments.push({ icon: str(m.icon, 8), title: str(m.title, 30), text: str(m.text, 240), ...(tag ? { tag } : {}) });
+    }
+  }
+  return out;
 }
 
 export type TourStatus = "open" | "playing" | "out" | "champion";
@@ -207,12 +240,13 @@ export function scoreBlocker(mine: Inns, theirs: Inns, batFirst: boolean, overs:
 const fmtInns = (i: Inns) => `${i.runs}/${i.wickets}`;
 
 /** Records a finished match of the current challenge in `st`. */
-export function settle(st: TourState, mine: Inns, theirs: Inns, overs: number) {
+export function settle(st: TourState, mine: Inns, theirs: Inns, overs: number, summary: MatchSummary | null = null) {
   const won = mine.runs > theirs.runs, tied = mine.runs === theirs.runs;
   const nrr = Math.round(nrrOf(mine, theirs, overs) * 1000) / 1000;
   const earnedL = won ? Math.max(0, Math.round(nrr * NRR_REWARD_L)) : 0;
   st.results.push({
     stage: st.stage, won, tied, left: false, nrr, earnedL, score: `${fmtInns(mine)} v ${fmtInns(theirs)}`,
+    ...(summary ? { summary } : {}),
   });
   st.xi = [];
   if (!won) {

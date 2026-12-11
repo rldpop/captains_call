@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Captain's Call splash: navy background with the gold field-set C logo -->
+<!-- Captain's Call splash: deep ground-green background with the gold field-set C logo -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/ic_launcher_background" />
     <item>

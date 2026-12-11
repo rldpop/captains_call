@@ -142,12 +142,32 @@ class Player {
   /// Up to two specialist tags for the squad screen: the batting phase where the player made the most
   /// runs (at least 100, averaging over 25 there) and the bowling phase where he took the most wickets
   /// (at least 10). Ties go to the better average or strike rate.
+  ///
+  /// Finishers are the exception: at least 100 runs at an average of 30 or more at the death makes him
+  /// a Finisher, unless he also averages 35 or more with at least 300 runs in another phase. If he has
+  /// more than 300 powerplay runs and at least 3 times his death runs there, he is a Powerplay
+  /// Specialist instead.
   List<PhaseTag> get phaseTags {
     PhaseTag? bat, bowl;
+    double avgIn(PhaseStats s) => s.runs / (s.dismissals < 1 ? 1 : s.dismissals);
+    final death = phase('death');
+    final finisher = death.runs >= 100 &&
+        avgIn(death) >= 30 &&
+        !PhaseTag.phases.any((ph) {
+          final s = phase(ph);
+          return ph != 'death' && s.runs >= 300 && avgIn(s) >= 35;
+        });
+    final pp = phase('powerplay');
+    if (finisher) {
+      // An opener who also finishes well is still a top-order batter.
+      bat = pp.runs > 300 && pp.runs >= 3 * death.runs
+          ? PhaseTag('powerplay', false, avgIn(pp), pp.runs)
+          : PhaseTag('death', false, avgIn(death), death.runs);
+    }
     for (final ph in PhaseTag.phases) {
       final s = phase(ph);
-      if (s.runs >= 100) {
-        final avg = s.runs / (s.dismissals < 1 ? 1 : s.dismissals);
+      if (!finisher && s.runs >= 100) {
+        final avg = avgIn(s);
         if (avg > 25 &&
             (bat == null || s.runs > bat.count || (s.runs == bat.count && avg > bat.value))) {
           bat = PhaseTag(ph, false, avg, s.runs);

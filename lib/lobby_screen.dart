@@ -61,17 +61,18 @@ class _LobbyScreenState extends State<LobbyScreen> {
   @override
   Widget build(BuildContext context) {
     final g = GameScope.of(context);
-    final p = context.pal;
+    final light = context.pal.bg.computeLuminance() >= .5;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light, // light status-bar icons over the grass
+      // status-bar icons that read on the grass: light on the dark ground, dark on the pale one
+      value: light ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
       child: Scaffold(
-        backgroundColor: _PitchPainter.farGreen,
+        backgroundColor: light ? _PitchPainter.farPale : _PitchPainter.farGreen,
         drawer: AppMenu(themeCtl: widget.themeCtl),
         body: Stack(
           fit: StackFit.expand,
           children: [
             // the ground stays put while the cards scroll over it
-            const RepaintBoundary(child: CustomPaint(painter: _PitchPainter())),
+            RepaintBoundary(child: CustomPaint(painter: _PitchPainter(light: light))),
             ListView(
               padding: EdgeInsets.fromLTRB(
                   0, MediaQuery.paddingOf(context).top + 12, 0, 24 + MediaQuery.paddingOf(context).bottom),
@@ -124,6 +125,9 @@ class _HomeHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.pal;
+    final light = p.bg.computeLuminance() >= .5;
+    final ink = light ? p.text : Colors.white;
     return Column(
       children: [
         Row(
@@ -135,15 +139,16 @@ class _HomeHeader extends StatelessWidget {
                 builder: (context) => IconButton(
                   tooltip: 'Menu',
                   style: IconButton.styleFrom(
-                    backgroundColor: Colors.white.withValues(alpha: .14),
-                    side: BorderSide(color: Colors.white.withValues(alpha: .28)),
+                    backgroundColor: light ? Colors.white.withValues(alpha: .7) : Colors.white.withValues(alpha: .14),
+                    side: BorderSide(
+                        color: light ? groundGreen.withValues(alpha: .2) : Colors.white.withValues(alpha: .28)),
                   ),
                   onPressed: () => Scaffold.of(context).openDrawer(),
-                  icon: const Icon(Icons.menu, color: Colors.white),
+                  icon: Icon(Icons.menu, color: ink),
                 ),
               ),
             ),
-            const Expanded(child: _BrandHeader(onGrass: true)),
+            Expanded(child: _BrandHeader(onGrass: !light)),
             const SizedBox(width: 44),
           ],
         ),
@@ -152,9 +157,9 @@ class _HomeHeader extends StatelessWidget {
           'Pick your XI, make the calls and outthink your opponent',
           textAlign: TextAlign.center,
           style: TextStyle(
-            color: Colors.white.withValues(alpha: .9),
+            color: ink.withValues(alpha: .9),
             fontWeight: FontWeight.w600,
-            shadows: const [Shadow(color: Color(0x80000000), blurRadius: 6)],
+            shadows: light ? null : const [Shadow(color: Color(0x80000000), blurRadius: 6)],
           ),
         ),
       ],
@@ -166,7 +171,12 @@ class _HomeHeader extends StatelessWidget {
 /// stripes narrowing toward the far boundary, and the pitch down the middle with its creases at the
 /// bottom edge. The same in the light and the dark theme.
 class _PitchPainter extends CustomPainter {
-  const _PitchPainter();
+  /// The light theme's pale ground instead of the deep green one.
+  final bool light;
+  const _PitchPainter({this.light = false});
+
+  /// The far end of the light theme's pale ground.
+  static const farPale = Color(0xFFD3E6D9);
 
   /// The far end of the ground, also the page colour behind it (overscroll, the drawer's edge).
   static const farGreen = Color(0xFF0B3D24);
@@ -180,10 +190,12 @@ class _PitchPainter extends CustomPainter {
     canvas.drawRect(
       rect,
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [farGreen, Color(0xFF14653A), Color(0xFF1B7A45)],
+          colors: light
+              ? const [farPale, Color(0xFFE2EFE6), Color(0xFFEDF6F0)]
+              : const [farGreen, Color(0xFF14653A), Color(0xFF1B7A45)],
           stops: [0, .55, 1],
         ).createShader(rect),
     );
@@ -192,7 +204,7 @@ class _PitchPainter extends CustomPainter {
     // above the top edge
     const bands = 11;
     final vanish = Offset(w / 2, -h * .9);
-    final light = Paint()..color = Colors.white.withValues(alpha: .06);
+    final stripe = Paint()..color = light ? farGreen.withValues(alpha: .045) : Colors.white.withValues(alpha: .06);
     double xAt(double xBottom, double y) => vanish.dx + (xBottom - vanish.dx) * (y - vanish.dy) / (h - vanish.dy);
     final bw = w * 1.6 / bands;
     for (var i = 0; i < bands; i += 2) {
@@ -204,7 +216,7 @@ class _PitchPainter extends CustomPainter {
           ..lineTo(xAt(x1, 0), 0)
           ..lineTo(xAt(x0, 0), 0)
           ..close(),
-        light,
+        stripe,
       );
     }
 
@@ -224,11 +236,11 @@ class _PitchPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [const Color(0xFFD8C08A).withValues(alpha: 0), const Color(0xFFD8C08A).withValues(alpha: .28)],
+          colors: [const Color(0xFFD8C08A).withValues(alpha: 0), const Color(0xFFD8C08A).withValues(alpha: light ? .5 : .28)],
         ).createShader(Rect.fromLTRB(0, far, w, h)),
     );
     final crease = Paint()
-      ..color = Colors.white.withValues(alpha: .32)
+      ..color = light ? farGreen.withValues(alpha: .22) : Colors.white.withValues(alpha: .32)
       ..strokeWidth = 1.6;
     final cy = h * .955;
     canvas.drawLine(Offset(xAt(w / 2 - pw * .85, cy), cy), Offset(xAt(w / 2 + pw * .85, cy), cy), crease);
@@ -247,7 +259,7 @@ class _PitchPainter extends CustomPainter {
         ..shader = RadialGradient(
           center: const Alignment(0, -.1),
           radius: .78,
-          colors: [Colors.transparent, Colors.black.withValues(alpha: .42)],
+          colors: [Colors.transparent, light ? farGreen.withValues(alpha: .12) : Colors.black.withValues(alpha: .42)],
           stops: const [.6, 1],
         ).createShader(sq),
     );
@@ -255,7 +267,7 @@ class _PitchPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_PitchPainter old) => false;
+  bool shouldRepaint(_PitchPainter old) => old.light != light;
 }
 
 /// App logo + "CAPTAIN'S CALL" wordmark with a gold "CALL", matching the launcher icon.
@@ -323,6 +335,8 @@ class _MenuCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(20);
+    final p = context.pal;
+    final light = p.bg.computeLuminance() >= .5;
     return Opacity(
       opacity: onTap == null ? .5 : 1,
       child: ClipRRect(
@@ -330,15 +344,17 @@ class _MenuCard extends StatelessWidget {
         child: BackdropFilter(
           filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
           child: Material(
-            color: const Color(0xFF061E12).withValues(alpha: .47),
+            // frosted glass: dark over the deep green, white over the pale ground
+            color: light ? Colors.white.withValues(alpha: .7) : const Color(0xFF061E12).withValues(alpha: .47),
             shape: RoundedRectangleBorder(
               borderRadius: radius,
-              side: BorderSide(color: Colors.white.withValues(alpha: .27), width: 1.2),
+              side: BorderSide(
+                  color: light ? groundGreen.withValues(alpha: .18) : Colors.white.withValues(alpha: .27), width: 1.2),
             ),
             child: InkWell(
               onTap: onTap,
-              splashColor: Colors.white.withValues(alpha: .12),
-              highlightColor: Colors.white.withValues(alpha: .06),
+              splashColor: (light ? groundGreen : Colors.white).withValues(alpha: .12),
+              highlightColor: (light ? groundGreen : Colors.white).withValues(alpha: .06),
               child: SizedBox(
                 height: 170,
                 child: Column(
@@ -351,7 +367,7 @@ class _MenuCard extends StatelessWidget {
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(title,
-                            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Colors.white)),
+                            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: light ? p.text : Colors.white)),
                       ),
                     ),
                     if (subtitle != null)
@@ -363,7 +379,7 @@ class _MenuCard extends StatelessWidget {
                             textAlign: TextAlign.center,
                             style: TextStyle(
                                 fontSize: 11.5,
-                                color: Colors.white.withValues(alpha: .8),
+                                color: light ? p.muted : Colors.white.withValues(alpha: .8),
                                 fontWeight: FontWeight.w600)),
                       ),
                   ],

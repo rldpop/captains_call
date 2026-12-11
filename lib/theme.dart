@@ -37,19 +37,19 @@ class Pal extends ThemeExtension<Pal> {
   });
 
   static const dark = Pal(
-    bg: Color(0xFF0C3A24),
-    panel: Color(0xFF082A1A),
-    panel2: Color(0xFF0F4029),
-    line: Color(0xFF2C5C42),
-    text: Color(0xFFF1F8F3),
-    muted: Color(0xFFA8C7B5),
+    bg: Color(0xFF14653A),
+    panel: Color(0xFF0D4427),
+    panel2: Color(0xFF1A5A38),
+    line: Color(0xFF3F7A5B),
+    text: Color(0xFFFFFFFF),
+    muted: Color(0xFFBFD6C8),
     green: Color(0xFF5BE49B),
     lime: Color(0xFFC4F07A),
     orange: Color(0xFFFFBD69),
     red: Color(0xFFFF7185),
     blue: Color(0xFF79B8FF),
-    field: Color(0xFF092F1D),
-    row: Color(0xFF0A2E1C),
+    field: Color(0xFF0F4A2C),
+    row: Color(0x3D061E12),
     onGreen: Color(0xFF062017),
     fourBg: Color(0xFF0F3D5E),
     fourFg: Color(0xFFCFE9FF),
@@ -60,8 +60,8 @@ class Pal extends ThemeExtension<Pal> {
     wktBg: Color(0xFF612A3A),
     wktFg: Color(0xFFFFDCE2),
     wktLine: Color(0xFFDD4444),
-    ballBg: Color(0xFF15462E),
-    ballLine: Color(0xFF3A6B50),
+    ballBg: Color(0xFF1C5A3A),
+    ballLine: Color(0xFF4A8064),
   );
 
   static const light = Pal(
@@ -137,18 +137,32 @@ class Ground extends StatelessWidget {
     final p = context.pal;
     final dark = p.bg.computeLuminance() < .5;
     return CustomPaint(
-      painter: _StripePainter(p.bg, dark ? Colors.white.withValues(alpha: .035) : groundGreen.withValues(alpha: .035)),
+      painter: dark
+          // the home page's outfield: deep green at the top, lighter toward the viewer, 6% white stripes
+          ? const _StripePainter([groundGreen, Color(0xFF14653A), Color(0xFF1B7A45)], Color(0x0FFFFFFF))
+          : _StripePainter([p.bg, p.bg, p.bg], groundGreen.withValues(alpha: .035)),
       child: child,
     );
   }
 }
 
 class _StripePainter extends CustomPainter {
-  final Color bg, stripe;
-  const _StripePainter(this.bg, this.stripe);
+  final List<Color> grass;
+  final Color stripe;
+  const _StripePainter(this.grass, this.stripe);
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = bg);
+    final rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: grass,
+          stops: const [0, .55, 1],
+        ).createShader(rect),
+    );
     final paint = Paint()..color = stripe;
     const band = 36.0;
     for (var x = band; x < size.width; x += band * 2) {
@@ -157,7 +171,7 @@ class _StripePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_StripePainter old) => old.bg != bg || old.stripe != stripe;
+  bool shouldRepaint(_StripePainter old) => old.grass != grass || old.stripe != stripe;
 }
 
 /// A [Scaffold] on the striped [Ground].

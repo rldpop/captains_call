@@ -401,14 +401,19 @@ void main() {
       }
       expect(aw.moments.length, inInclusiveRange(1, 3));
 
-      expect(find.text('⭐ PLAYER OF THE MATCH'), findsOneWidget);
+      expect(find.textContaining('⭐ PLAYER OF THE MATCH'), findsOneWidget);
       expect(find.text(potm.name), findsWidgets);
       expect(find.text('KEY MOMENTS'), findsOneWidget);
       for (final k in aw.moments) {
         expect(find.textContaining(k.text, findRichText: true), findsOneWidget);
+        if (k.tag.isNotEmpty) expect(find.text(k.tag), findsWidgets);
       }
+      expect(find.textContaining('Final scores:'), findsNothing, reason: 'the score box already shows them');
+      expect(find.text('📋 Scorecard'), findsOneWidget);
       expect(find.byType(WinConfetti), aw.winner == 0 ? findsOneWidget : findsNothing);
 
+      await tester.ensureVisible(find.text('📤 Share'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('📤 Share'));
       await tester.pumpAndSettle();
       expect(find.byType(ShareScoreCard), findsOneWidget);

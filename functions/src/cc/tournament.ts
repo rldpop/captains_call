@@ -17,7 +17,7 @@ import { rnd } from "./world";
 import { world } from "./dataset";
 import {
   BOARD_SIZE, BoardEntry, Challenge, Inns, TourState, boardEntry, makeChallenges, rollTour, tourRules, xiBlocker,
-  scoreBlocker, settle, leave,
+  scoreBlocker, settle, leave, cleanSummary,
 } from "./tournamentRules";
 
 const db = () => getFirestore();
@@ -150,7 +150,8 @@ export const tourStart = onCall(OPTS, async (req) => {
 });
 
 /**
- * The match ended: {stage, batFirst, mine: {runs, wickets, balls}, theirs: {...}} (legal balls), or
+ * The match ended: {stage, batFirst, mine: {runs, wickets, balls}, theirs: {...}, summary?} (legal balls;
+ * summary is the app's result panel as text, kept with the result for display only), or
  * {stage, left: true} when the player left it unfinished, which counts as a loss.
  */
 export const tourResult = onCall(OPTS, async (req) => {
@@ -158,6 +159,7 @@ export const tourResult = onCall(OPTS, async (req) => {
   const left = req.data?.left === true;
   const mine = inns(req.data?.mine), theirs = inns(req.data?.theirs);
   const batFirst = req.data?.batFirst === true;
+  const summary = cleanSummary(req.data?.summary);
   return withTour(req, (st, ch) => {
     // Not playing this challenge (already reported, or a new day): nothing to record. The app may send a
     // result again when it did not see the reply, so this is not an error.
@@ -169,7 +171,7 @@ export const tourResult = onCall(OPTS, async (req) => {
     const overs = ch[st.stage].overs;
     const why = scoreBlocker(mine, theirs, batFirst, overs);
     if (why) return why;
-    settle(st, mine, theirs, overs);
+    settle(st, mine, theirs, overs, summary);
     return "";
   });
 });

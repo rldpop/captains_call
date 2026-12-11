@@ -4,6 +4,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../club.dart';
 import '../controller.dart';
 import '../flags.dart';
+import '../match_awards.dart';
+import '../result_widgets.dart';
+import '../squad_screen.dart' show PlayerPhoto;
 import '../theme.dart';
 import '../tournament.dart';
 import '../widgets.dart';
@@ -466,6 +469,14 @@ class _ChallengeCard extends StatelessWidget {
                   style: TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
                   child: const Text('See their XI'),
                 ),
+                if (r?.summary != null) ...[
+                  const SizedBox(width: 12),
+                  TextButton(
+                    onPressed: () => _showSummary(context, g, r!.summary!),
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
+                    child: const Text('Match summary'),
+                  ),
+                ],
                 const SizedBox(width: 12),
                 if (isNext)
                   Expanded(
@@ -489,6 +500,63 @@ class _ChallengeCard extends StatelessWidget {
     if (r.left) return 'Left before the end: counted as a loss.';
     if (r.won) return '${r.score} · NRR ${r.nrrText} · +${fmtMoney(r.earned)}';
     return '${r.score} · ${r.tied ? 'Tied' : 'Lost'}';
+  }
+
+  /// The result panel of a played challenge: the result, player of the match and key moments.
+  void _showSummary(BuildContext context, GameController g, MatchSummary s) {
+    final p = context.pal;
+    final head = splitResultTitle(s.title);
+    final detail = shortResultDetail(s.detail);
+    final score = t.resultOf(c.stage)?.score ?? '';
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: p.panel,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * .85),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            children: [
+              SmallLabel('Challenge ${c.stage + 1} · ${c.team}'),
+              const SizedBox(height: 6),
+              const SizedBox(height: 4),
+              if (head.team.isNotEmpty)
+                Text(head.team,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: p.muted)),
+              Text(head.margin, style: const TextStyle(fontSize: 24, height: 1.15, fontWeight: FontWeight.w900)),
+              if (detail.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(detail, style: TextStyle(color: p.muted)),
+              ],
+              if (score.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text('You $score', style: const TextStyle(fontWeight: FontWeight.w800)),
+              ],
+              if (s.potmName.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                PotmCard(
+                  name: s.potmName,
+                  team: s.potmTeam,
+                  figures: s.potmFigures,
+                  reason: s.potmReason,
+                  avatar: PlayerPhoto(g, s.potmName, size: 42, ringWidth: 0, shadow: false, world: g.tourWorld),
+                ),
+              ],
+              if (s.moments.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                KeyMomentsList(s.moments),
+              ],
+              const SizedBox(height: 6),
+              SizedBox(width: double.infinity, child: PBtn('Close', () => Navigator.pop(ctx), secondary: true)),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _showXI(BuildContext context, GameController g) {

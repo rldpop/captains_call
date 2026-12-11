@@ -9,6 +9,7 @@ import 'effects.dart' show wicketFxMs;
 import 'settings.dart';
 import 'sounds.dart';
 import 'engine.dart';
+import 'match_awards.dart';
 import 'match_model.dart';
 import 'models.dart';
 import 'tournament.dart';
@@ -623,7 +624,11 @@ class GameController extends ChangeNotifier {
     final c = tourChallenge!;
     Map<String, int> inns(Innings s) => {'runs': s.runs, 'wickets': s.wickets, 'balls': s.legal};
     final mine = m.finished[m.firstBat == 0 ? 0 : 1], theirs = m.finished[m.firstBat == 0 ? 1 : 0];
-    final data = {'stage': c.stage, 'batFirst': m.firstBat == 0, 'mine': inns(mine), 'theirs': inns(theirs)};
+    final data = {
+      'stage': c.stage, 'batFirst': m.firstBat == 0, 'mine': inns(mine), 'theirs': inns(theirs),
+      // kept with the result so the tournament page can show the match again
+      'summary': MatchSummary.of(m, MatchAwards.of(m)).toJson(),
+    };
     _tourPlaying = false;
     _tourUnsent = data;
     _tourUnsentTries = 0;
@@ -1220,6 +1225,8 @@ class GameController extends ChangeNotifier {
       if (e.legal) legal++;
       acc(e);
       _checkMilestone(e, rr[e.batter] ?? 0, bb[e.batter] ?? 0, ff[e.batter] ?? 0, ss[e.batter] ?? 0);
+      final m = match;
+      if (m != null) _replayBall(m, bowler, e);
       shownBalls = all.take(i + 1).toList();
       overSummary = '${over - 1}.$legal  $bowler to ${e.batter} — ${ballText(e)}';
       _flashFor(e);
@@ -1232,6 +1239,52 @@ class GameController extends ChangeNotifier {
     }
     if (chunk['overDone'] == true) overSummary = (chunk['summary'] ?? '').toString();
     _animating = false;
+  }
+
+  /// Applies one replayed online ball to the shown (pre-over) match, so the scoreboard and scorecard
+  /// move ball by ball, as in vs System. The server's state replaces it once the replay ends.
+  void _replayBall(MatchState m, String bowler, BallEvent e) {
+    final s = m.inn;
+    // Who faced: the striker, the non-striker (the ends changed), or a new batter in for the one out.
+    if (e.batter == s.non) {
+      s.swap();
+    } else if (e.batter != s.striker && e.batter.isNotEmpty) {
+      if (s.batStats[s.striker]?.out ?? false) {
+        s.striker = e.batter;
+      } else if (s.batStats[s.non]?.out ?? false) {
+        s.non = s.striker;
+        s.striker = e.batter;
+      }
+      if (!s.used.contains(e.batter)) s.used.add(e.batter);
+    }
+    final bx = s.batStats.putIfAbsent(e.batter, () => BatStat());
+    final bw = s.bowlStats.putIfAbsent(bowler, () => BowlStat());
+    s.balls.add(e);
+    if (!e.legal) {
+      s.runs += e.runs;
+      bw.runs += e.runs;
+      s.freeHit = e.outcome == 'noBall';
+      return;
+    }
+    s.legal++;
+    bw.balls++;
+    bx.balls++;
+    s.freeHit = false;
+    if (e.wicket) {
+      s.wickets++;
+      bx.out = true;
+      bx.how = e.how;
+      if (!e.how.startsWith('run out')) bw.wickets++;
+      s.fow.add('${s.runs}-${s.wickets} (${e.batter}, ${fmtOvers(s.legal)} ov)');
+      m.lastWicket = LastWicket(m.innings, e.batter, e.how, bx.runs, bx.balls, '${s.runs}/${s.wickets}');
+      return;
+    }
+    s.runs += e.runs;
+    bx.runs += e.runs;
+    bw.runs += e.runs;
+    if (e.runs == 4) bx.fours++;
+    if (e.runs == 6) bx.sixes++;
+    if (e.runs.isOdd) s.swap();
   }
 
   void _flashFor(BallEvent e) {

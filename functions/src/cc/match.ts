@@ -257,14 +257,14 @@ function finishInnings(g: Game): void {
 }
 
 /**
- * Storage trim for a finished game: drops the ball-by-ball and over-by-over logs, keeping
- * innings totals, the per-player scorecard (batStats/bowlStats/fow) and the result.
- * `chunk` (the last over only, at most a couple of dozen balls) is kept so both phones can
- * still animate the final over from the same snapshot that reports the result.
+ * Storage trim for a finished game: drops the over context and the over log of `inn`, which only
+ * repeats the last finished innings. The finished innings keep their over-by-over logs: the phones
+ * build the key moments and the player of the match from them (the doc already held them during
+ * play, so this adds no size). `chunk` (the last over) is kept so both phones can still animate the
+ * final over from the same snapshot that reports the result.
  */
 export function compactFinished(g: Game): Game {
-  const slim = (s: Inn): Inn => ({ ...s, overHistory: [] });
-  return { ...g, inn: slim(g.inn), finished: g.finished.map(slim), ctx: null };
+  return { ...g, inn: { ...g.inn, overHistory: [] }, ctx: null };
 }
 
 /** The plans of the over in play. While the over waits at a wicket they are kept in a secret doc. */

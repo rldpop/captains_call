@@ -355,16 +355,31 @@ const _cols = ['powerplay', 'middle', 'death', 'all'];
 
 Widget _statTable(BuildContext context, List<String> rowLabels, List<List<String>> cells, String curPh) {
   final p = context.pal;
-  Widget cell(String t, {bool head = false, bool cur = false, bool first = false}) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
-        child: Text(t,
-            textAlign: first ? TextAlign.left : TextAlign.center,
-            style: TextStyle(
-              fontSize: head ? 10 : 11.5,
-              fontWeight: head || cur ? FontWeight.w800 : FontWeight.w500,
-              color: cur ? p.green : (head || first ? p.muted : p.text),
-            )),
-      );
+  final dark = p.bg.computeLuminance() < .5;
+  // The current phase's column is a lit band: a solid pill for its heading, a tint behind its numbers.
+  final band = p.green.withValues(alpha: dark ? .22 : .14);
+  Widget cell(String t, {bool head = false, bool cur = false, bool first = false, bool last = false}) {
+    final text = Text(t,
+        textAlign: first ? TextAlign.left : TextAlign.center,
+        style: TextStyle(
+          fontSize: head ? 10 : 11.5,
+          fontWeight: head || cur ? FontWeight.w800 : FontWeight.w500,
+          color: cur ? (head ? p.onGreen : (dark ? Colors.white : p.green)) : (head || first ? p.muted : p.text),
+        ));
+    if (!cur) return Padding(padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2), child: text);
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
+      decoration: BoxDecoration(
+        color: head ? p.green : band,
+        borderRadius: BorderRadius.vertical(
+          top: head ? const Radius.circular(6) : Radius.zero,
+          bottom: last ? const Radius.circular(6) : Radius.zero,
+        ),
+      ),
+      child: text,
+    );
+  }
+
   return Table(
     columnWidths: const {0: FixedColumnWidth(36)},
     children: [
@@ -375,7 +390,8 @@ Widget _statTable(BuildContext context, List<String> rowLabels, List<List<String
       for (int r = 0; r < rowLabels.length; r++)
         TableRow(children: [
           cell(rowLabels[r], first: true),
-          for (int c = 0; c < _cols.length; c++) cell(cells[r][c], cur: _cols[c] == curPh),
+          for (int c = 0; c < _cols.length; c++)
+            cell(cells[r][c], cur: _cols[c] == curPh, last: r == rowLabels.length - 1),
         ]),
     ],
   );

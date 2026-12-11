@@ -132,6 +132,57 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   }
 
+  testWidgets('online: the score and scorecard move ball by ball while the over replays', (tester) async {
+    final g = await online(tester, 'A');
+    await g.applyServerDoc(doc(awaiting: {'type': 'over', 'side': 'B'}));
+    final striker = xiA[2], non = xiA[1], bowler = xiB[7];
+    Map<String, dynamic> ball(String outcome, int runs, String batter, {bool legal = true, bool wicket = false}) => {
+          'outcome': outcome,
+          'desc': '',
+          'runs': runs,
+          'legal': legal,
+          'wicket': wicket,
+          'batter': batter,
+          'freeHit': false,
+          'how': wicket ? 'b $bowler' : '',
+        };
+    // The server has played four balls: a four, a wide, a single, then the non-striker is bowled.
+    final next = doc(awaiting: {'type': 'batter', 'side': 'A'}, ctx: stopped(bowler, 3), legal: 12, wickets: 2);
+    final game = next['game'] as Map<String, dynamic>;
+    game['seq'] = 5;
+    game['chunk'] = {
+      'seq': 5,
+      'over': 3,
+      'bowler': bowler,
+      'start': 0,
+      'label': 'Over 3',
+      'all': [
+        ball('four', 4, striker),
+        ball('wide', 1, striker, legal: false),
+        ball('one', 1, striker),
+        ball('wicket', 0, non, wicket: true),
+      ],
+    };
+    (game['inn'] as Map<String, dynamic>)['runs'] = 18;
+
+    final replay = g.applyServerDoc(next);
+    final s = g.match!.inn;
+    expect((s.runs, s.legal), (16, 10), reason: 'the four shows at once');
+    expect(s.batStats[striker]!.fours, 1);
+    expect(s.bowlStats[bowler]!.runs, 4);
+    await tester.pump(Duration(milliseconds: g.ballMs));
+    expect((s.runs, s.legal), (17, 10), reason: 'a wide adds a run but no ball');
+    await tester.pump(Duration(milliseconds: g.ballMs));
+    expect((s.runs, s.legal, s.striker), (18, 11, non), reason: 'the single changes ends');
+    await tester.pump(Duration(milliseconds: g.ballMs));
+    expect((s.wickets, s.batStats[non]!.out, s.bowlStats[bowler]!.wickets), (2, true, 1));
+    expect(s.fow.single, '18-2 ($non, 2.0 ov)');
+    await tester.pump(Duration(milliseconds: g.wicketMs));
+    await replay;
+    expect(g.match!.inn.runs, 18, reason: 'the server’s state takes over after the replay');
+    await leave(tester, g);
+  });
+
   testWidgets('batting online: you wait for the bowler, then see him and lock your approach last', (tester) async {
     final g = await online(tester, 'A');
     await g.applyServerDoc(doc(awaiting: {'type': 'over', 'side': 'B'}));

@@ -10,8 +10,10 @@ import 'match_awards.dart';
 import 'match_model.dart';
 import 'milestone_popup.dart';
 import 'online_widgets.dart';
+import 'result_widgets.dart';
 import 'scorecard_screen.dart';
 import 'settings.dart';
+import 'squad_screen.dart' show PlayerPhoto;
 import 'screens/tournament_screen.dart';
 import 'screens/settings_screen.dart';
 import 'theme.dart';
@@ -803,101 +805,165 @@ class _ResultPanel extends StatelessWidget {
 
   static String _ov(int balls) => balls % 6 == 0 ? '${balls ~/ 6}' : fmtOvers(balls);
 
+  /// The innings to show in the score box, with each side's name (the innings in progress after a forfeit).
+  static List<(String, Innings)> _innings(MatchState m) => [
+        for (var i = 0; i < m.finished.length; i++) (m.finishedTeams[i], m.finished[i]),
+        if (m.finished.length < 2 && !m.finished.contains(m.inn) && (m.inn.legal > 0 || m.inn.runs > 0))
+          (m.teams[m.batTeam], m.inn),
+      ];
+
+  /// 0 when the player's side won, 1 when it lost, null after a tie. A forfeit has no awards, so it is
+  /// read from the title then.
+  static int? _winner(MatchState m, MatchAwards? a) {
+    if (a != null) return a.winner;
+    for (var i = 0; i < 2; i++) {
+      if (m.resultTitle.startsWith('${m.teams[i]} won')) return i;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
     final m = g.match!;
-    final lines = scoreLines(m);
-    final won = awards?.winner == 0;
+    final inns = _innings(m);
+    final winner = _winner(m, awards);
+    final won = winner == 0, lost = winner == 1, tied = awards != null && winner == null;
+    final accent = won ? p.lime : (lost ? p.red : (tied ? p.orange : p.green));
+    final winTeam = winner == null ? null : m.teams[winner];
+    final head = splitResultTitle(m.resultTitle);
+    final detail = shortResultDetail(m.resultDetail);
     final potm = awards?.potm;
     return Panel(
       padding: const EdgeInsets.all(16),
-      borderColor: (won ? p.lime : p.green).withOpacity(.6),
-      gradient: won
-          ? LinearGradient(
-              begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [p.green.withOpacity(.22), p.panel])
-          : null,
+      borderColor: accent.withValues(alpha: .7),
+      gradient: LinearGradient(
+          begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [accent.withValues(alpha: .16), p.panel]),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SmallLabel(won ? '🏆 Match won' : 'Match result'),
-          const SizedBox(height: 6),
-          Text(m.resultTitle, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 6),
-          Text(m.resultDetail, style: TextStyle(color: p.muted)),
-          if (g.tourMode && g.tourMsg.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text('🏆 ${g.tourMsg}', style: TextStyle(fontWeight: FontWeight.w700, color: p.text)),
+          Text(won ? '🏆 MATCH WON' : (lost ? 'MATCH LOST' : (tied ? 'MATCH TIED' : 'MATCH RESULT')),
+              style: TextStyle(fontSize: 11, letterSpacing: .8, fontWeight: FontWeight.w800, color: accent)),
+          const SizedBox(height: 8),
+          if (head.team.isNotEmpty)
+            Text(head.team,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: p.muted)),
+          Text(head.margin, style: const TextStyle(fontSize: 26, height: 1.15, fontWeight: FontWeight.w900)),
+          if (detail.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(detail, style: TextStyle(color: p.muted)),
           ],
           const SizedBox(height: 12),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: p.green.withOpacity(.12), borderRadius: BorderRadius.circular(10)),
-            child: lines.isEmpty
-                ? Text('No balls bowled.', style: TextStyle(color: p.lime, fontWeight: FontWeight.w600))
-                : Column(
-                    children: [
-                      for (final (score, team) in lines)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Row(children: [
-                            Expanded(
-                              child: Text(team,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(color: p.lime, fontWeight: FontWeight.w600)),
-                            ),
-                            Text(score, style: TextStyle(color: p.lime, fontWeight: FontWeight.w800)),
-                          ]),
-                        ),
-                    ],
-                  ),
-          ),
+          // the winner's row takes the win colour only when it is the player's side
+          _ScoreBox(inns, winTeam: winTeam, accent: won ? accent : p.text),
+          if (g.tourMode && g.tourMsg.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _TourNote(g.tourMsg),
+          ],
           if (potm != null) ...[
             const SizedBox(height: 12),
-            _PotmCard(potm, m.teams[potm.team]),
+            PotmCard(
+              name: potm.name,
+              team: m.teams[potm.team],
+              figures: potm.figures,
+              reason: potm.reason,
+              avatar: PlayerPhoto(g, potm.name, size: 42, ringWidth: 0, shadow: false),
+            ),
           ],
           if (awards != null && awards!.moments.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            const SmallLabel('Key moments'),
-            const SizedBox(height: 6),
-            for (final k in awards!.moments)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(width: 28, child: Text(k.icon, style: const TextStyle(fontSize: 18))),
-                    Expanded(
-                      child: Text.rich(
-                        TextSpan(children: [
-                          TextSpan(text: '${k.title}  ', style: const TextStyle(fontWeight: FontWeight.w800)),
-                          TextSpan(text: k.text, style: TextStyle(color: p.muted)),
-                        ]),
-                        style: const TextStyle(fontSize: 13, height: 1.35),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            const SizedBox(height: 16),
+            KeyMomentsList(awards!.moments),
           ],
-          const SizedBox(height: 10),
+          const SizedBox(height: 16),
           Row(
             children: [
-              if (lines.isNotEmpty) ...[
-                Expanded(child: PBtn('📤 Share', () => _showShare(context, g, awards), secondary: true)),
-                const SizedBox(width: 8),
-              ],
               Expanded(
-                flex: 2,
-                child: g.tourMode
-                    ? PBtn('Back to the tournament', () {
-                        g.backToLobby();
-                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TournamentScreen()));
-                      })
-                    : PBtn('Start another match', g.backToLobby),
+                child: PBtn('📋 Scorecard',
+                    () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ScorecardScreen())),
+                    secondary: true),
               ),
+              if (inns.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Expanded(child: PBtn('📤 Share', () => _showShare(context, g, awards), secondary: true)),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: g.tourMode
+                ? PBtn('Back to the tournament', () {
+                    g.backToLobby();
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TournamentScreen()));
+                  })
+                : PBtn('Start another match', g.backToLobby),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Both innings, the winner's row marked with a bar, a tint and 🏆, each with its overs and run rate.
+class _ScoreBox extends StatelessWidget {
+  final List<(String, Innings)> inns;
+  final String? winTeam;
+  final Color accent;
+  const _ScoreBox(this.inns, {required this.winTeam, required this.accent});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    if (inns.isEmpty) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: p.row, borderRadius: BorderRadius.circular(10)),
+        child: Text('No balls bowled.', style: TextStyle(color: p.muted, fontWeight: FontWeight.w600)),
+      );
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        decoration: BoxDecoration(color: p.row, border: Border.all(color: p.line.withValues(alpha: .6))),
+        child: Column(
+          children: [
+            for (var i = 0; i < inns.length; i++) ...[
+              if (i > 0) Divider(height: 1, thickness: 1, color: p.line.withValues(alpha: .5)),
+              _row(p, inns[i].$1, inns[i].$2, inns[i].$1 == winTeam),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _row(Pal p, String team, Innings s, bool win) {
+    final rr = s.legal == 0 ? '0.00' : (s.runs * 6 / s.legal).toStringAsFixed(2);
+    final ov = s.legal % 6 == 0 ? '${s.legal ~/ 6}' : fmtOvers(s.legal);
+    final c = win ? accent : p.muted;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
+      decoration: BoxDecoration(
+        color: win ? accent.withValues(alpha: .1) : null,
+        border: Border(left: BorderSide(color: win ? accent.withValues(alpha: .8) : Colors.transparent, width: 3)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(win ? '$team  🏆' : team,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontWeight: win ? FontWeight.w800 : FontWeight.w600, color: win ? p.text : p.muted)),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text('${s.runs}/${s.wickets}', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: c)),
+              Text('$ov ov · RR $rr', style: TextStyle(fontSize: 11, color: p.muted)),
             ],
           ),
         ],
@@ -906,42 +972,28 @@ class _ResultPanel extends StatelessWidget {
   }
 }
 
-class _PotmCard extends StatelessWidget {
-  final Potm potm;
-  final String team;
-  const _PotmCard(this.potm, this.team);
+/// What the match meant for the tournament, as its own small card.
+class _TourNote extends StatelessWidget {
+  final String text;
+  const _TourNote(this.text);
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    const gold = Color(0xFFF2B705);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: gold.withOpacity(.12),
-        border: Border.all(color: gold.withOpacity(.7)),
-        borderRadius: BorderRadius.circular(12),
+        color: p.blue.withValues(alpha: .12),
+        border: Border.all(color: p.blue.withValues(alpha: .5)),
+        borderRadius: BorderRadius.circular(10),
       ),
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('⭐ PLAYER OF THE MATCH',
-              style: TextStyle(fontSize: 10, letterSpacing: 1, fontWeight: FontWeight.w800, color: p.muted)),
-          const SizedBox(height: 4),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: Text(potm.name,
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
-              ),
-              Text(potm.figures, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-            ],
-          ),
-          Text(team, style: TextStyle(fontSize: 12, color: p.muted)),
-          const SizedBox(height: 4),
-          Text(potm.reason, style: const TextStyle(fontSize: 12.5, height: 1.3)),
+          const Text('🏆', style: TextStyle(fontSize: 16)),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text, style: TextStyle(fontSize: 13, height: 1.35, fontWeight: FontWeight.w700, color: p.text))),
         ],
       ),
     );

@@ -4,6 +4,7 @@
 // Each India day there are three challenges, the same for everyone. The player starts with a ₹100 Cr
 // tournament purse, and each win adds ₹10 Cr × the match's net run rate to it for the next challenge.
 // A loss, a tie or leaving a match ends the run for the day. The purse never reaches the club wallet.
+import 'match_awards.dart';
 import 'models.dart';
 import 'stadiums.dart';
 
@@ -57,7 +58,11 @@ class TourResult {
   final double earned; // ₹ Cr
   final String score; // "182/6 v 160/9", the player's innings first
 
+  /// The result panel as it was at the end of the match; null for a match left unfinished.
+  final MatchSummary? summary;
+
   const TourResult({
+    this.summary,
     required this.stage,
     required this.won,
     required this.tied,
@@ -75,6 +80,7 @@ class TourResult {
         nrr: (j['nrr'] as num?)?.toDouble() ?? 0,
         earned: ((j['earnedL'] as num?)?.toDouble() ?? 0) / 100,
         score: (j['score'] ?? '').toString(),
+        summary: MatchSummary.fromJson(j['summary']),
       );
 
   String get nrrText => '${nrr >= 0 ? '+' : ''}${nrr.toStringAsFixed(3)}';
