@@ -89,13 +89,42 @@ class _Root extends StatelessWidget {
     final g = GameScope.of(context);
     switch (g.phase) {
       case AppPhase.lobby:
-        return LobbyScreen(themeCtl: themeCtl);
+        // Back on the home page asks before closing the app.
+        return PopScope(
+          canPop: false,
+          // ignore: deprecated_member_use
+          onPopInvoked: (didPop) {
+            if (!didPop) _confirmExit(context);
+          },
+          child: LobbyScreen(themeCtl: themeCtl),
+        );
       case AppPhase.squad:
         return const SquadScreen();
       case AppPhase.toss:
-        return const TossScreen();
+        return PopScope(
+          canPop: false,
+          // ignore: deprecated_member_use
+          onPopInvoked: (didPop) {
+            if (!didPop) confirmLeaveMatch(context, g);
+          },
+          child: const TossScreen(),
+        );
       case AppPhase.game:
         return const GameScreen();
     }
+  }
+
+  Future<void> _confirmExit(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Exit Captain’s Call?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Exit')),
+        ],
+      ),
+    );
+    if (ok == true) SystemNavigator.pop();
   }
 }

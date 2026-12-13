@@ -7,6 +7,7 @@ import 'controller.dart';
 import 'engine.dart';
 import 'online_widgets.dart';
 import 'theme.dart';
+import 'game_screen.dart';
 import 'widgets.dart';
 import 'ball_loader.dart';
 
@@ -155,7 +156,9 @@ class _SquadScreenState extends State<SquadScreen> {
         if (didPop) return;
         if (open) {
           _setOrder(false); // Back closes the batting order first
-        } else if (!g.locked) {
+        } else if (g.locked) {
+          confirmLeaveMatch(context, g); // the XI is in: leaving now leaves the match
+        } else {
           _confirmLeave(context, g);
         }
       },

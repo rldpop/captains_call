@@ -22,6 +22,26 @@ import 'theme.dart';
 import 'widgets.dart';
 import 'ball_loader.dart';
 
+/// Asks before leaving a match (toss, locked XI or in play) for the home page.
+Future<void> confirmLeaveMatch(BuildContext context, GameController g) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text(g.isOnline ? 'Leave the online match?' : (g.tourLeaveLoses ? 'Leave the tournament match?' : 'Start a new match?')),
+      content: Text(g.isOnline
+          ? 'Your opponent will be told you left, and the match ends.'
+          : (g.tourLeaveLoses
+              ? 'It counts as a loss and ends your tournament run for today.'
+              : 'Unsaved progress will be lost.')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(c, true), child: Text(g.isOnline ? 'Leave' : 'New match')),
+      ],
+    ),
+  );
+  if (ok == true) g.backToLobby();
+}
+
 class GameScreen extends StatelessWidget {
   const GameScreen({super.key});
 
@@ -30,75 +50,65 @@ class GameScreen extends StatelessWidget {
     final g = GameScope.of(context);
     final m = g.match!;
     final awards = m.done ? MatchAwards.of(m) : null;
-    return GroundScaffold(
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          BallEffects(
-        seq: g.fxSeq,
-        kind: g.fxKind,
-        child: SafeArea(
-        child: Stack(
+    // Back asks before leaving a match in play; after the result it goes straight home.
+    return PopScope(
+      canPop: false,
+      // ignore: deprecated_member_use
+      onPopInvoked: (didPop) {
+        if (didPop) return;
+        m.done ? g.backToLobby() : confirmLeaveMatch(context, g);
+      },
+      child: GroundScaffold(
+        body: Stack(
+          fit: StackFit.expand,
           children: [
-            Narrow(
-              max: 560,
-              child: Column(
-                children: [
-                  _TopBar(g, onLeave: () => _confirmNew(context, g)),
-                  Expanded(
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-                      children: [
-                        OnlineBanner(g),
-                        if (m.done) _ResultPanel(g, awards) else _Scoreboard(g),
-                        if (!m.done) ...[const SizedBox(height: 8), _LastOver(g)],
-                        if (!m.done && g.gameMsg.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Text(g.gameMsg, style: TextStyle(fontSize: 12, color: context.pal.muted)),
-                          ),
-                      ],
+            BallEffects(
+          seq: g.fxSeq,
+          kind: g.fxKind,
+          child: SafeArea(
+          child: Stack(
+            children: [
+              Narrow(
+                max: 560,
+                child: Column(
+                  children: [
+                    _TopBar(g, onLeave: () => confirmLeaveMatch(context, g)),
+                    Expanded(
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+                        children: [
+                          OnlineBanner(g),
+                          if (m.done) _ResultPanel(g, awards) else _Scoreboard(g),
+                          if (!m.done) ...[const SizedBox(height: 8), _LastOver(g)],
+                          if (!m.done && g.gameMsg.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Text(g.gameMsg, style: TextStyle(fontSize: 12, color: context.pal.muted)),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                  if (!m.done) _PlayPanel(g),
-                ],
+                    if (!m.done) _PlayPanel(g),
+                  ],
+                ),
               ),
-            ),
-            if (g.openersOpen) _OpenerPicker(g),
-            if (g.batterOpts != null) _BatterPicker(g),
-            if (g.replanBatter != null) _ReplanPicker(g),
-            if (g.tossPopupTitle != null) _TossPopup(g),
-            // over the openers picker, which waits underneath until the card is closed
-            if (g.inningsBreak != null && !m.done) _InningsBreakCard(g, g.inningsBreak!),
+              if (g.openersOpen) _OpenerPicker(g),
+              if (g.batterOpts != null) _BatterPicker(g),
+              if (g.replanBatter != null) _ReplanPicker(g),
+              if (g.tossPopupTitle != null) _TossPopup(g),
+              // over the openers picker, which waits underneath until the card is closed
+              if (g.inningsBreak != null && !m.done) _InningsBreakCard(g, g.inningsBreak!),
+            ],
+          ),
+          ),
+        ),
+            if (awards?.winner == 0) const WinConfetti(),
+            // above BallEffects so the six effect never covers the popup
+            MilestonePopup(seq: g.msSeq, data: g.milestone),
           ],
         ),
-        ),
-      ),
-          if (awards?.winner == 0) const WinConfetti(),
-          // above BallEffects so the six effect never covers the popup
-          MilestonePopup(seq: g.msSeq, data: g.milestone),
-        ],
-      ),
+    ),
     );
-  }
-
-  Future<void> _confirmNew(BuildContext context, GameController g) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(g.isOnline ? 'Leave the online match?' : (g.tourLeaveLoses ? 'Leave the tournament match?' : 'Start a new match?')),
-        content: Text(g.isOnline
-            ? 'Your opponent will be told you left, and the match ends.'
-            : (g.tourLeaveLoses
-                ? 'It counts as a loss and ends your tournament run for today.'
-                : 'Unsaved progress will be lost.')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(c, true), child: Text(g.isOnline ? 'Leave' : 'New match')),
-        ],
-      ),
-    );
-    if (ok == true) g.backToLobby();
   }
 }
 
