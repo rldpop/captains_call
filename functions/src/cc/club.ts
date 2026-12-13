@@ -106,6 +106,7 @@ export const clubExchange = onCall(OPTS, async (req) => {
 /**
  * Pays both players' club rewards for a finished match inside the caller's transaction
  * (writes only, so it can follow the transaction's reads). Returns the amounts, in lakhs, by side.
+ * Matches with a friend (rooms joined by code) pay nothing, so two accounts can't farm rewards.
  */
 export function payMatchRewards(
   tx: Transaction, m: FirebaseFirestore.DocumentData, winner: string | null, forfeitBy: string | null,
@@ -113,7 +114,7 @@ export function payMatchRewards(
   const out: Record<string, number> = {};
   for (const s of ["A", "B"]) {
     const uid = m.players?.[s]?.uid;
-    const amt = uid ? matchRewardL(Number(m.config?.overs), winner === s, forfeitBy === s) : 0;
+    const amt = uid && !m.friend ? matchRewardL(Number(m.config?.overs), winner === s, forfeitBy === s) : 0;
     out[s] = amt;
     if (amt > 0) tx.set(walletRef(uid), { balanceL: FieldValue.increment(amt) }, { merge: true });
   }

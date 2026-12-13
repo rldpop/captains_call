@@ -6,7 +6,9 @@
 // bowler (never the plan) and locks last; that plays the over. When a wicket stops it: ccBatter (next batter,
 // and the batting plan may change), then ccReplan from the bowling side, which sees the new batter and may
 // change its plan; the over then carries on. Plans stay secret until the over is played.
-// (ccCreate/ccJoin remain for private, code-based matches.)
+// Play with a friend: ccCreate makes a room under a 5-character code and ccJoin joins it by that code;
+// both then carry on from ccLineup. Friend matches pay no club rewards, and a room nobody joins closes
+// after ROOM_OPEN_MS.
 import { onCall, HttpsError, CallableRequest } from "firebase-functions/v2/https";
 import { getFirestore, FieldValue, Transaction } from "firebase-admin/firestore";
 import { emptyStats, performancePoints } from "../engine";
@@ -277,6 +279,10 @@ function afterNewBatter(
 }
 
 // ---------------------------------------------------------------- callables
+/** How long a friend's room stays open for the friend to join. */
+export const ROOM_OPEN_MS = 10 * 60_000;
+
+/** Play with a friend, step 1: opens a room under a short code for the friend to join with ccJoin. */
 export const ccCreate = onCall(OPTS, async (req) => {
   const uid = uidOf(req);
   const overs = Number(req.data?.overs), ground = Number(req.data?.ground);
@@ -284,8 +290,10 @@ export const ccCreate = onCall(OPTS, async (req) => {
   if (!Number.isInteger(ground) || ground < 0 || ground >= world().venues.length) throw new HttpsError("invalid-argument", "Bad stadium.");
   assertUnderLimit(await onlineTodayNow(uid)); // counted when someone joins (ccJoin)
   const name = await displayName(req);
+  await sweepEndedMatches().catch((e) => console.warn("sweepEndedMatches failed", e));
   const doc = {
-    status: "waiting", createdAt: FieldValue.serverTimestamp(), config: { overs, ground },
+    status: "waiting", friend: true, createdAt: FieldValue.serverTimestamp(), roomExpiresMs: Date.now() + ROOM_OPEN_MS,
+    config: { overs, ground },
     players: { A: { uid, name } }, playerUids: [uid], awaiting: { type: "lineup" }, locked: { A: false, B: false },
   };
   // Short, easy-to-share code (no look-alike characters). create() fails if the code is taken, so retry.
@@ -396,11 +404,13 @@ export const ccJoin = onCall(OPTS, async (req) => {
   const name = await displayName(req);
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(mref(id));
-    if (!snap.exists) throw new HttpsError("not-found", "Match not found.");
+    if (!snap.exists) throw new HttpsError("not-found", "No room has that code. Check it with your friend.");
     const m = snap.data()!;
-    if (m.players?.B?.uid === uid || m.players?.A?.uid === uid) return; // already in: idempotent
+    if (m.players?.B?.uid === uid) return; // already in: idempotent
+    if (m.players?.A?.uid === uid) throw new HttpsError("failed-precondition", "That is your own room. Send the code to your friend.");
     if (m.quick) throw new HttpsError("failed-precondition", "That match is not joinable by code.");
-    if (m.status !== "waiting") throw new HttpsError("failed-precondition", "That match already has two players.");
+    if (m.status !== "waiting") throw new HttpsError("failed-precondition", "That room already has two players.");
+    if (Number(m.roomExpiresMs ?? Infinity) < Date.now()) throw new HttpsError("not-found", "That room has closed. Ask your friend for a new code.");
     const mine = await onlineToday(tx, uid), theirs = await onlineToday(tx, m.players.A.uid);
     assertUnderLimit(mine);
     if (theirs >= MAX_ONLINE_PER_DAY) {
@@ -409,7 +419,7 @@ export const ccJoin = onCall(OPTS, async (req) => {
     const now = Date.now();
     tx.update(mref(id), {
       "players.B": { uid, name }, playerUids: [m.players.A.uid, uid], status: "lineup",
-      deadlineMs: now + XI_MS + GRACE_MS, seen: { A: now, B: now },
+      deadlineMs: now + XI_MS + GRACE_MS, seen: { A: now, B: now }, roomExpiresMs: FieldValue.delete(),
     });
     countMatch(tx, uid, mine);
     countMatch(tx, m.players.A.uid, theirs);
@@ -785,17 +795,22 @@ function deleteMatch(tx: Transaction, ref: FirebaseFirestore.DocumentReference) 
 export const ENDED_KEEP_MS = 60 * 60_000;
 
 /**
- * Deletes up to [limit] matches that ended more than ENDED_KEEP_MS ago. Run when a player looks for a
- * match, so no scheduled job is needed. Returns how many it deleted.
+ * Deletes up to [limit] matches that ended more than ENDED_KEEP_MS ago, and friend rooms nobody joined
+ * before they closed. Run when a player looks for a match or opens a room, so no scheduled job is needed.
+ * Returns how many it deleted.
  */
 export async function sweepEndedMatches(now = Date.now(), limit = 20): Promise<number> {
-  const snap = await db().collection("ccMatches").where("endedAtMs", "<", now - ENDED_KEEP_MS).limit(limit).get();
-  if (snap.empty) return 0;
+  const [ended, rooms] = await Promise.all([
+    db().collection("ccMatches").where("endedAtMs", "<", now - ENDED_KEEP_MS).limit(limit).get(),
+    db().collection("ccMatches").where("roomExpiresMs", "<", now).limit(limit).get(),
+  ]);
+  const docs = [...ended.docs, ...rooms.docs.filter((d) => d.data().status === "waiting")];
+  if (!docs.length) return 0;
   const b = db().batch();
-  for (const d of snap.docs) {
+  for (const d of docs) {
     for (const n of ["pending", "lineup_A", "lineup_B"]) b.delete(d.ref.collection("secret").doc(n));
     b.delete(d.ref);
   }
   await b.commit();
-  return snap.size;
+  return docs.length;
 }

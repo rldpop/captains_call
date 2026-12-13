@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../club.dart';
 import '../controller.dart';
@@ -14,8 +16,9 @@ import 'team_name.dart';
 import '../ball_loader.dart';
 
 /// Play Online, after the home page: everything that needs the Google account. After sign-in: the team
-/// name, the Transfer Market, the match settings (overs, stadium) and two ways to play the club squad:
-/// against a random online opponent (no match code) or against the System (My Club). Once a match starts,
+/// name, the Transfer Market, the match settings (overs, stadium) and three ways to play the club squad:
+/// against a random online opponent, against a friend (a room joined with a 5-character code) or against
+/// the System (My Club). Once a match starts,
 /// the normal squad -> toss -> game screens take over, with the pool limited to your squad.
 class OnlineLobbyScreen extends StatefulWidget {
   const OnlineLobbyScreen({super.key});
@@ -26,8 +29,11 @@ class OnlineLobbyScreen extends StatefulWidget {
 
 class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
   static const _ping = Duration(seconds: 15); // server drops searchers silent for 45s
+  static const _roomOpen = Duration(minutes: 10); // ROOM_OPEN_MS on the server
 
   bool _searching = false;
+  String _busyMsg = '';
+  String? _roomCode; // our friend's room, while waiting for the friend to join
   String? _error;
   String? _queuedId; // our waiting match, while searching
   Timer? _pingTimer;
@@ -98,13 +104,42 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
     return g.loadSquadPool(g.onlineWorld);
   }
 
-  Future<void> _find(GameController g) async {
-    if (!await _name.ensureSaved(g)) return;
+  /// Starts a search, a room or a join: returns the run id, or null if the team name could not be saved.
+  Future<int?> _begin(GameController g, String msg) async {
+    if (!await _name.ensureSaved(g)) return null;
     final run = ++_run;
     setState(() {
       _searching = true;
+      _busyMsg = msg;
+      _roomCode = null;
       _error = null;
     });
+    return run;
+  }
+
+  /// Paired: from here the game controller owns the match.
+  void _start(GameController g, String id, String side, List<String> pool) {
+    _queuedId = null;
+    _stop(leave: false);
+    _roomCode = null;
+    _searching = false;
+    g.startOnline(id: id, side: side, pool: pool);
+    if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
+  void _failWith(Object e, int run) {
+    if (e is FirebaseFunctionsException) {
+      if (e.code == 'resource-exhausted') _loadToday(); // daily limit: refresh the counter
+      final plain = e.code == 'resource-exhausted' || e.code == 'not-found' || e.code == 'failed-precondition';
+      _fail(plain ? (e.message ?? e.code) : '${e.code}: ${e.message}', run);
+    } else {
+      _fail('$e', run);
+    }
+  }
+
+  Future<void> _find(GameController g) async {
+    final run = await _begin(g, 'Looking for an online opponent…');
+    if (run == null) return;
     try {
       final pool = await _squad(g);
       if (run != _run) return;
@@ -118,15 +153,79 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
         r = await _waitForOpponent(g, r.id, run);
         if (run != _run) return;
       }
-      _queuedId = null; // paired: from here the game controller owns the match
-      _stop(leave: false);
-      g.startOnline(id: r.id, side: r.side, pool: pool);
-      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
-    } on FirebaseFunctionsException catch (e) {
-      if (e.code == 'resource-exhausted') _loadToday(); // daily limit: refresh the counter
-      _fail(e.code == 'resource-exhausted' ? (e.message ?? 'Daily limit reached.') : '${e.code}: ${e.message}', run);
+      _start(g, r.id, r.side, pool);
     } catch (e) {
-      _fail('$e', run);
+      _failWith(e, run);
+    }
+  }
+
+  /// Play with a friend: asks whether to open a room or join one, then does it.
+  Future<void> _friend(GameController g) async {
+    final r = await showModalBottomSheet<({bool create, String code})>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => const _FriendSheet(),
+    );
+    if (r == null || !mounted) return;
+    r.create ? _createRoom(g) : _joinRoom(g, r.code);
+  }
+
+  /// Opens a room with this page's overs and stadium and waits for the friend to join it.
+  Future<void> _createRoom(GameController g) async {
+    final run = await _begin(g, 'Opening a room…');
+    if (run == null) return;
+    try {
+      final pool = await _squad(g);
+      if (run != _run) return;
+      final code = await Backend.ccCreate(g.overs, g.onlineGroundIdx);
+      if (run != _run) {
+        Backend.ccLeave(code).catchError((_) {});
+        return;
+      }
+      _queuedId = code;
+      setState(() => _roomCode = code);
+      await _waitForFriend(code);
+      if (run != _run) return;
+      _start(g, code, 'A', pool);
+    } catch (e) {
+      _failWith(e, run);
+    }
+  }
+
+  /// Completes when the friend joins; fails when the room closes first.
+  Future<void> _waitForFriend(String code) {
+    final done = Completer<void>();
+    void fail(String msg) {
+      if (!done.isCompleted) done.completeError(msg);
+    }
+
+    _watch?.cancel();
+    _watch = Backend.ccStream(code).listen((snap) {
+      if (!snap.exists) return fail('The room closed before your friend joined. Open a new one.');
+      final st = (snap.data()?['status'] ?? '').toString();
+      if (st == 'lineup' && !done.isCompleted) done.complete();
+    }, onError: (Object e) => fail('$e'));
+    _pingTimer = Timer(_roomOpen, () => fail('No one joined in ${_roomOpen.inMinutes} minutes, so the room closed.'));
+    return done.future;
+  }
+
+  /// Joins a friend's room by its code. The room sets the overs and the stadium.
+  Future<void> _joinRoom(GameController g, String code) async {
+    final run = await _begin(g, "Joining your friend's room…");
+    if (run == null) return;
+    final id = code.trim().toUpperCase();
+    try {
+      final pool = await _squad(g);
+      if (run != _run) return;
+      await Backend.ccJoin(id);
+      if (run != _run) {
+        Backend.ccLeave(id).catchError((_) {});
+        return;
+      }
+      _start(g, id, 'B', pool);
+    } catch (e) {
+      _failWith(e, run);
     }
   }
 
@@ -136,6 +235,7 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
     if (mounted) {
       setState(() {
         _searching = false;
+        _roomCode = null;
         _error = msg;
       });
     }
@@ -202,7 +302,10 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
 
   void _cancel() {
     _stop(leave: true);
-    setState(() => _searching = false);
+    setState(() {
+      _searching = false;
+      _roomCode = null;
+    });
   }
 
   /// My Club vs System: the squad as the server has it now, against the System, with the overs and the
@@ -308,15 +411,27 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
                         ),
                         const SizedBox(height: 10),
                         PBtn(
+                          '🤝 Play with a friend',
+                          _name.loading || _name.saving || _limitReached ? null : () => _friend(g),
+                          secondary: true,
+                          height: 48,
+                          fontSize: 15,
+                        ),
+                        const SizedBox(height: 10),
+                        PBtn(
                           g.clubBusy ? 'Loading your squad…' : '🛡️ My Club vs System',
                           g.clubBusy ? null : () => _playClub(g),
                           secondary: true,
                           height: 48,
                           fontSize: 15,
                         ),
+                      ] else if (_roomCode != null) ...[
+                        _RoomCard(code: _roomCode!, overs: g.overs, ground: g.onlineWorld.venues[g.onlineGroundIdx].name),
+                        const SizedBox(height: 14),
+                        PBtn('Close room', _cancel, secondary: true),
                       ] else ...[
                         const Padding(padding: EdgeInsets.only(top: 4, bottom: 10), child: Center(child: BallBounce(size: 34))),
-                        Text('Looking for an online opponent…',
+                        Text(_busyMsg,
                             textAlign: TextAlign.center, style: TextStyle(color: p.text, fontWeight: FontWeight.w700)),
                         const SizedBox(height: 14),
                         PBtn('Cancel', _cancel, secondary: true),
@@ -342,6 +457,155 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
                   ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Play with a friend: open a room (the page's overs and stadium) or join one with its code.
+/// Pops with create: true, or with the code to join.
+class _FriendSheet extends StatefulWidget {
+  const _FriendSheet();
+
+  @override
+  State<_FriendSheet> createState() => _FriendSheetState();
+}
+
+class _FriendSheetState extends State<_FriendSheet> {
+  static const codeLength = 5;
+  final _code = TextEditingController();
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  void _join() {
+    if (_code.text.length == codeLength) Navigator.of(context).pop((create: false, code: _code.text));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('🤝 Play with a friend',
+              textAlign: TextAlign.center, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          Text(
+            'Both of you play your club squads. Friend matches count toward the daily limit and pay no club rewards.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12.5, color: p.muted),
+          ),
+          const SizedBox(height: 16),
+          const SmallLabel('Host'),
+          const SizedBox(height: 4),
+          PBtn('Create a room', () => Navigator.of(context).pop((create: true, code: '')), height: 46),
+          const SizedBox(height: 4),
+          Text('Uses the overs and stadium picked on this page. You get a code to send your friend.',
+              style: TextStyle(fontSize: 12, color: p.muted)),
+          const SizedBox(height: 18),
+          const SmallLabel('Join with a code'),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _code,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  textCapitalization: TextCapitalization.characters,
+                  textAlign: TextAlign.center,
+                  maxLength: codeLength,
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: 6),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
+                    TextInputFormatter.withFunction((_, v) => v.copyWith(text: v.text.toUpperCase())),
+                  ],
+                  decoration: const InputDecoration(hintText: 'ABCDE', counterText: '', isDense: true),
+                  onChanged: (_) => setState(() {}),
+                  onSubmitted: (_) => _join(),
+                ),
+              ),
+              const SizedBox(width: 10),
+              PBtn('Join', _code.text.length == codeLength ? _join : null, secondary: true, height: 46),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The room's code while waiting for the friend, with Copy and Share.
+class _RoomCard extends StatelessWidget {
+  final String code;
+  final int overs;
+  final String ground;
+  const _RoomCard({required this.code, required this.overs, required this.ground});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final invite = "Play Captain's Call with me! Open Play Online → Play with a friend and join with the code $code";
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: p.panel,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: p.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('ROOM CODE',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: p.muted)),
+          const SizedBox(height: 4),
+          SelectableText(code,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 36, fontWeight: FontWeight.w900, letterSpacing: 8, color: p.text)),
+          Text('$overs overs · $ground',
+              textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: p.muted)),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: PBtn('Copy', () {
+                  Clipboard.setData(ClipboardData(text: code));
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Code copied')));
+                }, secondary: true),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Builder(
+                  builder: (bc) => PBtn('Share', () {
+                    final box = bc.findRenderObject() as RenderBox?;
+                    SharePlus.instance
+                        .share(ShareParams(
+                          text: invite,
+                          sharePositionOrigin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
+                        ))
+                        .catchError((_) => ShareResult.unavailable);
+                  }),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          const Center(child: BallBounce(size: 26)),
+          const SizedBox(height: 6),
+          Text('Waiting for your friend to join…',
+              textAlign: TextAlign.center, style: TextStyle(color: p.text, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 2),
+          Text('Keep this page open. The room closes after 10 minutes.',
+              textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: p.muted)),
+        ],
       ),
     );
   }

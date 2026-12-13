@@ -149,17 +149,20 @@ class _HomeHeader extends StatelessWidget {
               child: Builder(
                 builder: (context) => IconButton(
                   tooltip: 'Menu',
-                  style: IconButton.styleFrom(
-                    backgroundColor: light ? Colors.white.withValues(alpha: .7) : Colors.white.withValues(alpha: .14),
-                    side: BorderSide(
-                        color: light ? groundGreen.withValues(alpha: .2) : Colors.white.withValues(alpha: .28)),
-                  ),
+                  // a plain icon at the left of its 44 px tap area, so the logo keeps clear of it
+                  style: IconButton.styleFrom(alignment: Alignment.centerLeft, padding: const EdgeInsets.only(left: 4)),
+                  iconSize: 22,
                   onPressed: () => Scaffold.of(context).openDrawer(),
                   icon: Icon(Icons.menu, color: ink),
                 ),
               ),
             ),
-            Expanded(child: _BrandHeader(onGrass: !light)),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: _BrandHeader(onGrass: !light),
+              ),
+            ),
             const SizedBox(width: 44),
           ],
         ),

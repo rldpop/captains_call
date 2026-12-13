@@ -54,6 +54,7 @@ Transfer Market → field a stronger squad online.
 | Daily Challenge | The System, 3 daily challenges | 227 market players, at tournament prices (₹3.5–20 Cr) | ₹100 Cr, plus ₹10 Cr × NRR per win | Google | Tournament purse only |
 | My Club vs System | The System | The player's club squad | None: the players are already owned | Google | Nothing |
 | Play Online | A random player who chose the same match length | The player's club squad | None | Google | 20 overs: ₹50 L for a win, ₹15 L for a loss or tie. 5 overs: nothing |
+| Play with a friend | A friend who joins the player's room with its code | The player's club squad | None | Google | Nothing |
 | Transfer Market | None | 227 market players | Club balance | Google | Not applicable |
 
 Before a match the player picks the match length (20 or 5 overs), the stadium and, for Quick Play, the
@@ -227,7 +228,7 @@ the app only displays them.
   ₹12–15 Cr, 34 at ₹8–12 Cr and 175 under ₹8 Cr.
 - **Rewards:** a 20-over online match pays ₹50 L for a win and ₹15 L for a loss or a tie. If a player loses
   connection mid-match, the opponent is paid for a win and the player who dropped gets nothing. 5-over
-  matches, abandoned matches and matches against the System pay nothing.
+  matches, matches with a friend, abandoned matches and matches against the System pay nothing.
 
 A new club starts at the 15-player minimum with ₹0, so it can neither sell nor buy at first. Its first moves
 are exchanges and online matches: two online wins (₹1 Cr) buy the cheapest player on the market.
@@ -236,6 +237,12 @@ are exchanges and online matches: two online wins (₹1 Cr) buy the cheapest pla
 
 - **Matchmaking:** *Find online opponent* pairs the player with someone waiting for the same match length.
   If no one is waiting, the player joins the queue until someone arrives or the player cancels.
+- **Play with a friend:** *Play with a friend* opens a sheet with *Create a room* and *Join with a code*.
+  Creating a room (`ccCreate`) uses the page's overs and stadium and shows a 5-character code (no
+  look-alike characters) with Copy and Share. The friend types it in (`ccJoin`), and both go to picking
+  their XI as in a random match. The room closes after 10 minutes if no one joins (`roomExpiresMs`, swept by
+  `sweepEndedMatches`), or when the host taps Close room. Friend matches (`friend: true`) count toward the
+  daily limit and pay no club rewards, so two accounts can't farm money.
 - **Team name:** each player saves a team name that no one else can use. Opponents see it.
 - **The server runs the match.** Phones never write match data. Each over, the bowling side sends its bowler
   and plan first. The batting side, which now sees the bowler, sends its plan last, and the server plays the
@@ -305,7 +312,5 @@ are exchanges and online matches: two online wins (₹1 Cr) buy the cheapest pla
 ## In the code, not yet in the game
 
 - The server accepts 10-over online matches; the app offers only 20 and 5 overs.
-- The server supports private matches joined with a code (`ccCreate`, `ccJoin`); the app only offers random
-  matchmaking.
 - The server keeps points and matches played and won for each user; only the developer test screen shows
   them.
