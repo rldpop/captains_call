@@ -41,7 +41,7 @@ void main() {
     expect(allotted.where((n) => priceTier(clubWorld.priceOf(n)) == 'mid').length, 3);
     expect(find.text(fmtMoney(clubWorld.priceOf(allotted.first))), findsWidgets);
 
-    // The Play vs System era does not change the squad, or the players the market offers.
+    // The Quick Play era does not change the squad, or the players the market offers.
     for (var era = 0; era < eras.length; era++) {
       g.setEra(era);
       await g.loadClub();
@@ -57,7 +57,7 @@ void main() {
     await tester.tap(find.text('Swap').first);
     await tester.pumpAndSettle();
     final before = g.club.squad.toList();
-    await tester.tap(find.byType(ListTile).first);
+    await tester.tap(find.text('Pick').first);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Exchange'));
     await tester.pumpAndSettle();

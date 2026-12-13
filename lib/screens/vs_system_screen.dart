@@ -5,7 +5,7 @@ import '../lobby_screen.dart' show EraPicker, OversPicker, StadiumPicker;
 import '../theme.dart';
 import '../widgets.dart';
 
-/// Play vs System, after the home page: era, match length and stadium, then the squad screen.
+/// Quick Play, after the home page: era, match length and stadium, then the squad screen.
 class VsSystemScreen extends StatelessWidget {
   const VsSystemScreen({super.key});
 
@@ -20,7 +20,7 @@ class VsSystemScreen extends StatelessWidget {
     final g = GameScope.of(context);
     final p = context.pal;
     return GroundScaffold(
-      appBar: AppBar(title: const Text('Play vs System')),
+      appBar: AppBar(title: const Text('Quick Play')),
       body: SafeArea(
         child: Narrow(
           max: 720,

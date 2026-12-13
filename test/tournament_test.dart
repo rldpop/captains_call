@@ -282,7 +282,7 @@ void main() {
     expect(g.phase, AppPhase.lobby);
   });
 
-  test('Play vs System keeps its ₹100 Cr purse and era data', () {
+  test('Quick Play keeps its ₹100 Cr purse and era data', () {
     final g = GameController(eraWorlds: worlds, onlineWorld: clubWorld, clubWorld: clubWorld);
     g.startVsSystem();
     expect(g.purse, teamBudget);

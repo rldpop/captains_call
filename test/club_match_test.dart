@@ -44,7 +44,7 @@ void main() {
     }
   });
 
-  test('the era changes Play vs System only: the squad and My Club matches stay the same', () async {
+  test('the era changes Quick Play only: the squad and My Club matches stay the same', () async {
     final (g, server) = await withClub(null);
     final squad = g.club.squad.toList();
     expect(squad.length, 15);
@@ -61,7 +61,7 @@ void main() {
       g.backToLobby();
 
       g.startVsSystem();
-      expect(g.world, same(worlds[era]), reason: 'Play vs System uses the selected era');
+      expect(g.world, same(worlds[era]), reason: 'Quick Play uses the selected era');
       g.backToLobby();
     }
     expect(server.sent.every((d) => !d.containsKey('era')), isTrue, reason: 'the server is never asked by era');

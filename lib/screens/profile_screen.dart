@@ -45,7 +45,7 @@ Future<bool> askDeleteAccount(BuildContext context) async {
       title: const Text('Delete account?'),
       content: const Text('This permanently deletes your club squad, balance, team name and tournament '
           'progress, and removes your sign-in from Captain’s Call. It cannot be undone. '
-          'Play vs System keeps working without an account.'),
+          'Quick Play keeps working without an account.'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
         FilledButton(
@@ -173,8 +173,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         Text(
           g.onlineAvailable
               ? 'Sign in with Google to keep a club, buy and sell players and play online. '
-                  'Play vs System works without signing in.'
-              : 'Sign-in is not available on this device. Play vs System works without it.',
+                  'Quick Play works without signing in.'
+              : 'Sign-in is not available on this device. Quick Play works without it.',
           textAlign: TextAlign.center,
           style: TextStyle(color: p.muted),
         ),

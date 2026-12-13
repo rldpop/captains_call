@@ -17,8 +17,8 @@ the ground, the phase of the innings and the matchup, then picks the plan that f
 | Platforms | Android and iOS (Flutter), portrait only, light and dark themes |
 | Match length | 20 or 5 overs a side |
 | Players | Real T20I records from 9 teams: Australia, Bangladesh, England, India, New Zealand, Pakistan, South Africa, Sri Lanka and West Indies |
-| Modes | Play vs System, Tournament vs System, My Club vs System, Play Online, Transfer Market |
-| Account | None needed for Play vs System. Google sign-in for the tournament, the club and online play |
+| Modes | Quick Play, Daily Challenge, My Club vs System, Play Online, Transfer Market |
+| Account | None needed for Quick Play. Google sign-in for the tournament, the club and online play |
 | Home market | India: money in ₹ crore and lakh, daily limits reset at midnight India time, servers in Mumbai (`asia-south1`) |
 
 ## Design pillars
@@ -50,21 +50,21 @@ Transfer Market → field a stronger squad online.
 
 | Mode | Opponent | Player pool | Budget | Sign-in | Pays |
 |---|---|---|---|---|---|
-| Play vs System | The System (AI) | One era: 2005–15 (179 players), 2016–22 (162) or 2023–26 (119, the default) | ₹100 Cr purse | No | Nothing |
-| Tournament vs System | The System, 3 daily challenges | 227 market players, at tournament prices (₹3.5–20 Cr) | ₹100 Cr, plus ₹10 Cr × NRR per win | Google | Tournament purse only |
+| Quick Play | The System (AI) | One era: 2005–15 (179 players), 2016–22 (162) or 2023–26 (119, the default) | ₹100 Cr purse | No | Nothing |
+| Daily Challenge | The System, 3 daily challenges | 227 market players, at tournament prices (₹3.5–20 Cr) | ₹100 Cr, plus ₹10 Cr × NRR per win | Google | Tournament purse only |
 | My Club vs System | The System | The player's club squad | None: the players are already owned | Google | Nothing |
 | Play Online | A random player who chose the same match length | The player's club squad | None | Google | 20 overs: ₹50 L for a win, ₹15 L for a loss or tie. 5 overs: nothing |
 | Transfer Market | None | 227 market players | Club balance | Google | Not applicable |
 
-Before a match the player picks the match length (20 or 5 overs), the stadium and, for Play vs System, the
-era. Play vs System offers six stadiums, one per country: Wankhede (India), Perth Stadium (Australia),
+Before a match the player picks the match length (20 or 5 overs), the stadium and, for Quick Play, the
+era. Quick Play offers six stadiums, one per country: Wankhede (India), Perth Stadium (Australia),
 Lord's (England), Bay Oval (New Zealand), Kingsmead (South Africa) and Gaddafi Stadium (Pakistan). Each
 shows its average first-innings score and a Batting, Balanced or Bowling tag. The Play Online page, which
 also sets the stadium for My Club vs System, offers the same stadiums except Lord's, which appears only in
 the 2005–15 data. An online match is played at the stadium chosen by the player who was already waiting in
 the queue.
 
-## Tournament vs System
+## Daily Challenge (the tournament)
 
 - **Challenges:** the server makes three challenges each India day, the same for every player, the first
   time anyone asks for them (`tournaments/{day}` in Firestore). Each has a stadium (one of the six featured
@@ -87,7 +87,7 @@ the queue.
   (leaving after that is a loss), the NRR × ₹10 Cr sum on the result card, and an ⓘ on the leaderboard.
 - **Money:** the tournament purse is for the tournament only. It never reaches the club wallet, and it goes
   back to ₹100 Cr at midnight India time with the next day's challenges.
-- **How it runs:** the match is played on the phone, as in Play vs System, with autoplay. The server checks
+- **How it runs:** the match is played on the phone, as in Quick Play, with autoplay. The server checks
   the XI when it is locked (`tourStart`) and gets both innings when the match ends (`tourResult`), works out
   the NRR and pays the purse. A result the phone could not send is sent the next time the tournament page
   opens; a match that was never reported counts as left. Code: `functions/src/cc/tournament.ts`,
@@ -98,18 +98,18 @@ the queue.
 - **Rules:** exactly 11 players, at least one wicketkeeper and at least 5 bowling options (bowlers,
   all-rounders and part-timers). Against the System, the XI must also fit the ₹100 Cr purse (in the
   tournament, the day's tournament purse).
-- **The System picks first** in Play vs System, and its players can't be picked. In My Club matches it
+- **The System picks first** in Quick Play, and its players can't be picked. In My Club matches it
   never takes one of the player's own squad.
-- **Tools:** search, role chips, a country filter (Play vs System), and sorting by price, name or role.
+- **Tools:** search, role chips, a country filter (Quick Play), and sorting by price, name or role.
   Auto-fill completes a legal XI, Auto order sorts the batting order by total runs, players can be dragged
   to reorder, and tapping a player's avatar shows their record.
-- **Play vs System prices:** worked out from the era's stats on a ₹2–20 Cr scale in ₹0.5 Cr steps; in
+- **Quick Play prices:** worked out from the era's stats on a ₹2–20 Cr scale in ₹0.5 Cr steps; in
   practice the cheapest player costs ₹4–5.5 Cr and the median about ₹10–11.5 Cr, so the cheapest legal XI
   costs about ₹70 Cr. Batting value weights strike rate above average. Bowling value uses economy, average
   and strike rate. Small samples are discounted, and all-rounders get extra credit for their second skill.
 - **Tournament prices:** the 227 market players priced the same way from their stats in the online data
   (₹3.5–20 Cr, median ₹9.5 Cr; the cheapest legal XI costs ₹68 Cr and the 11 dearest ₹175.5 Cr), so the
-  ₹100 / ₹130 / ₹150 Cr purses go as far as vs System's ₹100 Cr. `functions/buildTournamentPrices.js` writes
+  ₹100 / ₹130 / ₹150 Cr purses go as far as Quick Play's ₹100 Cr. `functions/buildTournamentPrices.js` writes
   `assets/tournament_prices.json` and `functions/tournament_prices.json`; the app and the server both use it.
 - **Club prices:** fixed card prices of ₹1–15 Cr from `assets/club_catalog.json`. The same prices apply in
   the market, online and in My Club matches, but not in the tournament.
@@ -207,7 +207,7 @@ spare) or a tie. There is no Super Over.
 ## My Club and the Transfer Market
 
 Signing in with Google gives the player one club squad. It is used for online matches and for My Club vs
-System, whatever era Play vs System is set to. The server owns the squad, the balance and the daily counts;
+System, whatever era Quick Play is set to. The server owns the squad, the balance and the daily counts;
 the app only displays them.
 
 - **Starting squad:** 15 players dealt at random: 1 keeper, 7 batters, 6 bowlers and 1 all-rounder. One
@@ -285,7 +285,7 @@ are exchanges and online matches: two online wins (₹1 Cr) buy the cheapest pla
 | Backend | Firebase: Google sign-in, Firestore and Cloud Functions in TypeScript (`functions/src`) |
 | Online engine | A server-side port of the match engine in `functions/src/cc/` |
 | Game data | `assets/player_stats_*.json` (one file per era, plus the online and club set) and `assets/club_catalog.json` (card prices) and `assets/tournament_prices.json`. `functions/buildOnlineDataset.js`, `functions/buildClubCatalog.js` and `functions/buildTournamentPrices.js` build the online set and the two price tables |
-| Offline | Play vs System runs entirely on the phone. If Firebase isn't available, the online features are hidden |
+| Offline | Quick Play runs entirely on the phone. If Firebase isn't available, the online features are hidden |
 
 ## In the code, not yet in the game
 

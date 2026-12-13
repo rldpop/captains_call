@@ -14,7 +14,7 @@ void main() {
   final worlds = loadEraWorlds();
   final clubWorld = loadClubWorld();
 
-  /// A Play vs System match with the toss done: you bat first when [bat] is true.
+  /// A Quick Play match with the toss done: you bat first when [bat] is true.
   /// After a wicket the next batter goes in as the player would send him; [onBatter] runs first (to
   /// change the approach, say). When the System sends in a new batter, the over carries on with your
   /// plan unless [holdReplan] says to wait.

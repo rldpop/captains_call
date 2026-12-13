@@ -76,12 +76,15 @@ class PhaseTags extends StatelessWidget {
   final GameController g;
   final String name;
   final bool stacked;
-  const PhaseTags(this.g, this.name, {super.key, this.stacked = false});
+
+  /// The data the player comes from (default: the current match's).
+  final World? world;
+  const PhaseTags(this.g, this.name, {super.key, this.stacked = false, this.world});
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final tags = g.world.pmap[name]?.phaseTags ?? const <PhaseTag>[];
+    final tags = (world ?? g.world).pmap[name]?.phaseTags ?? const <PhaseTag>[];
     if (tags.isEmpty) return const SizedBox.shrink();
     const size = 11.0;
     TextSpan span(PhaseTag t, String label) => TextSpan(children: [
@@ -243,7 +246,7 @@ class _Header extends StatelessWidget {
         ? 'Online match'
         : (g.clubMode
             ? 'Club match · your squad'
-            : (tc != null ? 'Tournament · challenge ${tc.stage + 1} of 3' : 'vs System · ${eras[g.eraIdx].label}'));
+            : (tc != null ? 'Daily Challenge · ${tc.stage + 1} of 3' : 'Quick Play · ${eras[g.eraIdx].label}'));
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(4, 4, 14, 10),
@@ -479,17 +482,17 @@ class _FiltersState extends State<_Filters> {
                     scrollDirection: Axis.horizontal,
                     children: [
                       for (final e in _roles.entries)
-                        _Chip(e.value,
+                        PillChip(e.value,
                             count: e.key == 'all' ? null : g.roleCount(e.key),
                             sel: g.roleFilter == e.key,
                             onTap: () => g.setRole(e.key)),
-                      if (g.isOnline) _Chip('Hide taken', sel: g.hideTaken, onTap: () => g.setHide(!g.hideTaken)),
+                      if (g.isOnline) PillChip('Hide taken', sel: g.hideTaken, onTap: () => g.setHide(!g.hideTaken)),
                     ],
                   ),
                 ),
               ),
               const SizedBox(width: 8),
-              _CountryButton(g),
+              CountryFilterButton(selected: g.countryFilter, onTap: () => _showCountrySheet(context)),
             ],
           ),
         ],
@@ -498,12 +501,13 @@ class _FiltersState extends State<_Filters> {
   }
 }
 
-class _Chip extends StatelessWidget {
+/// Filter pill (role chips and the like): green when selected, with an optional count.
+class PillChip extends StatelessWidget {
   final String label;
   final int? count;
   final bool sel;
   final VoidCallback onTap;
-  const _Chip(this.label, {this.count, required this.sel, required this.onTap});
+  const PillChip(this.label, {super.key, this.count, required this.sel, required this.onTap});
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
@@ -543,16 +547,18 @@ class _Chip extends StatelessWidget {
 }
 
 /// Opens the country picker; shows the chosen country's flag while a filter is on.
-class _CountryButton extends StatelessWidget {
-  final GameController g;
-  const _CountryButton(this.g);
+class CountryFilterButton extends StatelessWidget {
+  /// The country filter: 'all' or a country name.
+  final String selected;
+  final VoidCallback onTap;
+  const CountryFilterButton({super.key, required this.selected, required this.onTap});
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final on = g.countryFilter != 'all';
-    final c = countryByName(g.countryFilter);
+    final on = selected != 'all';
+    final c = countryByName(selected);
     return Tooltip(
-      message: on ? 'Country: ${g.countryFilter}' : 'Filter by country',
+      message: on ? 'Country: $selected' : 'Filter by country',
       child: Material(
         color: on ? p.green.withValues(alpha: .14) : p.panel2,
         shape: RoundedRectangleBorder(
@@ -561,7 +567,7 @@ class _CountryButton extends StatelessWidget {
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => _showCountrySheet(context),
+          onTap: onTap,
           child: SizedBox(
             width: 44,
             height: 36,
@@ -1394,7 +1400,21 @@ Future<void> _showSheet(BuildContext context, Widget child) => showModalBottomSh
       builder: (_) => _SquadOnly(child: child),
     );
 
-Future<void> _showCountrySheet(BuildContext context) => _showSheet(context, const _CountrySheet());
+Future<void> _showCountrySheet(BuildContext context) {
+  final g = GameScope.of(context);
+  return _showSheet(
+    context,
+    ListenableBuilder(
+      listenable: g,
+      builder: (_, __) => CountrySheet(
+        selected: g.countryFilter,
+        total: g.poolSource.length,
+        count: g.countryCount,
+        onPick: g.setCountry,
+      ),
+    ),
+  );
+}
 
 class _Grabber extends StatelessWidget {
   const _Grabber();
@@ -1633,14 +1653,18 @@ class _OpenRow extends StatelessWidget {
 }
 
 /// Country filter: All plus the ten teams, each with how many players it has in this pool.
-class _CountrySheet extends StatelessWidget {
-  const _CountrySheet();
+/// Country picker sheet: All countries, then each country with how many players it has.
+class CountrySheet extends StatelessWidget {
+  final String selected;
+  final int total;
+  final int Function(String country) count;
+  final ValueChanged<String> onPick;
+  const CountrySheet({super.key, required this.selected, required this.total, required this.count, required this.onPick});
   @override
   Widget build(BuildContext context) {
-    final g = GameScope.of(context);
     final p = context.pal;
     void pick(String c) {
-      g.setCountry(c);
+      onPick(c);
       Navigator.pop(context);
     }
 
@@ -1672,10 +1696,10 @@ class _CountrySheet extends StatelessWidget {
               children: [
                 _CountryOption(
                   width: width,
-                  leading: Icon(Icons.public, size: 22, color: g.countryFilter == 'all' ? p.green : p.muted),
+                  leading: Icon(Icons.public, size: 22, color: selected == 'all' ? p.green : p.muted),
                   label: 'All countries',
-                  count: g.poolSource.length,
-                  sel: g.countryFilter == 'all',
+                  count: total,
+                  sel: selected == 'all',
                   onTap: () => pick('all'),
                 ),
                 for (final fc in filterCountries)
@@ -1683,8 +1707,8 @@ class _CountrySheet extends StatelessWidget {
                     width: width,
                     leading: CountryFlag(fc, width: 28),
                     label: fc.name,
-                    count: g.countryCount(fc.name),
-                    sel: g.countryFilter == fc.name,
+                    count: count(fc.name),
+                    sel: selected == fc.name,
                     onTap: () => pick(fc.name),
                   ),
               ],

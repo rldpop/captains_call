@@ -30,6 +30,14 @@
           }
         },
         {
+          "client_id": "536416971185-iro7hoijhp6eafargau6mhd592ck12do.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.captainscall.game",
+            "certificate_hash": "83641af229d0a9b3c9c12025e62785f4febc87a7"
+          }
+        },
+        {
           "client_id": "536416971185-k2uqfg4pg240s539lm1coenv9tabngp0.apps.googleusercontent.com",
           "client_type": 3
         }

@@ -37,8 +37,8 @@ Future<void> main() async {
   final onlineWorld = World(online, prices: prices);
   final clubWorld =
       World(featured.isEmpty ? online : Dataset(online.players, featured, online.leaguePar), prices: prices);
-  // Tournament vs System uses the same market players, priced from their stats the way vs System prices an
-  // era (functions/buildTournamentPrices.js), so its ₹100–150 Cr purses go as far as vs System's ₹100 Cr.
+  // Daily Challenge uses the same market players, priced from their stats the way vs System prices an
+  // era (functions/buildTournamentPrices.js), so its ₹100–150 Cr purses go as far as Quick Play's ₹100 Cr.
   final tourPrices =
       clubPricesFromJson(jsonDecode(await rootBundle.loadString('assets/tournament_prices.json')) as Map<String, dynamic>);
   final tourWorld =

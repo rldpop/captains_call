@@ -18,9 +18,9 @@ final _topics = [
         'Each ball is played out from the players’ real T20 international records.',
   ]),
   _Topic('🎮', 'Game modes', [
-    'Play vs System: pick an era, the overs and a stadium, then build an XI from that era’s players '
+    'Quick Play: pick an era, the overs and a stadium, then build an XI from that era’s players '
         'on a ₹100 Cr purse. The System picks its own XI.',
-    'Tournament vs System: three challenges a day, the same for every captain (sign in with Google). '
+    'Daily Challenge: three challenges a day, the same for every captain (sign in with Google). '
         'Build an XI from the market players on a ₹100 Cr purse. Each win adds ₹10 Cr × your net run rate to '
         'your purse for the next challenge, while the System’s XI costs up to ₹100 Cr, ₹130 Cr, then ₹150 Cr. '
         'Each challenge opens only when you win the one before, and every captain meets the same System XIs. '

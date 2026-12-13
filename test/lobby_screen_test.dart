@@ -47,9 +47,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('Home offers only Play vs System and Play Online', (tester) async {
+  testWidgets('Home offers only Quick Play and Play Online', (tester) async {
     await pumpHome(tester);
-    expect(find.text('Play vs System'), findsOneWidget);
+    expect(find.text('Quick Play'), findsOneWidget);
     expect(find.text('Play Online'), findsOneWidget);
     expect(find.text('Sign in · My Club · Transfer Market'), findsOneWidget);
     expect(find.text('Transfer Market'), findsNothing);
@@ -57,9 +57,9 @@ void main() {
     expect(find.text('ERA'), findsNothing);
   });
 
-  testWidgets('Play vs System: era, overs and stadium on the next page, then the squad', (tester) async {
+  testWidgets('Quick Play: era, overs and stadium on the next page, then the squad', (tester) async {
     await pumpHome(tester);
-    await tapText(tester, 'Play vs System');
+    await tapText(tester, 'Quick Play');
     expect(find.byType(VsSystemScreen), findsOneWidget);
     expect(find.text('ERA'), findsOneWidget);
     expect(find.text('STADIUM'), findsOneWidget);
@@ -79,7 +79,7 @@ void main() {
     await pumpHome(tester);
     await tapText(tester, 'Play Online');
     expect(find.text('Sign in to play online'), findsOneWidget);
-    expect(find.text('ERA'), findsNothing); // the era is only for Play vs System
+    expect(find.text('ERA'), findsNothing); // the era is only for Quick Play
 
     await tapText(tester, 'Sign in with Google');
     expect(server.isSignedIn, isTrue);

@@ -173,7 +173,7 @@ void main() {
     final g = GameController(eraWorlds: worlds, onlineWorld: clubWorld, clubWorld: clubWorld)
       ..onlineAvailable = true
       ..clubApi = server;
-    g.setEra(0); // the era is for Play vs System only
+    g.setEra(0); // the era is for Quick Play only
     expect(await g.startClubMatch(), '');
     await pumpSquad(tester, g);
     expect(find.text('in your squad'), findsOneWidget);

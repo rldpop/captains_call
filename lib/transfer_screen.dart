@@ -1,13 +1,13 @@
 // Transfer Market: buy players into "My Club", sell them back for their market price, or exchange
 // them for a player of the same price or cheaper. Each is limited per day (see club.dart).
-// It changes the user's one squad: the one they play online and with My Club. The Play vs System era
+// It changes the user's one squad: the one they play online and with My Club. The Quick Play era
 // does not change it, so everything here uses the club's data (GameController.clubWorld), never g.world.
 import 'package:flutter/material.dart';
 import 'club.dart';
 import 'controller.dart';
 import 'engine.dart';
 import 'flags.dart';
-import 'squad_screen.dart' show PlayerPhoto, RoleTags;
+import 'squad_screen.dart' show CountryFilterButton, CountrySheet, PhaseTags, PillChip, PlayerPhoto, RoleTags;
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -17,8 +17,12 @@ class TransferScreen extends StatefulWidget {
   State<TransferScreen> createState() => _TransferScreenState();
 }
 
-class _TransferScreenState extends State<TransferScreen> {
-  String _query = '', _role = 'all', _sort = 'price';
+class _TransferScreenState extends State<TransferScreen> with SingleTickerProviderStateMixin {
+  final _filter = _ClubFilter();
+  late final TabController _tabs = TabController(length: 2, vsync: this)
+    ..addListener(() {
+      if (mounted) setState(() {}); // the chip counts follow the tab
+    });
 
   @override
   void initState() {
@@ -31,34 +35,11 @@ class _TransferScreenState extends State<TransferScreen> {
     });
   }
 
-  static const _roles = {'all': 'All', 'bat': 'BAT', 'ar': 'AR', 'bowl': 'BWL', 'wk': 'WK'};
-  static const _sorts = {'price': 'Price ↓', 'cheap': 'Price ↑', 'name': 'Name'};
-
-  bool _roleOk(GameController g, String n) {
-    final w = g.clubWorld;
-    final r = w.roleOf(n);
-    return switch (_role) {
-      'bat' => r == 'Batter',
-      'ar' => r == 'All-rounder',
-      'bowl' => r == 'Bowler' || r == 'Bowling option',
-      'wk' => w.isKeeper(n),
-      _ => true,
-    };
-  }
-
-  List<String> _filter(GameController g, Iterable<String> names) {
-    final w = g.clubWorld;
-    final q = _query.trim().toLowerCase();
-    final out = names.where((n) => (q.isEmpty || n.toLowerCase().contains(q)) && _roleOk(g, n)).toList();
-    out.sort((a, b) {
-      final c = switch (_sort) {
-        'cheap' => w.priceOf(a).compareTo(w.priceOf(b)),
-        'name' => 0,
-        _ => w.priceOf(b).compareTo(w.priceOf(a)),
-      };
-      return c != 0 ? c : a.compareTo(b);
-    });
-    return out;
+  @override
+  void dispose() {
+    _tabs.dispose();
+    _filter.dispose();
+    super.dispose();
   }
 
   Future<void> _buy(GameController g, String n) async {
@@ -133,11 +114,11 @@ class _TransferScreenState extends State<TransferScreen> {
     final p = context.pal;
     if (g.clubOrNull == null) return _Gate(g);
     final club = g.club;
-    final squad = _filter(g, club.squad);
-    final market = _filter(g, g.clubWorld.players.map((x) => x.name).where((n) => !club.owns(n)));
-    return DefaultTabController(
-      length: 2,
-      child: GroundScaffold(
+    final w = g.clubWorld;
+    final allMarket = w.players.map((x) => x.name).where((n) => !club.owns(n)).toList();
+    final squad = _filter.apply(w, club.squad);
+    final market = _filter.apply(w, allMarket);
+    return GroundScaffold(
         appBar: AppBar(
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -148,6 +129,7 @@ class _TransferScreenState extends State<TransferScreen> {
             ],
           ),
           bottom: TabBar(
+            controller: _tabs,
             labelColor: p.green,
             unselectedLabelColor: p.muted,
             indicatorColor: p.green,
@@ -169,13 +151,20 @@ class _TransferScreenState extends State<TransferScreen> {
                   _ClubHeader(g),
                   if (g.clubBusy) const LinearProgressIndicator(minHeight: 2),
                   const SizedBox(height: 8),
-                  _filters(p),
+                  _ClubFilterBar(
+                    filter: _filter,
+                    world: w,
+                    source: _tabs.index == 0 ? club.squad : allMarket,
+                    shown: _tabs.index == 0 ? squad.length : market.length,
+                    onChanged: () => setState(() {}),
+                  ),
                   const SizedBox(height: 4),
                   Expanded(
                     child: TabBarView(
+                      controller: _tabs,
                       children: [
-                        _list(g, squad, owned: true, empty: 'No players in your squad match the filter.'),
-                        _list(g, market, owned: false, empty: 'No players on the market match the filter.'),
+                        _list(g, squad, owned: true, empty: 'No players in your squad match these filters.'),
+                        _list(g, market, owned: false, empty: 'No players on the market match these filters.'),
                       ],
                     ),
                   ),
@@ -184,88 +173,22 @@ class _TransferScreenState extends State<TransferScreen> {
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _filters(Pal p) {
-    Widget chip(String label, bool sel, VoidCallback onTap) => Padding(
-          padding: const EdgeInsets.only(right: 6),
-          child: ChoiceChip(
-            label:
-                Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: sel ? p.green : p.text)),
-            selected: sel,
-            onSelected: (_) => onTap(),
-            showCheckmark: false,
-            selectedColor: p.green.withOpacity(.16),
-            backgroundColor: p.panel2,
-            side: BorderSide(color: sel ? p.green : p.line),
-            visualDensity: VisualDensity.compact,
-          ),
-        );
-    return Column(
-      children: [
-        Row(children: [
-          Expanded(
-            child: SizedBox(
-              height: 40,
-              child: TextField(
-                onChanged: (v) => setState(() => _query = v),
-                decoration: InputDecoration(
-                  hintText: 'Search players',
-                  prefixIcon: const Icon(Icons.search, size: 20),
-                  isDense: true,
-                  filled: true,
-                  fillColor: p.panel2,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: p.line)),
-                  enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: p.line)),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          PopupMenuButton<String>(
-            tooltip: 'Sort',
-            initialValue: _sort,
-            onSelected: (v) => setState(() => _sort = v),
-            itemBuilder: (_) => [for (final e in _sorts.entries) PopupMenuItem(value: e.key, child: Text(e.value))],
-            child: Container(
-              height: 40,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                color: p.panel2,
-                border: Border.all(color: p.line),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.sort, size: 18),
-                const SizedBox(width: 4),
-                Text(_sorts[_sort]!, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-              ]),
-            ),
-          ),
-        ]),
-        const SizedBox(height: 6),
-        SizedBox(
-          height: 36,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            children: [
-              for (final e in _roles.entries) chip(e.value, _role == e.key, () => setState(() => _role = e.key)),
-            ],
-          ),
-        ),
-      ],
     );
   }
 
   Widget _list(GameController g, List<String> names, {required bool owned, required String empty}) {
     final p = context.pal;
     if (names.isEmpty) {
-      return Center(child: Text(empty, style: TextStyle(color: p.muted)));
+      return Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(empty, style: TextStyle(color: p.muted)),
+          if (_filter.active)
+            TextButton(
+              onPressed: () => setState(_filter.clear),
+              child: Text('Show all players', style: TextStyle(color: p.green, fontWeight: FontWeight.w700)),
+            ),
+        ]),
+      );
     }
     return ListView.builder(
       padding: const EdgeInsets.only(top: 4, bottom: 24),
@@ -405,14 +328,18 @@ class _TransferTile extends StatelessWidget {
   final GameController g;
   final String name, blocker, swapBlocker;
   final bool owned;
+
+  /// In the exchange sheet: the action is Pick, and no blocker applies.
+  final bool pick;
   final VoidCallback onTap;
   final VoidCallback? onSwap;
   const _TransferTile({
     required this.g,
     required this.name,
     required this.owned,
-    required this.blocker,
     required this.onTap,
+    this.blocker = '',
+    this.pick = false,
     this.swapBlocker = '',
     this.onSwap,
   });
@@ -456,7 +383,11 @@ class _TransferTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 3),
-                  RoleTags(g, name, world: w),
+                  RoleTags(g, name, size: 10, world: w),
+                  if (w.pmap[name]?.phaseTags.isNotEmpty ?? false) ...[
+                    const SizedBox(height: 4),
+                    PhaseTags(g, name, world: w),
+                  ],
                   const SizedBox(height: 3),
                   Text(sub,
                       maxLines: 1,
@@ -486,13 +417,16 @@ class _TransferTile extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                   ],
-                  _ActionBtn(
-                    label: owned ? 'Sell' : 'Buy',
-                    icon: owned ? Icons.sell_outlined : Icons.add_shopping_cart,
-                    color: owned ? p.red : p.green,
-                    fg: owned ? Colors.white : p.onGreen,
-                    onTap: blocked ? null : onTap,
-                  ),
+                  if (pick)
+                    _ActionBtn(label: 'Pick', icon: Icons.swap_horiz, color: p.blue, fg: Colors.white, onTap: onTap)
+                  else
+                    _ActionBtn(
+                      label: owned ? 'Sell' : 'Buy',
+                      icon: owned ? Icons.sell_outlined : Icons.add_shopping_cart,
+                      color: owned ? p.red : p.green,
+                      fg: owned ? Colors.white : p.onGreen,
+                      onTap: blocked ? null : onTap,
+                    ),
                 ],
               ),
             ],
@@ -549,24 +483,25 @@ class _ExchangeSheet extends StatefulWidget {
 }
 
 class _ExchangeSheetState extends State<_ExchangeSheet> {
-  String _query = '';
+  final _filter = _ClubFilter();
+
+  @override
+  void dispose() {
+    _filter.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final g = GameScope.of(context);
     final p = context.pal;
     final w = g.clubWorld;
-    final q = _query.trim().toLowerCase();
-    final targets = stableSorted(
-      g.clubRules
-          .exchangeTargets(g.todayWallet, g.club, widget.out)
-          .where((n) => q.isEmpty || n.toLowerCase().contains(q)),
-      (a, b) => w.priceOf(b).compareTo(w.priceOf(a)),
-    );
+    final all = g.clubRules.exchangeTargets(g.todayWallet, g.club, widget.out).toList();
+    final targets = _filter.apply(w, all);
     return SizedBox(
-      height: MediaQuery.of(context).size.height * .8,
+      height: MediaQuery.of(context).size.height * .85,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -575,41 +510,249 @@ class _ExchangeSheetState extends State<_ExchangeSheet> {
             Text('Pick a player worth ${fmtMoney(w.priceOf(widget.out))} or less. Squad quotas still apply.',
                 style: TextStyle(fontSize: 12, color: p.muted)),
             const SizedBox(height: 8),
-            TextField(
-              onChanged: (v) => setState(() => _query = v),
-              decoration: InputDecoration(
-                hintText: 'Search players',
-                prefixIcon: const Icon(Icons.search, size: 20),
-                isDense: true,
-                filled: true,
-                fillColor: p.panel2,
-                border:
-                    OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: p.line)),
-              ),
+            _ClubFilterBar(
+              filter: _filter,
+              world: w,
+              source: all,
+              shown: targets.length,
+              onChanged: () => setState(() {}),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             Expanded(
               child: targets.isEmpty
-                  ? Center(child: Text('No player fits this exchange.', style: TextStyle(color: p.muted)))
+                  ? Center(
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Text(all.isEmpty ? 'No player fits this exchange.' : 'No players match these filters.',
+                            style: TextStyle(color: p.muted)),
+                        if (all.isNotEmpty && _filter.active)
+                          TextButton(
+                            onPressed: () => setState(_filter.clear),
+                            child: Text('Show all players',
+                                style: TextStyle(color: p.green, fontWeight: FontWeight.w700)),
+                          ),
+                      ]),
+                    )
                   : ListView.builder(
+                      padding: const EdgeInsets.only(top: 4, bottom: 12),
                       itemCount: targets.length,
-                      itemBuilder: (_, i) {
-                        final n = targets[i];
-                        return ListTile(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                          leading: PlayerPhoto(g, n, size: 40, world: w),
-                          title: Text(n, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                          subtitle: RoleTags(g, n, world: w),
-                          trailing: Text(fmtMoney(w.priceOf(n)),
-                              style: TextStyle(fontWeight: FontWeight.w900, color: p.orange)),
-                          onTap: () => Navigator.pop(context, n),
-                        );
-                      },
+                      itemBuilder: (_, i) => _TransferTile(
+                        g: g,
+                        name: targets[i],
+                        owned: false,
+                        pick: true,
+                        onTap: () => Navigator.pop(context, targets[i]),
+                      ),
                     ),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// What the club lists show: search, role, specialist phase and country, plus the sort.
+/// The role chips match the tag on each card, as on the squad screen.
+class _ClubFilter {
+  final search = TextEditingController();
+  String role = 'all', phase = 'all', country = 'all', sort = 'price';
+
+  static const roles = {'all': 'All', 'bat': 'BAT', 'bowl': 'BWL', 'ar': 'AR', 'wk': 'WK'};
+  static const phases = {'powerplay': 'Powerplay', 'middle': 'Middle overs', 'death': 'Death'};
+  static const sorts = {'price': 'Price ↓', 'cheap': 'Price ↑', 'name': 'Name'};
+
+  bool get active => role != 'all' || phase != 'all' || country != 'all' || search.text.trim().isNotEmpty;
+
+  void clear() {
+    role = phase = country = 'all';
+    search.clear();
+  }
+
+  void dispose() => search.dispose();
+
+  static bool roleOk(World w, String n, String key) {
+    final r = w.roleOf(n);
+    return switch (key) {
+      'bat' => r != 'Bowler' && r != 'Bowling option' && r != 'All-rounder',
+      'ar' => r == 'All-rounder',
+      'bowl' => r == 'Bowler' || r == 'Bowling option',
+      'wk' => w.isKeeper(n),
+      _ => true,
+    };
+  }
+
+  /// A specialist in [key]'s phase, with the bat (Powerplay Specialist, Finisher…) or the ball.
+  static bool phaseOk(World w, String n, String key) =>
+      key == 'all' || (w.pmap[n]?.phaseTags.any((t) => t.phase == key) ?? false);
+
+  List<String> apply(World w, Iterable<String> names) {
+    final q = search.text.trim().toLowerCase();
+    final out = names
+        .where((n) =>
+            (q.isEmpty || n.toLowerCase().contains(q)) &&
+            roleOk(w, n, role) &&
+            phaseOk(w, n, phase) &&
+            (country == 'all' || w.countryOf(n) == country))
+        .toList();
+    out.sort((a, b) {
+      final c = switch (sort) {
+        'cheap' => w.priceOf(a).compareTo(w.priceOf(b)),
+        'name' => 0,
+        _ => w.priceOf(b).compareTo(w.priceOf(a)),
+      };
+      return c != 0 ? c : a.compareTo(b);
+    });
+    return out;
+  }
+}
+
+/// Search and sort, then role and specialist chips (with how many of [source] each holds) and the
+/// country button, then "12 of 60 players" with a Clear while any filter is on.
+class _ClubFilterBar extends StatelessWidget {
+  final _ClubFilter filter;
+  final World world;
+  final List<String> source;
+  final int shown;
+  final VoidCallback onChanged;
+  const _ClubFilterBar({
+    required this.filter,
+    required this.world,
+    required this.source,
+    required this.shown,
+    required this.onChanged,
+  });
+
+  void _set(void Function() f) {
+    f();
+    onChanged();
+  }
+
+  void _pickCountry(BuildContext context) {
+    final p = context.pal;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: p.panel,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => CountrySheet(
+        selected: filter.country,
+        total: source.length,
+        count: (c) => source.where((n) => world.countryOf(n) == c).length,
+        onPick: (c) => _set(() => filter.country = c),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final w = world;
+    final border = OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: p.line));
+    return Column(
+      children: [
+        Row(children: [
+          Expanded(
+            child: SizedBox(
+              height: 40,
+              child: TextField(
+                controller: filter.search,
+                onChanged: (_) => onChanged(),
+                decoration: InputDecoration(
+                  hintText: 'Search players',
+                  prefixIcon: const Icon(Icons.search, size: 20),
+                  suffixIcon: filter.search.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Clear search',
+                          icon: Icon(Icons.close, size: 16, color: p.muted),
+                          onPressed: () => _set(filter.search.clear),
+                        ),
+                  isDense: true,
+                  filled: true,
+                  fillColor: p.panel2,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                  border: border,
+                  enabledBorder: border,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          PopupMenuButton<String>(
+            tooltip: 'Sort',
+            initialValue: filter.sort,
+            onSelected: (v) => _set(() => filter.sort = v),
+            itemBuilder: (_) => [
+              for (final e in _ClubFilter.sorts.entries) PopupMenuItem(value: e.key, child: Text(e.value)),
+            ],
+            child: Container(
+              height: 40,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: p.panel2,
+                border: Border.all(color: p.line),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.sort, size: 18),
+                const SizedBox(width: 4),
+                Text(_ClubFilter.sorts[filter.sort]!,
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+              ]),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 6),
+        Row(children: [
+          Expanded(
+            child: SizedBox(
+              height: 34,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  for (final e in _ClubFilter.roles.entries)
+                    PillChip(e.value,
+                        count: e.key == 'all' ? null : source.where((n) => _ClubFilter.roleOk(w, n, e.key)).length,
+                        sel: filter.role == e.key,
+                        onTap: () => _set(() => filter.role = e.key)),
+                  Container(
+                    width: 1,
+                    margin: const EdgeInsets.only(left: 2, right: 8, top: 6, bottom: 6),
+                    color: p.line,
+                  ),
+                  for (final e in _ClubFilter.phases.entries)
+                    PillChip(e.value,
+                        count: source.where((n) => _ClubFilter.phaseOk(w, n, e.key)).length,
+                        sel: filter.phase == e.key,
+                        // a second tap turns the specialist filter off
+                        onTap: () => _set(() => filter.phase = filter.phase == e.key ? 'all' : e.key)),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          CountryFilterButton(selected: filter.country, onTap: () => _pickCountry(context)),
+        ]),
+        SizedBox(
+          height: 26,
+          child: Row(children: [
+            Text(shown == source.length ? '${source.length} players' : '$shown of ${source.length} players',
+                style: TextStyle(fontSize: 11.5, color: p.muted, fontWeight: FontWeight.w600)),
+            const Spacer(),
+            if (filter.active)
+              InkWell(
+                onTap: () => _set(filter.clear),
+                borderRadius: BorderRadius.circular(99),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  child: Text('Clear filters',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: p.green)),
+                ),
+              ),
+          ]),
+        ),
+      ],
     );
   }
 }

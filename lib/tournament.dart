@@ -1,4 +1,4 @@
-// Tournament vs System, as the server reports it (functions/src/cc/tournament.ts). The server owns the day's
+// Daily Challenge, as the server reports it (functions/src/cc/tournament.ts). The server owns the day's
 // challenges and each player's run; the app only displays them and plays the matches.
 //
 // Each India day there are three challenges, the same for everyone. The player starts with a ₹100 Cr

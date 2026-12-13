@@ -62,7 +62,7 @@ String _clean(String s) {
   return s.split('').where((c) => !bad.contains(c)).join().trim();
 }
 
-/// International T20 data eras offered for Play vs System.
+/// International T20 data eras offered for Quick Play.
 class Era {
   final String label, sub, asset;
   const Era(this.label, this.sub, this.asset);
@@ -82,7 +82,7 @@ class GameController extends ChangeNotifier {
         tourWorld = tourWorld ?? World(Dataset((clubWorld ?? onlineWorld).players, (clubWorld ?? onlineWorld).venues,
             (clubWorld ?? onlineWorld).leaguePar));
 
-  /// One World per entry of [eras]; used by Play vs System.
+  /// One World per entry of [eras]; used by Quick Play.
   final List<World> eraWorlds;
 
   /// Online matches use the server's data: the online players at their card prices.
@@ -92,11 +92,11 @@ class GameController extends ChangeNotifier {
   /// the Transfer Market and My Club matches use this, on the vs System stadiums.
   final World clubWorld;
 
-  /// Tournament vs System: the same market players as [clubWorld], at their tournament prices
+  /// Daily Challenge: the same market players as [clubWorld], at their tournament prices
   /// (assets/tournament_prices.json), worked out from the stats as vs System prices an era.
   final World tourWorld;
 
-  /// The Play vs System era. It changes only Play vs System: never the user's squad.
+  /// The Quick Play era. It changes only Quick Play: never the user's squad.
   int eraIdx = defaultEra;
   World get world => isOnline ? onlineWorld : (tourMode ? tourWorld : (clubMode ? clubWorld : eraWorlds[eraIdx]));
 
@@ -471,10 +471,10 @@ class GameController extends ChangeNotifier {
     return '';
   }
 
-  /// Play vs System: the selected era's players, on a ₹100 Cr purse.
+  /// Quick Play: the selected era's players, on a ₹100 Cr purse.
   void startVsSystem() => _startVsSystem(null);
 
-  /// A match against the System. [pool] is the user's squad for a My Club match, or null for Play vs System.
+  /// A match against the System. [pool] is the user's squad for a My Club match, or null for Quick Play.
   void _startVsSystem(List<String>? pool) {
     clubMode = pool != null;
     squadPool = pool ?? [];
@@ -498,7 +498,7 @@ class GameController extends ChangeNotifier {
 
   // ===================== tournament vs system =====================
   // The server makes three challenges a day, the same for everyone, and keeps each player's run
-  // (functions/src/cc/tournament.ts). The matches are played here, on the club data, as in Play vs System:
+  // (functions/src/cc/tournament.ts). The matches are played here, on the club data, as in Quick Play:
   // the server checks the XI when it is locked (tourStart) and gets the two innings when the match ends
   // (tourResult). A win adds ₹10 Cr × net run rate to the tournament purse; the purse is tournament money only.
 

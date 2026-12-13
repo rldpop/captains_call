@@ -26,15 +26,14 @@ String _onlineSubtitle(GameController g) {
 /// What the Tournament card says under its title.
 String _tourSubtitle(GameController g) {
   if (!g.onlineAvailable) return 'Not available on this device';
-  if (!g.clubReady) return 'Sign in · 3 daily challenges';
   final t = g.tournament;
-  if (t == null) return '3 daily challenges · ₹100 Cr to start';
+  if (!g.clubReady || t == null) return '0 of 3 challenges completed'; // signed out, or not loaded yet
   if (t.champion) return 'Champion today! New challenges at midnight';
   if (t.out) return 'Run over for today · new challenges at midnight';
-  return 'Challenge ${t.stage + 1} of ${t.challenges.length} · purse ${fmtMoney(t.budget)}';
+  return '${t.stage} of ${t.challenges.length} challenges completed';
 }
 
-/// Home: Play vs System, Tournament vs System or Play Online; each opens its own page.
+/// Home: Quick Play, Daily Challenge or Play Online; each opens its own page.
 /// The ☰ menu has Profile, the theme, How to play and sign in / out.
 class LobbyScreen extends StatefulWidget {
   final ThemeController themeCtl;
@@ -87,21 +86,21 @@ class _LobbyScreenState extends State<LobbyScreen> {
                         const _HomeHeader(),
                         const SizedBox(height: 26),
                         _MenuCard(
-                          icon: '🏏',
-                          title: 'Play vs System',
-                          subtitle: 'Pick an era · build an XI on a ₹100 Cr purse',
+                          icon: Icons.sports_cricket,
+                          title: 'Quick Play',
+                          subtitle: 'Pick an era · ₹100 Cr purse',
                           onTap: () => _open(const VsSystemScreen()),
                         ),
                         const SizedBox(height: 14),
                         _MenuCard(
-                          icon: '🏆',
-                          title: 'Tournament vs System',
+                          icon: Icons.emoji_events_outlined,
+                          title: 'Daily Challenge',
                           subtitle: _tourSubtitle(g),
                           onTap: g.onlineAvailable ? () => _open(const TournamentScreen()) : null,
                         ),
                         const SizedBox(height: 14),
                         _MenuCard(
-                          icon: '🌐',
+                          icon: Icons.public,
                           title: 'Play Online',
                           subtitle: _onlineSubtitle(g),
                           onTap: g.onlineAvailable ? () => _open(const OnlineLobbyScreen()) : null,
@@ -325,10 +324,12 @@ class _BrandHeader extends StatelessWidget {
   }
 }
 
-/// A big home-page button: frosted dark glass over the grass, so the stripes show through but the text
-/// stays readable. Greyed out when [onTap] is null.
+/// A home-page row: frosted dark glass over the grass, so the stripes show through but the text stays
+/// readable. A gold icon on a tinted square, the title and subtitle, and a chevron. Greyed out when [onTap]
+/// is null.
 class _MenuCard extends StatelessWidget {
-  final String icon, title;
+  final IconData icon;
+  final String title;
   final String? subtitle;
   final VoidCallback? onTap;
   const _MenuCard({required this.icon, required this.title, required this.onTap, this.subtitle});
@@ -355,33 +356,46 @@ class _MenuCard extends StatelessWidget {
               onTap: onTap,
               splashColor: (light ? groundGreen : Colors.white).withValues(alpha: .12),
               highlightColor: (light ? groundGreen : Colors.white).withValues(alpha: .06),
-              child: SizedBox(
-                height: 170,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 18, 12, 18),
+                child: Row(
                   children: [
-                    Text(icon, style: const TextStyle(fontSize: 46)),
-                    const SizedBox(height: 10),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(title,
-                            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: light ? p.text : Colors.white)),
+                    Container(
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        color: light ? groundGreen.withValues(alpha: .1) : Colors.white.withValues(alpha: .14),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      // the brand's gold, as in "CALL": bright on the grass, deeper on the pale ground
+                      child: Icon(icon, size: 30, color: light ? const Color(0xFFB27C00) : const Color(0xFFFBBF24)),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 18, fontWeight: FontWeight.w800, color: light ? p.text : Colors.white)),
+                          if (subtitle != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 3),
+                              child: Text(subtitle!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      color: light ? p.muted : Colors.white.withValues(alpha: .8),
+                                      fontWeight: FontWeight.w600)),
+                            ),
+                        ],
                       ),
                     ),
-                    if (subtitle != null)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 3, 12, 0),
-                        child: Text(subtitle!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                                fontSize: 11.5,
-                                color: light ? p.muted : Colors.white.withValues(alpha: .8),
-                                fontWeight: FontWeight.w600)),
-                      ),
+                    Icon(Icons.chevron_right,
+                        color: light ? p.muted : Colors.white.withValues(alpha: .7)),
                   ],
                 ),
               ),
@@ -393,7 +407,7 @@ class _MenuCard extends StatelessWidget {
   }
 }
 
-/// Match length: 20 or 5 overs per innings, as two cards. Shared by the Play vs System and Play Online
+/// Match length: 20 or 5 overs per innings, as two cards. Shared by the Quick Play and Play Online
 /// pages, so both show the same choice. [enabled] false greys it out (e.g. while searching online).
 class OversPicker extends StatelessWidget {
   final GameController g;
@@ -444,7 +458,7 @@ class OversPicker extends StatelessWidget {
   }
 }
 
-/// Era cards for Play vs System; the selected era's player data is used.
+/// Era cards for Quick Play; the selected era's player data is used.
 class EraPicker extends StatelessWidget {
   final GameController g;
   const EraPicker(this.g, {super.key});

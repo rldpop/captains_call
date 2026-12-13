@@ -89,7 +89,7 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
   }
 
   /// Registers on first use, and loads the user's squad from the server, just as My Club vs System does:
-  /// the same players as My Squad in the Transfer Market, whatever the Play vs System era.
+  /// the same players as My Squad in the Transfer Market, whatever the Quick Play era.
   Future<List<String>> _squad(GameController g) async {
     if (!Backend.signedIn) throw 'Please sign in with Google first.';
     final n = g.onlineTeamName;

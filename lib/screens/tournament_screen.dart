@@ -11,7 +11,7 @@ import '../theme.dart';
 import '../tournament.dart';
 import '../widgets.dart';
 
-/// Tournament vs System: today's three challenges (the same for everyone), the player's tournament purse
+/// Daily Challenge: today's three challenges (the same for everyone), the player's tournament purse
 /// and how far they have got. Playing a challenge opens the usual squad -> toss -> game screens.
 class TournamentScreen extends StatefulWidget {
   const TournamentScreen({super.key});
@@ -150,7 +150,7 @@ class _TournamentScreenState extends State<TournamentScreen> {
     final p = context.pal;
     return GroundScaffold(
       appBar: AppBar(
-        title: const Text('Tournament vs System'),
+        title: const Text('Daily Challenge'),
         actions: [
           IconButton(
             tooltip: 'How the tournament works',

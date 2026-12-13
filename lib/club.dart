@@ -1,5 +1,5 @@
 // "My Club": the user's squad, which they buy, sell and exchange players for, like a FIFA-style transfer market.
-// One squad per user, whatever era Play vs System is set to: it is the squad they play online and with My Club.
+// One squad per user, whatever era Quick Play is set to: it is the squad they play online and with My Club.
 // The server enforces these rules and stores the club (functions/src/cc/clubRules.ts mirrors this file);
 // the app uses them to show what is allowed before it asks. Pure Dart, so they can be unit-tested.
 import 'dart:math';
