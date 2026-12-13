@@ -11,6 +11,7 @@ import '../theme.dart';
 import '../transfer_screen.dart';
 import '../widgets.dart';
 import 'team_name.dart';
+import '../ball_loader.dart';
 
 /// Play Online, after the home page: everything that needs the Google account. After sign-in: the team
 /// name, the Transfer Market, the match settings (overs, stadium) and two ways to play the club squad:
@@ -314,7 +315,7 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
                           fontSize: 15,
                         ),
                       ] else ...[
-                        const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: LinearProgressIndicator()),
+                        const Padding(padding: EdgeInsets.only(top: 4, bottom: 10), child: Center(child: BallBounce(size: 34))),
                         Text('Looking for an online opponent…',
                             textAlign: TextAlign.center, style: TextStyle(color: p.text, fontWeight: FontWeight.w700)),
                         const SizedBox(height: 14),

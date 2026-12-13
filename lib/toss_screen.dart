@@ -5,6 +5,7 @@ import 'controller.dart';
 import 'online_widgets.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'ball_loader.dart';
 
 /// Coin-flip toss. Used for both "vs System" and online matches.
 ///
@@ -158,7 +159,7 @@ class _Result extends StatelessWidget {
     } else {
       body = Row(
         children: [
-          SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: p.green)),
+          const BallBounce(size: 16),
           const SizedBox(width: 10),
           Expanded(child: Text('${g.oppLabel} is choosing…', style: TextStyle(color: p.muted))),
         ],

@@ -8,6 +8,7 @@ import 'engine.dart';
 import 'online_widgets.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'ball_loader.dart';
 
 Future<void> _confirmLeave(BuildContext context, GameController g) async {
   final ok = await showDialog<bool>(
@@ -374,7 +375,15 @@ class _OnlineBar extends StatelessWidget {
             ],
           ),
           if (g.onlineStatus.isNotEmpty && !g.forfeitNoGame)
-            Text(g.onlineStatus, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.lime)),
+            Row(
+              children: [
+                // The statuses that end in … are waits: finding an opponent, or the opponent's XI.
+                if (g.onlineStatus.endsWith('…')) ...[const BallBounce(size: 14), const SizedBox(width: 8)],
+                Expanded(
+                  child: Text(g.onlineStatus, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.lime)),
+                ),
+              ],
+            ),
           const SizedBox(height: 4),
           OnlineBanner(g),
           if (g.turnLeft != null && !g.locked) TurnTimer(g, what: 'and confirm your XI'),

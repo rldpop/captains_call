@@ -5,6 +5,7 @@ import '../controller.dart';
 import '../services/backend.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../ball_loader.dart';
 
 /// The player's team name, which online opponents see: prefilled from the profile (or the Google name) and
 /// saved on the server as a unique name. Shared by the Play Online and Profile pages.
@@ -122,7 +123,7 @@ class TeamNameField extends StatelessWidget {
       listenable: name,
       builder: (context, _) {
         if (name.loading) {
-          return const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: LinearProgressIndicator());
+          return const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Center(child: BallSpinner(size: 28)));
         }
         final border = OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: p.line));
         return Column(

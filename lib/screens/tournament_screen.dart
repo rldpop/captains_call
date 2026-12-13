@@ -10,6 +10,7 @@ import '../squad_screen.dart' show PlayerPhoto;
 import '../theme.dart';
 import '../tournament.dart';
 import '../widgets.dart';
+import '../ball_loader.dart';
 
 /// Daily Challenge: today's three challenges (the same for everyone), the player's tournament purse
 /// and how far they have got. Playing a challenge opens the usual squad -> toss -> game screens.
@@ -222,7 +223,7 @@ class _TournamentScreenState extends State<TournamentScreen> {
             padding: const EdgeInsets.symmetric(vertical: 40),
             child: Center(
               child: g.tourBusy
-                  ? const CircularProgressIndicator()
+                  ? const BallSpinner(size: 40)
                   : PBtn('Load today’s challenges', _load, secondary: true),
             ),
           )

@@ -10,6 +10,7 @@ import 'flags.dart';
 import 'squad_screen.dart' show CountryFilterButton, CountrySheet, PhaseTags, PillChip, PlayerPhoto, RoleTags;
 import 'theme.dart';
 import 'widgets.dart';
+import 'ball_loader.dart';
 
 class TransferScreen extends StatefulWidget {
   const TransferScreen({super.key});
@@ -149,7 +150,7 @@ class _TransferScreenState extends State<TransferScreen> with SingleTickerProvid
                 children: [
                   const SizedBox(height: 8),
                   _ClubHeader(g),
-                  if (g.clubBusy) const LinearProgressIndicator(minHeight: 2),
+                  if (g.clubBusy) const Padding(padding: EdgeInsets.only(top: 6), child: BallSpinner(size: 22)),
                   const SizedBox(height: 8),
                   _ClubFilterBar(
                     filter: _filter,
@@ -796,7 +797,7 @@ class _Gate extends StatelessWidget {
         PBtn('Try again', g.loadClub),
       ]);
     } else {
-      body = const CircularProgressIndicator();
+      body = const BallSpinner(size: 40);
     }
     return GroundScaffold(
       appBar: AppBar(

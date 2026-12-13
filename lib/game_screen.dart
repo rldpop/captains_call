@@ -20,6 +20,7 @@ import 'screens/tournament_screen.dart';
 import 'screens/settings_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'ball_loader.dart';
 
 class GameScreen extends StatelessWidget {
   const GameScreen({super.key});
@@ -633,8 +634,16 @@ class _OppBowlerRow extends StatelessWidget {
               border: Border.all(color: p.line),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Text('Waiting for ${g.oppLabel} to choose the bowler…',
-                maxLines: 2, style: TextStyle(fontSize: 13, color: p.muted)),
+            child: Row(
+              children: [
+                const BallBounce(size: 16),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text('Waiting for ${g.oppLabel} to choose the bowler…',
+                      maxLines: 2, style: TextStyle(fontSize: 13, color: p.muted)),
+                ),
+              ],
+            ),
           ),
         ],
       );
