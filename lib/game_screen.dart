@@ -6,6 +6,8 @@ import 'package:share_plus/share_plus.dart';
 import 'controller.dart';
 import 'effects.dart';
 import 'engine.dart';
+import 'captain_report.dart';
+import 'captain_report_screen.dart';
 import 'match_awards.dart';
 import 'match_model.dart';
 import 'milestone_popup.dart';
@@ -834,6 +836,7 @@ class _ResultPanel extends StatelessWidget {
     final head = splitResultTitle(m.resultTitle);
     final detail = shortResultDetail(m.resultDetail);
     final potm = awards?.potm;
+    final report = awards == null ? null : CaptainReport.of(m, g.world);
     return Panel(
       padding: const EdgeInsets.all(16),
       borderColor: accent.withValues(alpha: .7),
@@ -875,6 +878,10 @@ class _ResultPanel extends StatelessWidget {
           if (awards != null && awards!.moments.isNotEmpty) ...[
             const SizedBox(height: 16),
             KeyMomentsList(awards!.moments),
+          ],
+          if (report != null) ...[
+            const SizedBox(height: 16),
+            CaptainReportCard(report),
           ],
           const SizedBox(height: 16),
           Row(

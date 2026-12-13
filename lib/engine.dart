@@ -96,6 +96,10 @@ const Map<String, Map<String, double>> _bowlStr = {
   'attacking': {'powerplay': 1.1, 'middle': 1, 'death': .8},
   'contain': {'powerplay': .8, 'middle': 1.1, 'death': .8},
 };
+/// How strongly a batting or bowling plan works in a phase (1.0 = full effect; 1.0 for Balanced and
+/// Shield tail, which have no phase scaling).
+double planStrength(String plan, String phase) => (_batStr[plan] ?? _bowlStr[plan])?[phase] ?? 1;
+
 const Map<String, Map<String, double>> _pitch = {
   'batting': {'four': 1.2, 'six': 1.2, 'wicket': .85},
   'bowling': {'dot': 1.15, 'wicket': 1.15, 'four': .85, 'six': .82},
@@ -325,6 +329,10 @@ class World {
     final s = batStat(n, ph);
     return ' · ${phaseShort[ph]} SR ${s.sr.toStringAsFixed(0)} · Avg ${s.avg.toStringAsFixed(0)}';
   }
+
+  /// The whole pool's strike rate and economy in a phase (the baselines the matchup compares against).
+  double poolSr(String ph) => _bSr[ph] ?? 140;
+  double poolEco(String ph) => _bEco[ph] ?? 9;
 
   /// Economy used by the system to rank bowlers.
   double aiBowlerEco(String n, String ph) {

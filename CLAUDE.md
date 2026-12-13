@@ -255,6 +255,10 @@ are exchanges and online matches: two online wins (₹1 Cr) buy the cheapest pla
 - **Daily limit:** 20 online matches a day per player. A match counts as soon as two players are paired,
   so leaving and searching again doesn't avoid the limit.
 - Autoplay is not available online.
+- **Clean-up:** a match record (`ccMatches/{id}`) is deleted once both players have left it, or straight
+  away when no opponent ever joined. A record a player never left is deleted an hour after the match ended,
+  the next time anyone looks for a match (`sweepEndedMatches`). Rewards, points and daily counts live on
+  the players' own docs, so nothing is lost.
 
 ## Presentation
 
@@ -276,6 +280,13 @@ are exchanges and online matches: two online wins (₹1 Cr) buy the cheapest pla
   R/6) + 5 for a 50 (10 for a 100), plus 20 a wicket (+5 for a top-4 batter) + (balls × R/6 − runs
   conceded). It goes to the winners' best unless a loser has 1.5 times the points. Code:
   `lib/match_awards.dart`.
+- Under the key moments, a *Captain's report* lists the player's 2 best and 2 worst calls (one per
+  category), and *See full report* opens a page with all of them in four groups: team selection, the right
+  player in the right phase, batting plans and bowling plans. Each call is measured in runs against par
+  (the ground's average score spread over the phases, a wicket worth about 7 runs). A plan counts as right
+  only when it suits the phase and paid off, and as wrong only when it doesn't suit the phase and cost runs.
+  It is worked out on the phone and stored nowhere. Code: `lib/captain_report.dart`,
+  `lib/captain_report_screen.dart`.
 - Sound effects for sixes, wickets, fifties, hundreds and the result (`lib/sounds.dart`, `assets/sounds/`).
 - Settings (☰ menu, or ⋮ during a match): sound effects, vibration, reduced animations (no full-screen six
   and wicket effects, shake or confetti; the phone's own reduce-motion setting does the same) and ball speed

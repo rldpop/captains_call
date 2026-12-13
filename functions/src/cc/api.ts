@@ -201,6 +201,7 @@ function saveGame(
     for (const d of ["pending", "lineup_A", "lineup_B"]) tx.delete(ref.collection("secret").doc(d));
     const awards = { A: sideAward(g, "A", m.xi.A), B: sideAward(g, "B", m.xi.B) };
     upd.status = "finished";
+    upd.endedAtMs = Date.now();
     upd.result = { winner: g.winner, title: g.resultTitle };
     upd.awards = awards;
     upd.clubRewards = payMatchRewards(tx, m, g.winner, null); // lakhs, 20-over matches only
@@ -324,6 +325,7 @@ export const ccFindMatch = onCall(OPTS, async (req) => {
   const ground = Number.isInteger(g) && g >= 0 && g < venues ? (g as number) : rndInt(venues);
   const prevId = typeof req.data?.matchId === "string" ? req.data.matchId.trim().toUpperCase() : "";
   const name = await displayName(req);
+  await sweepEndedMatches().catch((e) => console.warn("sweepEndedMatches failed", e));
 
   return db().runTransaction(async (tx) => {
     // ---- reads first
@@ -718,7 +720,7 @@ export const ccForfeit = onCall(OPTS, async (req) => {
     const title = `${teamOf(side)} won — ${teamOf(o)} lost connection`;
     const detail = `${teamOf(o)} was offline for over a minute and forfeited the match.`;
     const upd: Record<string, unknown> = {
-      status: "finished", result: { winner: side, title, forfeit: o }, awaiting: { type: "done" },
+      status: "finished", result: { winner: side, title, forfeit: o }, awaiting: { type: "done" }, endedAtMs: now,
       deadlineMs: null, waiting: { bat: false, bowl: false }, settled: true, [`seen.${side}`]: now,
     };
     for (const d of ["pending", "lineup_A", "lineup_B"]) tx.delete(ref.collection("secret").doc(d));
@@ -746,14 +748,54 @@ export const ccForfeit = onCall(OPTS, async (req) => {
   });
 });
 
-/** Leaving ends the match; the opponent is told. No points are awarded for an abandoned match. */
+/**
+ * Leaving ends the match; the opponent is told. No points are awarded for an abandoned match.
+ * The app also calls this when the player leaves the result screen. Once neither player needs the match
+ * any more (both have left, or no opponent ever joined), its record is deleted: results, rewards and points
+ * are already on the players' own docs. Records a player never left are deleted by sweepEndedMatches.
+ */
 export const ccLeave = onCall(OPTS, async (req) => {
   const uid = uidOf(req);
   const id = text(req.data?.matchId, "match id", 40);
   await db().runTransaction(async (tx) => {
     const { ref, m, side } = await loadMatch(tx, id, uid);
-    if (m.status === "finished" || m.status === "abandoned") return;
-    tx.update(ref, { status: "abandoned", abandonedBy: side, awaiting: { type: "none" } });
+    const o = other(side);
+    const ended = m.status === "finished" || m.status === "abandoned";
+    const otherGone = !m.players?.[o]?.uid || m.left?.[o] === true || m.abandonedBy === o;
+    if (otherGone) {
+      deleteMatch(tx, ref);
+    } else if (ended) {
+      tx.update(ref, { [`left.${side}`]: true });
+    } else {
+      tx.update(ref, {
+        status: "abandoned", abandonedBy: side, awaiting: { type: "none" }, [`left.${side}`]: true, endedAtMs: Date.now(),
+      });
+    }
   });
   return { ok: true };
 });
+
+/** Deletes a match record and its secret docs (the only subcollection). */
+function deleteMatch(tx: Transaction, ref: FirebaseFirestore.DocumentReference) {
+  for (const d of ["pending", "lineup_A", "lineup_B"]) tx.delete(ref.collection("secret").doc(d));
+  tx.delete(ref);
+}
+
+/** How long an ended match is kept for a player who never left its result screen (the app was closed). */
+export const ENDED_KEEP_MS = 60 * 60_000;
+
+/**
+ * Deletes up to [limit] matches that ended more than ENDED_KEEP_MS ago. Run when a player looks for a
+ * match, so no scheduled job is needed. Returns how many it deleted.
+ */
+export async function sweepEndedMatches(now = Date.now(), limit = 20): Promise<number> {
+  const snap = await db().collection("ccMatches").where("endedAtMs", "<", now - ENDED_KEEP_MS).limit(limit).get();
+  if (snap.empty) return 0;
+  const b = db().batch();
+  for (const d of snap.docs) {
+    for (const n of ["pending", "lineup_A", "lineup_B"]) b.delete(d.ref.collection("secret").doc(n));
+    b.delete(d.ref);
+  }
+  await b.commit();
+  return snap.size;
+}
