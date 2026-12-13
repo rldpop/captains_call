@@ -258,6 +258,10 @@ are exchanges and online matches: two online wins (₹1 Cr) buy the cheapest pla
 
 ## Presentation
 
+- The home page has a batter on the grass below the cards. Tapping the grass plays the shot that sends the
+  ball that way: straight, cover and on drives, flick, leg glance, cut, late cut and pull. He is drawn in
+  code (`lib/home_batter.dart`), with a random kit colour and shirt number each launch, and stays still when
+  animations are reduced.
 - A coin-flip animation for the toss, shown whoever wins.
 - Each ball flashes its result: FOUR!, SIX!, WICKET! or NO BALL! FREE HIT. A six sends the ball off the
   screen with banners, a wicket scatters the stumps and shakes the screen, and the phone vibrates lightly.

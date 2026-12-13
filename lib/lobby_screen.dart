@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'club.dart';
 import 'controller.dart';
+import 'home_batter.dart';
 import 'models.dart';
 import 'stadiums.dart';
 import 'theme.dart';
@@ -71,12 +72,12 @@ class _LobbyScreenState extends State<LobbyScreen> {
           fit: StackFit.expand,
           children: [
             // the ground stays put while the cards scroll over it
-            RepaintBoundary(child: CustomPaint(painter: _PitchPainter(light: light))),
-            ListView(
-              padding: EdgeInsets.fromLTRB(
-                  0, MediaQuery.paddingOf(context).top + 12, 0, 24 + MediaQuery.paddingOf(context).bottom),
-              children: [
-                Narrow(
+            RepaintBoundary(child: CustomPaint(painter: _PitchPainter(light: light, creases: false))),
+            CustomScrollView(
+              slivers: [
+                SliverPadding(padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top + 12)),
+                SliverToBoxAdapter(
+                    child: Narrow(
                   max: 720,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -107,6 +108,17 @@ class _LobbyScreenState extends State<LobbyScreen> {
                         ),
                       ],
                     ),
+                  ),
+                )),
+                // the batter on the grass below the cards, never under their frosted glass; on a short
+                // screen he scrolls up with them
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  // at least 260 tall (a fixed height answers the sliver's size query without asking the
+                  // batter, which lays out to whatever space it gets)
+                  child: SizedBox(
+                    height: 260,
+                    child: HomeBatter(light: light, bottomInset: MediaQuery.paddingOf(context).bottom),
                   ),
                 ),
               ],
@@ -172,7 +184,10 @@ class _HomeHeader extends StatelessWidget {
 class _PitchPainter extends CustomPainter {
   /// The light theme's pale ground instead of the deep green one.
   final bool light;
-  const _PitchPainter({this.light = false});
+
+  /// The creases at the bottom edge; off when the batter draws his own.
+  final bool creases;
+  const _PitchPainter({this.light = false, this.creases = true});
 
   /// The far end of the light theme's pale ground.
   static const farPale = Color(0xFFD3E6D9);
@@ -238,14 +253,7 @@ class _PitchPainter extends CustomPainter {
           colors: [const Color(0xFFD8C08A).withValues(alpha: 0), const Color(0xFFD8C08A).withValues(alpha: light ? .5 : .28)],
         ).createShader(Rect.fromLTRB(0, far, w, h)),
     );
-    final crease = Paint()
-      ..color = light ? farGreen.withValues(alpha: .22) : Colors.white.withValues(alpha: .32)
-      ..strokeWidth = 1.6;
-    final cy = h * .955;
-    canvas.drawLine(Offset(xAt(w / 2 - pw * .85, cy), cy), Offset(xAt(w / 2 + pw * .85, cy), cy), crease);
-    for (final sx in [-pw * .5, pw * .5]) {
-      canvas.drawLine(Offset(xAt(w / 2 + sx, h * .93), h * .93), Offset(xAt(w / 2 + sx, h), h), crease);
-    }
+    if (creases) _creases(canvas, w, h, pw, xAt);
 
     // a soft vignette so the edges fall away: an ellipse the shape of the screen (drawn as a circle in a
     // square, then stretched to the full height)
@@ -265,8 +273,19 @@ class _PitchPainter extends CustomPainter {
     canvas.restore();
   }
 
+  void _creases(Canvas canvas, double w, double h, double pw, double Function(double, double) xAt) {
+    final crease = Paint()
+      ..color = light ? farGreen.withValues(alpha: .22) : Colors.white.withValues(alpha: .32)
+      ..strokeWidth = 1.6;
+    final cy = h * .955;
+    canvas.drawLine(Offset(xAt(w / 2 - pw * .85, cy), cy), Offset(xAt(w / 2 + pw * .85, cy), cy), crease);
+    for (final sx in [-pw * .5, pw * .5]) {
+      canvas.drawLine(Offset(xAt(w / 2 + sx, h * .93), h * .93), Offset(xAt(w / 2 + sx, h), h), crease);
+    }
+  }
+
   @override
-  bool shouldRepaint(_PitchPainter old) => old.light != light;
+  bool shouldRepaint(_PitchPainter old) => old.light != light || old.creases != creases;
 }
 
 /// App logo + "CAPTAIN'S CALL" wordmark with a gold "CALL", matching the launcher icon.
