@@ -28,7 +28,8 @@ String _onlineSubtitle(GameController g) {
 String _tourSubtitle(GameController g) {
   if (!g.onlineAvailable) return 'Not available on this device';
   final t = g.tournament;
-  if (!g.clubReady || t == null) return '0 of 3 challenges completed'; // signed out, or not loaded yet
+  if (!g.clubReady) return '0 of 3 challenges completed'; // signed out
+  if (t == null) return g.tourBusy ? 'Loading today’s challenges…' : '3 challenges a day';
   if (t.champion) return 'Champion today! New challenges at midnight';
   if (t.out) return 'Run over for today · new challenges at midnight';
   return '${t.stage} of ${t.challenges.length} challenges completed';
@@ -48,11 +49,14 @@ class _LobbyScreenState extends State<LobbyScreen> {
   @override
   void initState() {
     super.initState();
-    // Signed in from an earlier launch: fetch the club so the Play Online card can show the balance.
+    // Signed in from an earlier launch: fetch the club so the Play Online card can show the balance, and
+    // today's tournament so the Daily Challenge card shows how far the run has got. Home opens again after
+    // every match, so the tournament is fetched again then too.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final g = GameScope.of(context);
       if (g.clubReady && g.clubOrNull == null && !g.clubBusy) g.loadClub();
+      if (g.clubReady && !g.tourBusy) g.loadTournament();
     });
   }
 
@@ -130,7 +134,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
   }
 }
 
-/// The top of the home page, on the grass: the ☰ button, the brand and the tagline.
+/// The top of the home page, on the grass: the menu button (stumps lying flat, like ☰), the brand and the
+/// tagline.
 class _HomeHeader extends StatelessWidget {
   const _HomeHeader();
 
@@ -149,11 +154,15 @@ class _HomeHeader extends StatelessWidget {
               child: Builder(
                 builder: (context) => IconButton(
                   tooltip: 'Menu',
-                  // a plain icon at the left of its 44 px tap area, so the logo keeps clear of it
-                  style: IconButton.styleFrom(alignment: Alignment.centerLeft, padding: const EdgeInsets.only(left: 4)),
-                  iconSize: 22,
+                  // a 34 px frosted circle at the left of its 44 px tap area, so the title keeps clear of it
+                  style: IconButton.styleFrom(alignment: Alignment.centerLeft, padding: EdgeInsets.zero),
                   onPressed: () => Scaffold.of(context).openDrawer(),
-                  icon: Icon(Icons.menu, color: ink),
+                  icon: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: ink.withValues(alpha: .18)),
+                    child: CustomPaint(painter: _StumpsMenuPainter(ink)),
+                  ),
                 ),
               ),
             ),
@@ -291,7 +300,37 @@ class _PitchPainter extends CustomPainter {
   bool shouldRepaint(_PitchPainter old) => old.light != light || old.creases != creases;
 }
 
-/// App logo + "CAPTAIN'S CALL" wordmark with a gold "CALL", matching the launcher icon.
+/// The menu icon: three stumps turned on their side like the lines of ☰, the bail standing down the left.
+/// The logo's stumps (assets/icon/app_icon.svg) turned 90° left, on a 34 px circle.
+class _StumpsMenuPainter extends CustomPainter {
+  final Color color;
+  const _StumpsMenuPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final paint = Paint()..color = color;
+    const gap = 5.0, thick = 2.4, bail = 1.8, left = -8.0, right = 8.0;
+    for (final k in [-1, 0, 1]) {
+      final y = c.dy + k * gap;
+      canvas.drawRRect(
+        RRect.fromLTRBR(c.dx + left + 2.6, y - thick / 2, c.dx + right, y + thick / 2, const Radius.circular(.8)),
+        paint,
+      );
+    }
+    const reach = gap + thick / 2 + .3;
+    canvas.drawRRect(
+      RRect.fromLTRBR(c.dx + left, c.dy - reach, c.dx + left + bail, c.dy + reach, const Radius.circular(.9)),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_StumpsMenuPainter old) => old.color != color;
+}
+
+/// The "CAPTAIN'S CALL" title with a gold C, as on the splash, over "T20 STRATEGY" between two gold
+/// rules. No logo: the player has just seen it on the launcher and the splash.
 class _BrandHeader extends StatelessWidget {
   /// Drawn on the home page's grass: white and bright gold whatever the theme.
   final bool onGrass;
@@ -307,37 +346,32 @@ class _BrandHeader extends StatelessWidget {
     const title = TextStyle(fontSize: 27, fontWeight: FontWeight.w900, letterSpacing: .8, height: 1);
     return FittedBox(
       fit: BoxFit.scaleDown,
-      child: Row(
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child:
-                Image.asset('assets/icon/app_icon_256.png', width: 52, height: 52, filterQuality: FilterQuality.medium),
+          Text.rich(
+            TextSpan(children: [
+              TextSpan(text: 'C', style: title.copyWith(color: gold)),
+              TextSpan(text: 'APTAIN’S CALL', style: title.copyWith(color: ink)),
+            ]),
+            semanticsLabel: 'Captain’s Call',
           ),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          const SizedBox(height: 6),
+          Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text.rich(
-                TextSpan(children: [
-                  TextSpan(text: 'CAPTAIN’S ', style: title.copyWith(color: ink)),
-                  TextSpan(text: 'CALL', style: title.copyWith(color: gold)),
-                ]),
+              Container(width: 18, height: 2, color: gold),
+              const SizedBox(width: 8),
+              // letterSpacing also trails the last letter, so a matching gap on the left keeps it centred
+              Padding(
+                padding: const EdgeInsets.only(left: 3),
+                child: Text(
+                  'T20 STRATEGY',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 3, color: sub),
+                ),
               ),
-              const SizedBox(height: 5),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(width: 18, height: 2, color: gold),
-                  const SizedBox(width: 6),
-                  Text(
-                    'T20 STRATEGY',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 3, color: sub),
-                  ),
-                ],
-              ),
+              const SizedBox(width: 5),
+              Container(width: 18, height: 2, color: gold),
             ],
           ),
         ],

@@ -7,7 +7,8 @@ const wicketFxMs = 1700;
 
 /// Wrap any screen with [BallEffects]. Whenever [seq] changes, the effect for
 /// [kind] plays on top of [child]:
-///   'six'  -> the ball flies off the top of the screen, then SIX banners sweep in (1s)
+///   'six'  -> the ball flies off the top of the screen, then SIX banners sweep in (1s). Not played at
+///             present: a six shows the slim SIX pill instead (GameController._flashFor).
 ///   'wkt'  -> ball hits the stumps, stumps & bails fly apart
 /// Any other kind is ignored. Touches pass through to [child] (IgnorePointer).
 class BallEffects extends StatefulWidget {

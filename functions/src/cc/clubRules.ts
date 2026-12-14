@@ -13,7 +13,7 @@ export const SQUAD_MIN = 15, SQUAD_MAX = 25;
 export const MIN_BATTERS = 6, MIN_BOWLERS = 6, MIN_KEEPERS = 2;
 export const MAX_BUYS = 5, MAX_SELLS = 5, MAX_EXCHANGES = 5; // per day
 export const REWARD_OVERS = 20;
-export const WIN_REWARD_L = 50, LOSS_REWARD_L = 15; // lakhs
+export const WIN_REWARD_L = 100, LOSS_REWARD_L = 30; // lakhs: ₹1 Cr for a win, ₹30 L for a loss or tie
 
 /** Player name -> card price in lakhs. */
 export type Prices = Record<string, number>;
@@ -32,17 +32,26 @@ export function clubPrices(): Prices {
 export type Kind = "wk" | "bat" | "bowl" | "all";
 export type Tier = "top" | "mid" | "low" | "none";
 
+/**
+ * The player data the squads are dealt from. A squad saved under another value (or none) is replaced by a new
+ * allotment the next time it is read, so changing this clears every user's squad. "2023-26": the market became
+ * the 2023–26 era only (2026-12-13).
+ */
+export const SQUAD_REV = "2023-26";
+
 // The allotted squad: 15 players dealt at random under these rules, and always able to field a legal XI.
 //   roles:  1 keeper + 7 batters + 6 bowlers + 1 all-rounder
-//   prices: 1 player ₹12-15 Cr, 3 players over ₹8 and under ₹12 Cr, 11 players under ₹8 Cr
+//   prices: 1 player at ₹9.5-11 Cr, 14 at ₹9 Cr or less (the club prices run ₹5.5-20 Cr; no all-rounder
+//           costs ₹9 Cr or less, so the all-rounder is always the dearer player)
+//   total:  ALLOT_TOTAL_L ± ALLOT_SPREAD_L, so every user starts with a squad worth about the same
 export const ALLOT_ROLES: Kind[] = ["wk", ...Array<Kind>(7).fill("bat"), ...Array<Kind>(6).fill("bowl"), "all"];
-export const ALLOT_TIERS: Tier[] = ["top", "mid", "mid", "mid", ...Array<Tier>(11).fill("low")];
+export const ALLOT_TIERS: Tier[] = ["top", ...Array<Tier>(14).fill("low")];
+export const ALLOT_TOTAL_L = 12_300, ALLOT_SPREAD_L = 100; // ₹122-124 Cr (the median of random deals is ₹123 Cr)
 
-/** Price tier of a price in lakhs (the same bands as tierOf in importCatalog.js). */
+/** Price tier of a price in lakhs: 'top' ₹9.5-11 Cr, 'low' ₹9 Cr or less, else 'none' (never dealt). */
 export function tierOf(priceL: number): Tier {
-  if (priceL >= 1200 && priceL <= 1500) return "top";
-  if (priceL > 800 && priceL < 1200) return "mid";
-  if (priceL < 800) return "low";
+  if (priceL <= 900) return "low";
+  if (priceL <= 1100) return "top";
   return "none";
 }
 
@@ -157,16 +166,26 @@ export class ClubRules {
       known.filter((n) => this.isBowler(n)).length >= 5;
   }
 
-  /** True if `squad` is an allotment: 15 different known players with exactly the allotted roles and price tiers. */
+  /** A squad's total price, lakhs. */
+  totalL(squad: string[]): number { return squad.reduce((s, n) => s + this.priceL(n), 0); }
+
+  /**
+   * True if `squad` is an allotment: 15 different known players with exactly the allotted roles and price tiers,
+   * worth ALLOT_TOTAL_L ± ALLOT_SPREAD_L.
+   */
   isAllotment(squad: string[]): boolean {
     if (squad.length !== ALLOT_ROLES.length || new Set(squad).size !== squad.length) return false;
     if (!squad.every((n) => this.has(n))) return false;
     const same = (a: string[], b: string[]) => [...a].sort().join() === [...b].sort().join();
     return same(squad.map((n) => this.kind(n)), ALLOT_ROLES) &&
-      same(squad.map((n) => tierOf(this.priceL(n))), ALLOT_TIERS) && this.canFieldXI(squad);
+      same(squad.map((n) => tierOf(this.priceL(n))), ALLOT_TIERS) && this.canFieldXI(squad) &&
+      Math.abs(this.totalL(squad) - ALLOT_TOTAL_L) <= ALLOT_SPREAD_L;
   }
 
-  /** A new allotted squad (ALLOT_ROLES, ALLOT_TIERS), dealt at random. Throws if the market cannot fill one. */
+  /**
+   * A new allotted squad (ALLOT_ROLES, ALLOT_TIERS, worth ALLOT_TOTAL_L ± ALLOT_SPREAD_L), dealt at random.
+   * Throws if the market cannot fill one.
+   */
   allot(): string[] {
     const pools = new Map<string, string[]>();
     for (const n of this.players()) {
@@ -175,7 +194,7 @@ export class ClubRules {
       const key = `${this.kind(n)}:${t}`;
       pools.set(key, [...(pools.get(key) ?? []), n]);
     }
-    for (let attempt = 0; attempt < 500; attempt++) {
+    for (let attempt = 0; attempt < 20_000; attempt++) {
       // A random price tier for each role slot; a role with no player in that tier tries again.
       const tiers = shuffled(ALLOT_TIERS);
       const squad: string[] = [];
@@ -184,11 +203,12 @@ export class ClubRules {
         if (!pool.length) break;
         squad.push(pool[randomInt(pool.length)]);
       }
-      if (squad.length === ALLOT_ROLES.length && this.canFieldXI(squad)) return squad;
+      if (squad.length === ALLOT_ROLES.length && this.canFieldXI(squad) &&
+        Math.abs(this.totalL(squad) - ALLOT_TOTAL_L) <= ALLOT_SPREAD_L) return squad;
     }
     throw new Error(
       "The market cannot fill a squad (1 keeper, 7 batters, 6 bowlers, 1 all-rounder; " +
-      "1 player ₹12-15 Cr, 3 at ₹8-12 Cr, 11 under ₹8 Cr)");
+      "1 player at ₹9.5-11 Cr, 14 at ₹9 Cr or less; worth ₹122-124 Cr)");
   }
 }
 

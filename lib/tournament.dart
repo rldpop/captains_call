@@ -3,7 +3,7 @@
 //
 // Each India day there are three challenges, the same for everyone. The player starts with a ₹100 Cr
 // tournament purse, and each win adds ₹10 Cr × the match's net run rate to it for the next challenge.
-// A loss, a tie or leaving a match ends the run for the day. The purse never reaches the club wallet.
+// A loss, a tie or leaving a match uses one of the challenge's 3 tries; the third ends the run for the day. The purse never reaches the club wallet.
 import 'match_awards.dart';
 import 'models.dart';
 import 'stadiums.dart';
@@ -125,8 +125,12 @@ class Tournament {
   /// The day's top 10, best average NRR first.
   final List<BoardEntry> board;
 
+  /// Tries at each challenge: a loss, a tie or a match left uses one.
+  final int maxTries;
+
   const Tournament({
     this.board = const [],
+    this.maxTries = 3,
     required this.day,
     required this.challenges,
     required this.stage,
@@ -146,6 +150,7 @@ class Tournament {
       status: (st['status'] ?? 'open').toString(),
       results: [for (final r in (st['results'] as List?) ?? const []) TourResult.fromServer(m(r))],
       board: [for (final b in (j['board'] as List?) ?? const []) BoardEntry.fromServer(m(b))],
+      maxTries: (j['maxTries'] as num?)?.toInt() ?? 3,
     );
   }
 
@@ -153,10 +158,20 @@ class Tournament {
   bool get champion => status == 'champion';
   bool get out => status == 'out';
   TourChallenge? get next => canPlay ? challenges[stage] : null;
+  /// The latest try at [stage] (the win, or the last loss so far), or null if not played.
   TourResult? resultOf(int stage) {
-    for (final r in results) {
+    for (final r in results.reversed) {
       if (r.stage == stage) return r;
     }
     return null;
   }
+
+  /// Tries used at [stage].
+  int triesAt(int stage) => results.where((r) => r.stage == stage).length;
+
+  /// Tries left at the next challenge (0 when none can be played).
+  int get triesLeft => canPlay ? (maxTries - triesAt(stage)).clamp(0, maxTries) : 0;
+
+  /// The next challenge was lost before and can be tried again.
+  bool get isRetry => canPlay && triesAt(stage) > 0;
 }

@@ -11,6 +11,7 @@ import 'squad_screen.dart' show CountryFilterButton, CountrySheet, PhaseTags, Pi
 import 'theme.dart';
 import 'widgets.dart';
 import 'ball_loader.dart';
+import 'native_dialog.dart';
 
 class TransferScreen extends StatefulWidget {
   const TransferScreen({super.key});
@@ -217,24 +218,8 @@ class _TransferScreenState extends State<TransferScreen> with SingleTickerProvid
 }
 
 Future<bool?> _confirm(BuildContext context,
-    {required String title, required String body, required String action, bool danger = false}) {
-  final p = context.pal;
-  return showDialog<bool>(
-    context: context,
-    builder: (c) => AlertDialog(
-      title: Text(title),
-      content: Text(body),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: danger ? p.red : p.green, foregroundColor: Colors.white),
-          onPressed: () => Navigator.pop(c, true),
-          child: Text(action),
-        ),
-      ],
-    ),
-  );
-}
+        {required String title, required String body, required String action, bool danger = false}) =>
+    confirmNative(context, title: title, message: body, confirm: action, destructive: danger);
 
 /// Balance, squad value, squad size and the role quotas.
 class _ClubHeader extends StatelessWidget {

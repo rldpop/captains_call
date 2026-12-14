@@ -7,6 +7,8 @@ class Pal extends ThemeExtension<Pal> {
   final Color bg, panel, panel2, line, text, muted, green, lime, orange, red, blue;
   final Color field, row, onGreen;
   final Color fourBg, fourFg, fourLine, sixBg, sixFg, sixLine, wktBg, wktFg, wktLine, ballBg, ballLine;
+  /// The free hit: its flash, ball ring and pill ([fhLine]), and the solid FH badge ([fhBadge]).
+  final Color fhBg, fhFg, fhLine, fhBadge;
 
   const Pal({
     required this.bg,
@@ -34,6 +36,10 @@ class Pal extends ThemeExtension<Pal> {
     required this.wktLine,
     required this.ballBg,
     required this.ballLine,
+    required this.fhBg,
+    required this.fhFg,
+    required this.fhLine,
+    required this.fhBadge,
   });
 
   static const dark = Pal(
@@ -62,6 +68,10 @@ class Pal extends ThemeExtension<Pal> {
     wktLine: Color(0xFFDD4444),
     ballBg: Color(0xFF1C5A3A),
     ballLine: Color(0xFF4A8064),
+    fhBg: Color(0xFF2C1240),
+    fhFg: Color(0xFFF0D6FF),
+    fhLine: Color(0xFFD28CFF),
+    fhBadge: Color(0xFF7A1FA2),
   );
 
   static const light = Pal(
@@ -90,6 +100,10 @@ class Pal extends ThemeExtension<Pal> {
     wktLine: Color(0xFFE59AA6),
     ballBg: Color(0xFFEDF4EF),
     ballLine: Color(0xFFC3D8CA),
+    fhBg: Color(0xFFF6EAFD),
+    fhFg: Color(0xFF5E1785),
+    fhLine: Color(0xFFA855D6),
+    fhBadge: Color(0xFF7A1FA2),
   );
 
   @override

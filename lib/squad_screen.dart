@@ -10,20 +10,17 @@ import 'theme.dart';
 import 'game_screen.dart';
 import 'widgets.dart';
 import 'ball_loader.dart';
+import 'native_dialog.dart';
 
 Future<void> _confirmLeave(BuildContext context, GameController g) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (c) => AlertDialog(
-      title: const Text('Leave squad selection?'),
-      content: const Text('Go back to the home page? Your squad picks will be discarded.'),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Stay')),
-        TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Leave')),
-      ],
-    ),
+  final ok = await confirmNative(
+    context,
+    title: 'Leave squad selection?',
+    message: 'Go back to the home page? Your squad picks will be discarded.',
+    confirm: 'Leave',
+    cancel: 'Stay',
   );
-  if (ok == true) g.backToLobby();
+  if (ok) g.backToLobby();
 }
 
 /// Text role tags (BAT / BWL / AR / WK): read the same on every device and by screen readers.
@@ -724,6 +721,16 @@ class _Pick {
   double get opacity => theirs ? .45 : (broke || full ? .6 : 1);
 }
 
+/// Tapping a pool player: a free one opens the slot picker; anyone else toggles (out of the XI, or the
+/// controller says why they can't come in).
+void _pick(BuildContext context, GameController g, String name, _Pick st) {
+  if (st.canAdd) {
+    _showSlotPicker(context, g, name);
+  } else {
+    g.togglePlayer(name);
+  }
+}
+
 /// vs System pool row: avatar, name, role and phase tags, price and the add / in-XI mark. 68 dp tall.
 class _PlayerRow extends StatelessWidget {
   final GameController g;
@@ -740,7 +747,7 @@ class _PlayerRow extends StatelessWidget {
       child: Material(
         color: st.mine ? p.green.withValues(alpha: .10) : Colors.transparent,
         child: InkWell(
-          onTap: st.tappable ? () => g.togglePlayer(name) : null,
+          onTap: st.tappable ? () => _pick(context, g, name, st) : null,
           onLongPress: () => showPlayerInfo(context, g, name),
           child: Container(
             padding: const EdgeInsets.only(right: 12),
@@ -796,7 +803,7 @@ class _PlayerCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final st = _Pick(g, name);
-    final order = st.mine ? g.selected[0].indexOf(name) + 1 : 0;
+    final order = st.mine ? g.xiSlots.indexOf(name) + 1 : 0;
     return Opacity(
       opacity: st.opacity,
       child: Material(
@@ -807,7 +814,7 @@ class _PlayerCard extends StatelessWidget {
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: st.tappable ? () => g.togglePlayer(name) : null,
+          onTap: st.tappable ? () => _pick(context, g, name, st) : null,
           onLongPress: () => showPlayerInfo(context, g, name),
           child: Stack(
             children: [
@@ -1142,7 +1149,7 @@ class _XISlots extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final xi = g.selected[0];
+    final xi = g.xiSlots;
     return LayoutBuilder(builder: (context, c) {
       const gap = 4.0;
       final d = ((c.maxWidth - gap * 10) / 11).clamp(20.0, 44.0).toDouble();
@@ -1157,8 +1164,8 @@ class _XISlots extends StatelessWidget {
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 200),
                 transitionBuilder: (child, a) => ScaleTransition(scale: a, child: FadeTransition(opacity: a, child: child)),
-                child: i < xi.length
-                    ? _SlotCard(g, xi[i], key: ValueKey(xi[i]), width: d)
+                child: xi[i] != null
+                    ? _SlotCard(g, xi[i]!, key: ValueKey(xi[i]), width: d)
                     : CustomPaint(
                         key: ValueKey('open$i'),
                         painter: _Dashed(p.muted.withValues(alpha: .5), radius: 8),
@@ -1281,6 +1288,9 @@ class _TourStrip extends StatelessWidget {
     final p = context.pal;
     final c = g.tourChallenge!;
     final next = c.stage < 2 ? 'win to unlock challenge ${c.stage + 2}' : 'last challenge of the day';
+    final t = g.tournament;
+    final tryNo = t == null ? 1 : t.triesAt(c.stage) + 1;
+    final tries = t == null ? '' : ' · try $tryNo of ${t.maxTries}';
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -1290,7 +1300,7 @@ class _TourStrip extends StatelessWidget {
         border: Border.all(color: p.blue.withValues(alpha: .5)),
       ),
       child: Text(
-        '🏆 vs ${c.team} (₹${fmtCr(c.systemBudget)} Cr XI) · $next',
+        '🏆 vs ${c.team} (₹${fmtCr(c.systemBudget)} Cr XI) · $next$tries',
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.text),
@@ -1303,18 +1313,13 @@ class _TourStrip extends StatelessWidget {
 Future<bool> _confirmTourLock(BuildContext context, GameController g) async {
   if (!g.tourMode) return true;
   final n = (g.tourChallenge?.stage ?? 0) + 1;
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (c) => AlertDialog(
-      title: Text('Lock your XI for challenge $n?'),
-      content: const Text('From here on, leaving the match counts as a loss and ends your tournament run for today.'),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Not yet')),
-        TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Lock XI')),
-      ],
-    ),
+  return confirmNative(
+    context,
+    title: 'Lock your XI for challenge $n?',
+    message: 'From here on, leaving the match counts as a loss and uses one of your 3 tries at this challenge.',
+    confirm: 'Lock XI',
+    cancel: 'Not yet',
   );
-  return ok == true;
 }
 
 /// Confirm XI when it is legal, the reason when it is not, a tick once locked.
@@ -1450,7 +1455,7 @@ class _XIPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final g = GameScope.of(context);
     final p = context.pal;
-    final xi = g.selected[0];
+    final xi = g.xiSlots;
     return Material(
       color: p.panel,
       elevation: 6,
@@ -1487,26 +1492,19 @@ class _XIPanel extends StatelessWidget {
                 ],
               ),
             ),
-            if (g.swapIdx != null && g.swapIdx! < xi.length) _SwapHint(xi[g.swapIdx!]),
+            if (g.swapIdx != null && xi[g.swapIdx!] != null) _SwapHint(xi[g.swapIdx!]!),
             Flexible(
-              child: ReorderableListView.builder(
-                shrinkWrap: true,
-                buildDefaultDragHandles: false,
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                itemCount: xi.length,
-                onReorderItem: g.moveInOrder,
-                proxyDecorator: (child, _, __) => Material(
-                  color: Colors.transparent,
-                  elevation: 8,
-                  shadowColor: Colors.black54,
-                  borderRadius: BorderRadius.circular(12),
-                  child: child,
+              child: _SlotList(
+                g,
+                open: (i) => _OpenRow(
+                  i + 1,
+                  key: ValueKey('open$i'),
+                  label: g.swapIdx != null ? 'Move ${xi[g.swapIdx!]} here' : null,
+                  onTap: g.swapIdx != null ? () => g.tapOrder(i) : null,
                 ),
-                itemBuilder: (_, i) => _SlotRow(g, i, key: ValueKey(xi[i])),
-                footer: Column(children: [for (int i = xi.length; i < 11; i++) _OpenRow(i + 1)]),
               ),
             ),
-            if (xi.length >= 11 || g.locked)
+            if (g.selected[0].length >= 11 || g.locked)
               Container(
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
                 decoration: BoxDecoration(border: Border(top: BorderSide(color: p.line))),
@@ -1555,7 +1553,7 @@ class _SlotRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final n = g.selected[0][i];
+    final n = g.xiSlots[i]!;
     final picked = g.swapIdx == i;
     final opener = i < 2;
     return Padding(
@@ -1634,31 +1632,186 @@ class _SlotRow extends StatelessWidget {
 
 class _OpenRow extends StatelessWidget {
   final int number;
-  const _OpenRow(this.number);
+
+  /// Shown instead of "Open slot" when tapping the slot does something, with [onTap].
+  final String? label;
+  final VoidCallback? onTap;
+  const _OpenRow(this.number, {super.key, this.label, this.onTap});
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
+    final live = onTap != null;
+    final c = live ? p.green : p.muted;
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: CustomPaint(
-        painter: _Dashed(p.line, radius: 12),
-        child: SizedBox(
-          height: 46,
-          child: Row(
-            children: [
-              const SizedBox(width: 36),
-              Container(
-                width: 24,
-                height: 24,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: p.line)),
-                child: Text('$number', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: p.muted)),
+        painter: _Dashed(live ? p.green : p.line, radius: 12),
+        child: Material(
+          color: live ? p.green.withValues(alpha: .08) : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox(
+              height: 46,
+              child: Row(
+                children: [
+                  const SizedBox(width: 36),
+                  Container(
+                    width: 24,
+                    height: 24,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: live ? p.green : p.line)),
+                    child: Text('$number', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: c)),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(label ?? 'Open slot',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13.5, color: c, fontWeight: live ? FontWeight.w700 : FontWeight.w400)),
+                  ),
+                  if (live) Padding(padding: const EdgeInsets.only(right: 12), child: Icon(Icons.add_rounded, size: 20, color: p.green)),
+                ],
               ),
-              const SizedBox(width: 10),
-              Text('Open slot', style: TextStyle(fontSize: 13.5, color: p.muted)),
-            ],
+            ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The 11 batting slots as one list: picks drag (by the handle) between slots, and [open] builds each
+/// open slot. Used by the batting order and the slot picker.
+class _SlotList extends StatelessWidget {
+  final GameController g;
+  final Widget Function(int i) open;
+  const _SlotList(this.g, {required this.open});
+  @override
+  Widget build(BuildContext context) {
+    final xi = g.xiSlots;
+    return ReorderableListView.builder(
+      shrinkWrap: true,
+      buildDefaultDragHandles: false,
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      itemCount: 11,
+      onReorderItem: g.moveInOrder,
+      proxyDecorator: (child, _, __) => Material(
+        color: Colors.transparent,
+        elevation: 8,
+        shadowColor: Colors.black54,
+        borderRadius: BorderRadius.circular(12),
+        child: child,
+      ),
+      itemBuilder: (_, i) => xi[i] == null ? open(i) : _SlotRow(g, i, key: ValueKey(xi[i])),
+    );
+  }
+}
+
+Future<void> _showSlotPicker(BuildContext context, GameController g, String name) => _showSheet(
+      context,
+      ListenableBuilder(listenable: g, builder: (_, __) => _SlotPicker(g, name)),
+    );
+
+/// Opens on picking a player: the XI by slot, where each open slot puts the player there (open slots
+/// before it stay open), or Place by runs slots them in as before. The picks can be dragged and swapped
+/// here too.
+class _SlotPicker extends StatelessWidget {
+  final GameController g;
+  final String name;
+  const _SlotPicker(this.g, this.name);
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final xi = g.xiSlots;
+    final first = shortName(name);
+    final swapping = g.swapIdx != null && xi[g.swapIdx!] != null;
+    final byRuns = g.runsSlot(name) + 1;
+    void close() => Navigator.of(context).maybePop();
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .85),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _Grabber(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 6, 4),
+            child: Row(
+              children: [
+                _AvatarButton(g, name, size: 44),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 3),
+                      RoleTags(g, name, size: 10),
+                      const SizedBox(height: 3),
+                      Text(g.world.statLine(name),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11.5, color: p.muted)),
+                    ],
+                  ),
+                ),
+                if (!g.poolLimited)
+                  Text('₹${money(g.world.priceOf(name))} Cr',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: p.orange)),
+                IconButton(tooltip: 'Close', onPressed: close, icon: Icon(Icons.close_rounded, color: p.text)),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+            child: Text(
+              swapping
+                  ? 'Tap another player or an open slot to move ${xi[g.swapIdx!]}'
+                  : 'Where does $first bat? Tap an open slot. Drag or tap two players to reorder.',
+              style: TextStyle(fontSize: 12.5, color: p.muted, fontWeight: FontWeight.w600),
+            ),
+          ),
+          Flexible(
+            child: _SlotList(
+              g,
+              open: (i) => _OpenRow(
+                i + 1,
+                key: ValueKey('open$i'),
+                label: swapping ? 'Move ${xi[g.swapIdx!]} here' : 'Bat $first at #${i + 1}',
+                onTap: () {
+                  if (swapping) {
+                    g.tapOrder(i);
+                  } else {
+                    g.addAt(name, i);
+                    close();
+                  }
+                },
+              ),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: p.line))),
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: p.green,
+                side: BorderSide(color: p.green),
+                minimumSize: const Size.fromHeight(46),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              onPressed: () {
+                g.togglePlayer(name);
+                close();
+              },
+              child: Text('Place by runs (#$byRuns)', style: const TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ),
+        ],
       ),
     );
   }

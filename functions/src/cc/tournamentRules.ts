@@ -1,11 +1,12 @@
 // Tournament vs System rules, server side. Pure (no Firebase) so they can be tested with plain node.
 //
 // Each India day the server makes three challenges, the same for everyone: a stadium and a System XI picked
-// from the market players at their tournament prices, within ₹100 Cr, ₹130 Cr and ₹150 Cr. The tournament
+// from the 2023–26 era's players at their tournament prices, within ₹100 Cr, ₹130 Cr and ₹150 Cr. The tournament
 // prices (functions/tournament_prices.json, from buildTournamentPrices.js) are worked out from the stats the
 // way Play vs System prices an era (₹3.5–20 Cr, median ₹9.5 Cr), not the club card prices, so the purses
 // go as far as they do there. A player starts the day with a ₹100 Cr tournament purse. Each win adds ₹10 Cr × the match's net run rate to it, for the next
-// challenge. A loss, a tie or a match left unfinished ends the player's run for the day. The purse is
+// challenge. A loss, a tie or a match left unfinished uses one of the challenge's MAX_TRIES tries; the third
+// ends the player's run for the day. The purse is
 // tournament money only: it never reaches the club wallet, and it starts again at ₹100 Cr the next day.
 import * as fs from "fs";
 import * as path from "path";
@@ -17,6 +18,13 @@ export const TOUR_OVERS = 20;
 export const START_BUDGET_L = 10_000; // ₹100 Cr, in lakhs
 export const SYSTEM_BUDGETS_L = [10_000, 13_000, 15_000];
 export const NRR_REWARD_L = 1_000; // ₹10 Cr for each 1.0 of net run rate
+/**
+ * The player data the challenges and runs belong to. A day's challenges or a player's run saved under another
+ * value (or none) is replaced, so changing this restarts the day's tournament for everyone. "2023-26": the
+ * pool became the 2023–26 era only (2026-12-13).
+ */
+export const TOUR_REV = "2023-26";
+export const MAX_TRIES = 3; // tries at each challenge: a loss, a tie or a match left uses one
 
 let _prices: Prices | null = null;
 /** The tournament price table in lakhs, functions/tournament_prices.json (written by buildTournamentPrices.js). */
@@ -28,7 +36,10 @@ export function tourPrices(): Prices {
   return _prices;
 }
 
-/** The market players at their tournament prices (the roles and stats come from `w`, the online data). */
+/**
+ * The tournament pool: the 2023–26 era's players (the keys of the price table) at their tournament prices.
+ * Roles and keeper flags come from `w`, the online data, which takes them from the 2023–26 era.
+ */
 export const tourRules = (w: World) => new ClubRules(tourPrices(), w);
 
 /** Lower-case parts of the stadium names (lib/stadiums.dart, featuredStadiums). The app finds the ground by these. */
@@ -100,6 +111,7 @@ export type TourStatus = "open" | "playing" | "out" | "champion";
 /** One player's tournament day: `stage` is the next (or current) challenge, `budgetL` the purse for it. */
 export interface TourState {
   day: string;
+  rev: string; // TOUR_REV
   stage: number;
   budgetL: number;
   status: TourStatus;
@@ -108,15 +120,18 @@ export interface TourState {
 }
 
 export const freshTour = (day: string): TourState =>
-  ({ day, stage: 0, budgetL: START_BUDGET_L, status: "open", xi: [], results: [] });
+  ({ day, rev: TOUR_REV, stage: 0, budgetL: START_BUDGET_L, status: "open", xi: [], results: [] });
 
-/** The stored state, or a fresh one when it belongs to another day (the purse resets at IST midnight). */
+/**
+ * The stored state, or a fresh one when it belongs to another day (the purse resets at IST midnight) or to
+ * other player data (TOUR_REV).
+ */
 export function rollTour(raw: Partial<TourState> | undefined, today: string): TourState {
-  if (!raw || raw.day !== today) return freshTour(today);
+  if (!raw || raw.day !== today || raw.rev !== TOUR_REV) return freshTour(today);
   const status = (["open", "playing", "out", "champion"] as TourStatus[]).includes(raw.status as TourStatus) ?
     raw.status as TourStatus : "open";
   return {
-    day: today, stage: Math.max(0, Math.min(STAGES, Number(raw.stage ?? 0))),
+    day: today, rev: TOUR_REV, stage: Math.max(0, Math.min(STAGES, Number(raw.stage ?? 0))),
     budgetL: Math.max(0, Math.round(Number(raw.budgetL ?? START_BUDGET_L))), status,
     xi: Array.isArray(raw.xi) ? raw.xi.map(String) : [],
     results: Array.isArray(raw.results) ? raw.results as TourResult[] : [],
@@ -239,6 +254,15 @@ export function scoreBlocker(mine: Inns, theirs: Inns, batFirst: boolean, overs:
 
 const fmtInns = (i: Inns) => `${i.runs}/${i.wickets}`;
 
+/** Tries used at challenge `stage`: every match played or left there. */
+export const triesUsed = (st: TourState, stage: number) => st.results.filter((r) => r.stage === stage).length;
+
+/** The current challenge was lost, tied or left: try it again, or the run ends after the last try. */
+function failTry(st: TourState) {
+  st.xi = [];
+  st.status = triesUsed(st, st.stage) >= MAX_TRIES ? "out" : "open";
+}
+
 /** Records a finished match of the current challenge in `st`. */
 export function settle(st: TourState, mine: Inns, theirs: Inns, overs: number, summary: MatchSummary | null = null) {
   const won = mine.runs > theirs.runs, tied = mine.runs === theirs.runs;
@@ -248,11 +272,11 @@ export function settle(st: TourState, mine: Inns, theirs: Inns, overs: number, s
     stage: st.stage, won, tied, left: false, nrr, earnedL, score: `${fmtInns(mine)} v ${fmtInns(theirs)}`,
     ...(summary ? { summary } : {}),
   });
-  st.xi = [];
   if (!won) {
-    st.status = "out";
+    failTry(st);
     return;
   }
+  st.xi = [];
   st.budgetL += earnedL;
   st.stage++;
   st.status = st.stage >= STAGES ? "champion" : "open";
@@ -272,10 +296,12 @@ export const rankKey = (wins: number, avgNrr: number) => wins * 1000 + avgNrr;
 /**
  * The leaderboard line for a run, or null: a player is on the board once they have played all three
  * challenges (won the first two, then played the third, won or lost), ranked by wins (3 before 2), then by
- * the average of the three matches' net run rates. A match left unfinished keeps the player off it.
+ * the average of the three matches' net run rates. Each challenge counts its latest try (the win, or the
+ * last loss so far); a latest try left unfinished keeps the player off it.
  */
 export function boardEntry(st: TourState, name: string): BoardEntry | null {
-  const byStage = Array.from({ length: STAGES }, (_, i) => st.results.find((r) => r.stage === i));
+  const lastOf = (i: number) => [...st.results].reverse().find((r) => r.stage === i);
+  const byStage = Array.from({ length: STAGES }, (_, i) => lastOf(i));
   if (byStage.some((r) => !r || r.left)) return null;
   const nrrs = byStage.map((r) => r!.nrr);
   const avg = nrrs.reduce((a, b) => a + b, 0) / STAGES;
@@ -283,9 +309,8 @@ export function boardEntry(st: TourState, name: string): BoardEntry | null {
   return { name, avgNrr, nrrs, wins, rankKey: rankKey(wins, avgNrr) };
 }
 
-/** The match of the current challenge was left unfinished: it counts as a loss. */
+/** The match of the current challenge was left unfinished: it counts as a loss and uses a try. */
 export function leave(st: TourState) {
   st.results.push({ stage: st.stage, won: false, tied: false, left: true, nrr: 0, earnedL: 0, score: "" });
-  st.xi = [];
-  st.status = "out";
+  failTry(st);
 }

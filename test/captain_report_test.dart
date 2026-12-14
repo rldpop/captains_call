@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:captains_call/captain_report.dart';
 import 'package:captains_call/controller.dart';
+import 'package:captains_call/engine.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -78,6 +79,28 @@ void main() {
       for (final good in [true, false]) {
         final cats = top.where((v) => v.good == good).map((v) => v.cat).toList();
         expect(cats.toSet().length, cats.length, reason: 'one per category');
+      }
+      // No player gets a second right call, or a second wrong one.
+      for (final good in [true, false]) {
+        final seen = <String>{};
+        for (final v in r.all.where((v) => v.good == good && v.players.isNotEmpty)) {
+          expect(v.players.every(seen.contains), isFalse, reason: 'repeats ${v.players}: ${v.text}');
+          seen.addAll(v.players);
+        }
+      }
+      // A bowler called out for the wrong phase bowled under half his overs in his best phase.
+      final w = g.world;
+      for (final v in r.all.where((v) => !v.good && v.text.contains(', where his economy is'))) {
+        final b = v.players.single;
+        final inn = m.finished.firstWhere((i) => i.overHistory.any((o) => o.bowler == b));
+        final his = inn.overHistory.where((o) => o.bowler == b).toList();
+        String? best;
+        for (final ph in phaseKeys) {
+          if ((w.pmap[b]?.phase(ph).bowlBalls ?? 0) < 24) continue;
+          if (best == null || w.aiBowlerEco(b, ph) < w.aiBowlerEco(b, best)) best = ph;
+        }
+        final inBest = his.where((o) => phaseOf(o.over - 1, m.maxOvers) == best).length;
+        expect(inBest * 2, lessThan(his.length), reason: '$b bowled $inBest of ${his.length} in his best phase');
       }
       await tester.pump(const Duration(seconds: 5));
     });

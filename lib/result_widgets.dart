@@ -14,14 +14,16 @@ class PotmCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    const gold = Color(0xFFF2B705);
+    // Gold on a solid card: a see-through gold fill turns khaki over the dark green.
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final gold = dark ? p.sixLine : p.sixFg;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: gold.withValues(alpha: .12),
-        border: Border.all(color: gold.withValues(alpha: .7)),
-        borderRadius: BorderRadius.circular(12),
+        color: p.panel,
+        border: Border.all(color: p.sixLine, width: 1.5),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -34,7 +36,7 @@ class PotmCard extends StatelessWidget {
                 Text(team.isEmpty ? '⭐ PLAYER OF THE MATCH' : '⭐ PLAYER OF THE MATCH · ${team.toUpperCase()}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 10, letterSpacing: .8, fontWeight: FontWeight.w800, color: p.muted)),
+                    style: TextStyle(fontSize: 10, letterSpacing: .8, fontWeight: FontWeight.w800, color: gold)),
                 const SizedBox(height: 4),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -46,11 +48,11 @@ class PotmCard extends StatelessWidget {
                           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
                     ),
                     const SizedBox(width: 8),
-                    Text(figures, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                    Text(figures, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: gold)),
                   ],
                 ),
                 const SizedBox(height: 4),
-                Text(reason, style: const TextStyle(fontSize: 12.5, height: 1.3)),
+                Text(reason, style: TextStyle(fontSize: 12.5, height: 1.3, color: p.muted)),
               ],
             ),
           ),

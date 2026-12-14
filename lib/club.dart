@@ -18,16 +18,18 @@ const int maxBuysPerDay = 5, maxSellsPerDay = 5, maxExchangesPerDay = 5;
 
 /// Online match rewards (₹ Cr), paid by the server. Only full 20-over matches pay; 5-over matches pay nothing.
 const int rewardOvers = 20;
-const double winReward = .5, lossReward = .15; // 50 lakhs / 15 lakhs
+const double winReward = 1, lossReward = .3; // ₹1 Cr / 30 lakhs
 
 /// The allotted squad: 15 players dealt at random under these rules, and always able to field a legal XI.
 ///   roles:  1 keeper + 7 batters + 6 bowlers + 1 all-rounder ('wk', 'bat', 'bowl', 'all', as in [ClubRules.kind])
-///   prices: 1 player ₹12-15 Cr, 3 players over ₹8 and under ₹12 Cr, 11 players under ₹8 Cr ([priceTier])
+///   prices: 1 player at ₹9.5-11 Cr, 14 at ₹9 Cr or less ([priceTier]; prices run ₹5.5-20 Cr)
+///   total:  [allotTotal] ± [allotSpread], so every user starts with a squad worth about the same
 const allotRoles = ['wk', ...['bat', 'bat', 'bat', 'bat', 'bat', 'bat', 'bat'], ...['bowl', 'bowl', 'bowl', 'bowl', 'bowl', 'bowl'], 'all'];
-const allotTiers = ['top', 'mid', 'mid', 'mid', ...['low', 'low', 'low', 'low', 'low', 'low', 'low', 'low', 'low', 'low', 'low']];
+const allotTiers = ['top', ...['low', 'low', 'low', 'low', 'low', 'low', 'low', 'low', 'low', 'low', 'low', 'low', 'low', 'low']];
+const double allotTotal = 123, allotSpread = 1; // ₹ Cr: ₹122-124 Cr (ALLOT_TOTAL_L in functions/src/cc/clubRules.ts)
 
-/// Price tier of a price in ₹ Cr: 'top' 12-15, 'mid' over 8 and under 12, 'low' under 8, else 'none'.
-String priceTier(double cr) => cr >= 12 && cr <= 15 ? 'top' : (cr > 8 && cr < 12 ? 'mid' : (cr < 8 ? 'low' : 'none'));
+/// Price tier of a price in ₹ Cr: 'top' 9.5-11, 'low' 9 or less, else 'none' (tierOf in functions/src/cc/clubRules.ts).
+String priceTier(double cr) => cr <= 9 ? 'low' : (cr <= 11 ? 'top' : 'none');
 
 /// The club price table (assets/club_catalog.json, written by functions/buildClubCatalog.js): ₹ Cr by player.
 Map<String, double> clubPricesFromJson(Map<String, dynamic> j) =>
@@ -111,7 +113,7 @@ class SquadCounts {
   const SquadCounts(this.total, this.batters, this.bowlers, this.keepers);
 }
 
-/// Transfer rules on top of the squad's [World]: the online players at their card prices.
+/// Transfer rules on top of the squad's [World]: the online players at their club prices (the tournament prices).
 class ClubRules {
   final World w;
   const ClubRules(this.w);
@@ -241,7 +243,7 @@ class ClubRules {
       final t = priceTier(price(p.name));
       if (t != 'none') (pools['${kind(p.name)}:$t'] ??= []).add(p.name);
     }
-    for (var attempt = 0; attempt < 500; attempt++) {
+    for (var attempt = 0; attempt < 20000; attempt++) {
       // A random price tier for each role slot; a role with no player in that tier tries again.
       final tiers = [...allotTiers]..shuffle(r);
       final squad = <String>[];
@@ -250,7 +252,10 @@ class ClubRules {
         if (pool.isEmpty) break;
         squad.add(pool[r.nextInt(pool.length)]);
       }
-      if (squad.length == allotRoles.length && canFieldXI(squad)) return Club(squad);
+      final total = squad.fold<double>(0, (s, n) => s + price(n));
+      if (squad.length == allotRoles.length && canFieldXI(squad) && (total - allotTotal).abs() <= allotSpread) {
+        return Club(squad);
+      }
     }
     throw StateError('The market cannot fill a squad');
   }

@@ -38,10 +38,15 @@ void main() {
     expect(find.text('Tap players to add them'), findsOneWidget);
     expect(find.text('Confirm XI'), findsNothing);
 
-    // Tapping a row picks the player; their avatar joins the XI bar.
+    // Tapping a row opens the slot picker; Place by runs picks the player and their card joins the XI bar.
     final pool = g.filteredPool().where((n) => !g.takenByOpponent(n)).toList();
     await tester.tap(find.text(pool[0]));
     await tester.pumpAndSettle();
+    expect(find.text('Bat ${shortName(pool[0])} at #1'), findsOneWidget);
+    expect(find.text('Bat ${shortName(pool[0])} at #11'), findsOneWidget);
+    await tester.tap(find.text('Place by runs (#1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Place by runs (#1)'), findsNothing);
     expect(g.selected[0], [pool[0]]);
     expect(find.text('1/11'), findsNWidgets(2));
     expect(avatarOf(pool[0]), findsOneWidget); // the list row
@@ -121,7 +126,7 @@ void main() {
     await tester.tap(find.text('Batting order'));
     await tester.pumpAndSettle();
     expect(find.text('Drag to reorder · tap two to swap'), findsOneWidget);
-    expect(find.text('Open slot'), findsNWidgets(8));
+    expect(find.text('Open slot'), findsWidgets); // the list builds the ones in view
 
     // Tap two players to swap them.
     final before = List.of(g.selected[0]);
@@ -138,11 +143,78 @@ void main() {
     await tester.tap(find.byTooltip('Remove ${before[1]}'));
     await tester.pumpAndSettle();
     expect(g.selected[0], [before[2], before[0]]);
-    expect(find.text('Open slot'), findsNWidgets(9));
+    expect(g.xiSlots[1], isNull); // the order was set by hand, so the slot stays open
 
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
     expect(find.text('Open slot'), findsNothing);
+  });
+
+  testWidgets('slot picker: an open slot puts the player there and the slots before it stay open', (tester) async {
+    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
+    final pool = g.filteredPool().where((n) => !g.takenByOpponent(n)).take(5).toList();
+    for (final n in pool.take(4)) {
+      g.togglePlayer(n);
+    }
+    final four = List.of(g.selected[0]);
+    await pumpSquad(tester, g);
+    final n = pool[4];
+    await tester.tap(find.text(n));
+    await tester.pumpAndSettle();
+    expect(find.text('Bat ${shortName(n)} at #5'), findsOneWidget);
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -400));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bat ${shortName(n)} at #8'));
+    await tester.pumpAndSettle();
+    expect(g.xiSlots, [...four, null, null, null, n, null, null, null]);
+    expect(g.selected[0], [...four, n]); // the match bats them in this order
+    expect(find.text('Auto order'), findsNothing); // the order panel is closed
+
+    // The batting order shows the open slots where they are.
+    await tester.tap(find.text('Batting order'));
+    await tester.pumpAndSettle();
+    expect(find.text('Open slot'), findsWidgets);
+  });
+
+  test('slots: gaps stay, removals leave a gap, picks by runs fill around them', () {
+    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
+    final w = g.world;
+    final pool = stableSorted(g.poolSource.where((n) => !g.takenByOpponent(n) && w.priceOf(n) <= 8),
+        (a, b) => w.batKey(b).compareTo(w.batKey(a)));
+    // three different run totals, so "by runs" has one answer
+    final hi = pool.first, lo = pool.last;
+    final mid = pool.firstWhere((n) => w.batKey(n) < w.batKey(hi) && w.batKey(n) > w.batKey(lo));
+    g.addAt(lo, 9);
+    g.addAt(hi, 2);
+    expect(g.xiSlots[9], lo);
+    expect(g.xiSlots[2], hi);
+    expect(g.selected[0], [hi, lo]);
+    // by runs: just below the last player with as many runs
+    g.togglePlayer(mid);
+    expect(g.xiSlots[3], mid);
+    // a pick at a taken slot pushes the picks from there down into the next open slot
+    final x = pool.firstWhere((n) => n != hi && n != mid && n != lo);
+    g.addAt(x, 2);
+    expect(g.xiSlots.sublist(2, 5), [x, hi, mid]);
+    // ✕ leaves the slot open
+    g.removeAt(3);
+    expect(g.xiSlots[3], isNull);
+    expect(g.selected[0], [x, mid, lo]);
+    // a player tapped onto an open slot moves there
+    g.tapOrder(9);
+    g.tapOrder(0);
+    expect(g.xiSlots[0], lo);
+    expect(g.xiSlots[9], isNull);
+    // Auto-fill keeps the slots and fills the open ones; Auto order packs and sorts by runs
+    g.autoFill();
+    expect(g.selected[0].length, 11);
+    final xi = g.selected[0];
+    expect(xi.indexOf(lo) < xi.indexOf(x) && xi.indexOf(x) < xi.indexOf(mid), isTrue,
+        reason: 'the picks set by hand keep their order; new ones slot in by runs');
+    expect(g.xiSlots.contains(null), isFalse);
+    g.autoOrder();
+    expect(g.selected[0], w.orderXI(g.selected[0]));
+    expect(g.xiSlots, g.selected[0]);
   });
 
   testWidgets('country sheet filters the list, and the chip clears it', (tester) async {
@@ -185,6 +257,8 @@ void main() {
 
     final first = g.filteredPool().first;
     await tester.tap(find.text(first));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bat ${shortName(first)} at #1'));
     await tester.pumpAndSettle();
     expect(g.selected[0], [first]);
     expect(find.descendant(of: find.byType(GridView), matching: find.text('1')), findsOneWidget); // batting number

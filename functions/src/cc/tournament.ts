@@ -16,7 +16,7 @@ import { istDay } from "./clubRules";
 import { rnd } from "./world";
 import { world } from "./dataset";
 import {
-  BOARD_SIZE, BoardEntry, Challenge, Inns, TourState, boardEntry, makeChallenges, rollTour, tourRules, xiBlocker,
+  BOARD_SIZE, BoardEntry, Challenge, Inns, MAX_TRIES, TOUR_REV, TourState, boardEntry, makeChallenges, rollTour, tourRules, xiBlocker,
   scoreBlocker, settle, leave, cleanSummary,
 } from "./tournamentRules";
 
@@ -68,22 +68,30 @@ export async function clearOldTournaments(today: string): Promise<{ days: number
   return { days, states };
 }
 
-/** The day's challenges, made the first time anyone asks. The request that makes them clears earlier days. */
+/**
+ * The day's challenges, made the first time anyone asks. The request that makes them clears earlier days.
+ * Challenges made from other player data (not TOUR_REV) are made again, and that day's leaderboard cleared.
+ */
 async function challengesFor(day: string): Promise<Challenge[]> {
+  const current = (s: FirebaseFirestore.DocumentSnapshot) => s.exists && s.get("rev") === TOUR_REV;
   const snap = await dayRef(day).get();
-  if (snap.exists) return snap.data()!.challenges as Challenge[];
-  const { ch, made } = await db().runTransaction(async (tx) => {
+  if (current(snap)) return snap.data()!.challenges as Challenge[];
+  const { ch, made, replaced } = await db().runTransaction(async (tx) => {
     const s = await tx.get(dayRef(day));
-    if (s.exists) return { ch: s.data()!.challenges as Challenge[], made: false };
+    if (current(s)) return { ch: s.data()!.challenges as Challenge[], made: false, replaced: false };
     let ch: Challenge[];
     try {
       ch = makeChallenges(tourRules(world()), rnd);
     } catch (e) {
       throw new HttpsError("failed-precondition", e instanceof Error ? e.message : String(e));
     }
-    tx.set(dayRef(day), { day, challenges: ch, createdAt: FieldValue.serverTimestamp() });
-    return { ch, made: true };
+    tx.set(dayRef(day), { day, rev: TOUR_REV, challenges: ch, createdAt: FieldValue.serverTimestamp() });
+    return { ch, made: true, replaced: s.exists };
   });
+  if (replaced) {
+    await db().recursiveDelete(boardCol(day)); // the old challenges' leaderboard; the runs reset in rollTour
+    logger.info("Remade today's tournament for new player data", { day, rev: TOUR_REV });
+  }
   if (made) {
     try {
       logger.info("Cleared old tournament data", await clearOldTournaments(day));
@@ -114,7 +122,7 @@ async function withTour(req: CallableRequest, f: (st: TourState, ch: Challenge[]
     return { err, state: st };
   });
   if (err) throw new HttpsError("failed-precondition", err);
-  return { day, challenges, state, board: await topBoard(day, uid) };
+  return { day, challenges, state, maxTries: MAX_TRIES, board: await topBoard(day, uid) };
 }
 
 const int = (v: unknown) => (typeof v === "number" ? v : NaN);
@@ -125,7 +133,7 @@ const inns = (v: unknown): Inns => {
 
 /**
  * Today's challenges and the player's run. A match left unfinished (the app was closed, or the result never
- * arrived) counts as a loss here: the app only asks while no tournament match is being played.
+ * arrived) counts as a loss here and uses a try: the app only asks while no tournament match is being played.
  */
 export const tourGet = onCall(OPTS, async (req) => withTour(req, (st) => {
   if (st.status === "playing") leave(st);
@@ -138,7 +146,7 @@ export const tourStart = onCall(OPTS, async (req) => {
   const xi = Array.isArray(req.data?.xi) ? (req.data.xi as unknown[]).map(String) : [];
   return withTour(req, (st, ch) => {
     if (st.status === "playing") leave(st); // an earlier match that was never finished
-    if (st.status === "out") return "Your tournament is over for today. Come back tomorrow!";
+    if (st.status === "out") return "You have used all your tries. Your tournament is over for today. Come back tomorrow!";
     if (st.status === "champion") return "You have won all of today’s challenges. Come back tomorrow!";
     if (stage !== st.stage) return "That challenge is not open. Reload the tournament.";
     const why = xiBlocker(tourRules(world()), xi, st.budgetL, ch[st.stage]);

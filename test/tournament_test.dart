@@ -1,6 +1,7 @@
 import 'package:captains_call/club.dart';
 import 'package:captains_call/controller.dart';
 import 'package:captains_call/engine.dart';
+import 'package:captains_call/lobby_screen.dart';
 import 'package:captains_call/models.dart';
 import 'package:captains_call/screens/tournament_screen.dart';
 import 'package:captains_call/squad_screen.dart';
@@ -138,6 +139,33 @@ void main() {
     }
   }
 
+  testWidgets('home: the Daily Challenge card shows the run as soon as home opens', (tester) async {
+    final server = FakeTourServer(tourWorld)
+      ..isSignedIn = true
+      ..stage = 1
+      ..budgetL = 11500;
+    final g = GameController(eraWorlds: worlds, onlineWorld: clubWorld, clubWorld: clubWorld, tourWorld: tourWorld)
+      ..onlineAvailable = true
+      ..clubApi = server;
+    expect(g.tournament, isNull, reason: 'nothing loaded before home opens');
+    tester.view.physicalSize = const Size(1080, 4000);
+    tester.view.devicePixelRatio = 2.6;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(GameScope(
+      controller: g,
+      child: MaterialApp(theme: buildTheme(true), home: LobbyScreen(themeCtl: ThemeController(true))),
+    ));
+    await tester.pumpAndSettle();
+    expect(server.calls, contains('tourGet'));
+    expect(find.text('1 of 3 challenges completed'), findsOneWidget);
+
+    // Signing out forgets the account's run.
+    await g.signOut();
+    await tester.pumpAndSettle();
+    expect(g.tournament, isNull);
+    expect(find.text('0 of 3 challenges completed'), findsOneWidget);
+  });
+
   test('a challenge: the System’s XI from the server, the day’s stadium, 20 overs and the tournament purse', () async {
     final (g, server) = await signedIn();
     final t = g.tournament!;
@@ -148,11 +176,11 @@ void main() {
     g.setGround(4);
     expect(g.startTournament(), '');
     expect(g.phase, AppPhase.squad);
-    expect(g.world, same(tourWorld), reason: 'the market players at their tournament prices');
+    expect(g.world, same(tourWorld), reason: 'the 2023–26 players at their tournament prices');
     expect(g.selected[1].toSet(), (server.challenges[0]['xi'] as List).toSet());
     expect(g.aiName, 'Royal Strikers');
     expect(g.overs, 20);
-    expect(clubWorld.venues[g.groundIdx].name.toLowerCase(), contains('wankhede'));
+    expect(tourWorld.venues[g.groundIdx].name.toLowerCase(), contains('wankhede'));
     expect(g.purse, 100);
     expect(g.poolSource.length, tourWorld.players.length);
     expect(g.poolSource.where(g.takenByOpponent).length, 11);
@@ -173,7 +201,9 @@ void main() {
   test('tournament prices are worked out from the stats as vs System prices an era, not the card prices', () {
     // functions/buildTournamentPrices.js writes the table; it must match World's own pricing of these players.
     final own = World(Dataset(tourWorld.players, tourWorld.venues, tourWorld.leaguePar));
-    expect(tourWorld.price.keys.toSet(), clubWorld.price.keys.toSet(), reason: 'the 227 market players');
+    final modern = worlds[defaultEra].players.map((p) => p.name).toSet();
+    expect(tourWorld.price.keys.toSet(), modern, reason: 'the 2023–26 era players only');
+    expect(clubWorld.price.keys.toSet().containsAll(modern), isTrue, reason: 'all of them market players');
     for (final n in tourWorld.price.keys) {
       expect(tourWorld.priceOf(n), own.priceOf(n), reason: n);
     }
@@ -323,6 +353,9 @@ void main() {
       expect(find.text('+2.512'), findsOneWidget);
       expect(find.text('A Very Long Team Name Indeed (you)'), findsOneWidget);
       expect(find.text('-0.250'), findsOneWidget);
+      expect(find.text('WINS'), findsOneWidget);
+      expect(find.text('🏆 3/3'), findsOneWidget);
+      expect(find.text('2/3'), findsOneWidget);
       await tester.tap(find.byTooltip('How the leaderboard works'));
       await tester.pumpAndSettle();
       expect(find.textContaining('won all three (🏆) come first'), findsOneWidget);
@@ -398,7 +431,7 @@ void main() {
       child: MaterialApp(theme: buildTheme(true), home: const SquadScreen()),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('🏆 vs Royal Strikers (₹100 Cr XI) · win to unlock challenge 2'), findsOneWidget);
+    expect(find.text('🏆 vs Royal Strikers (₹100 Cr XI) · win to unlock challenge 2 · try 1 of 3'), findsOneWidget);
     await tester.tap(find.text('Confirm XI').first);
     await tester.pumpAndSettle();
     expect(find.text('Lock your XI for challenge 1?'), findsOneWidget);

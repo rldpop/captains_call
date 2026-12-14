@@ -55,14 +55,16 @@ void main() {
       }
     });
 
-    test('allotment: 1 WK, 7 BAT, 6 BOWL, 1 AR; 1 at ₹12-15 Cr, 3 at ₹8-12 Cr, 11 under ₹8 Cr', () {
+    test('allotment: 1 WK, 7 BAT, 6 BOWL, 1 AR; 1 at ₹9.5-11 Cr, 14 at ₹9 Cr or less; worth ₹122-124 Cr', () {
       final seen = <String>{};
       for (var seed = 0; seed < 50; seed++) {
         final c = rules.allot(random: Random(seed));
         expect(c.squad.length, squadMin);
         expect(c.squad.toSet().length, c.squad.length);
         expect(count(c.squad.map(rules.kind)), {'wk': 1, 'bat': 7, 'bowl': 6, 'all': 1});
-        expect(count(c.squad.map((n) => priceTier(w.priceOf(n)))), {'top': 1, 'mid': 3, 'low': 11});
+        expect(count(c.squad.map((n) => priceTier(w.priceOf(n)))), {'top': 1, 'low': 14});
+        final total = c.squad.fold<double>(0, (s, n) => s + w.priceOf(n));
+        expect(total, inInclusiveRange(allotTotal - allotSpread, allotTotal + allotSpread));
         expect(rules.canFieldXI(c.squad), isTrue);
         final n = rules.counts(c.squad);
         expect(n.batters, greaterThanOrEqualTo(minBatters));
@@ -70,7 +72,8 @@ void main() {
         expect(n.keepers, 1);
         seen.addAll(c.squad);
       }
-      expect(seen.length, greaterThan(100), reason: 'dealt from the whole market');
+      final dealable = w.players.where((p) => priceTier(w.priceOf(p.name)) != 'none').length;
+      expect(seen.length, greaterThan(dealable * .6), reason: 'dealt from every player the bands allow');
     });
 
     test('no starting money: nothing can be bought until earned', () {

@@ -117,6 +117,32 @@ void main() {
     expect(find.text('Only 0 of your 0 players match the game data.'), findsOneWidget);
   });
 
+  testWidgets('Play with a friend: a card to create a room and code tiles to join one', (tester) async {
+    await pumpHome(tester);
+    await tapText(tester, 'Play Online');
+    await tapText(tester, 'Sign in with Google');
+    await tapText(tester, '🤝 Play with a friend');
+
+    expect(find.text('Create a room'), findsOneWidget);
+    expect(find.text('${g.overs} overs · ${g.onlineWorld.venues[g.onlineGroundIdx].name}'), findsOneWidget);
+    expect(find.text('Join with a code'), findsOneWidget);
+    Finder joinBtn() => find.widgetWithText(FilledButton, 'Join room');
+    expect(tester.widget<FilledButton>(joinBtn()).onPressed, isNull);
+
+    // Typing fills the tiles in capitals; only a full code enables Join.
+    final codeField = find.descendant(of: find.byType(BottomSheet), matching: find.byType(TextField));
+    await tester.enterText(codeField, 'k7m');
+    await tester.pump();
+    expect(find.text('K'), findsOneWidget);
+    expect(find.text('7'), findsOneWidget);
+    expect(find.text('M'), findsOneWidget);
+    expect(tester.widget<FilledButton>(joinBtn()).onPressed, isNull);
+    await tester.enterText(codeField, 'K7MQ2');
+    await tester.pump();
+    expect(find.text('Q'), findsOneWidget);
+    expect(tester.widget<FilledButton>(joinBtn()).onPressed, isNotNull);
+  });
+
   testWidgets('Menu: theme, sign in and out, How to play', (tester) async {
     await pumpHome(tester);
     await tester.tap(find.byTooltip('Menu'));
@@ -136,7 +162,7 @@ void main() {
     // Sign out asks first.
     await tapText(tester, 'Sign out');
     expect(find.text('Sign out?'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Sign out'));
+    await tester.tap(find.text('Sign out').last);
     await tester.pumpAndSettle();
     expect(server.isSignedIn, isFalse);
     expect(g.clubOrNull, isNull);

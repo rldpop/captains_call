@@ -78,9 +78,10 @@ const defaultEra = 2;
 class GameController extends ChangeNotifier {
   GameController({required this.eraWorlds, required this.onlineWorld, World? clubWorld, World? tourWorld})
       : clubWorld = clubWorld ?? onlineWorld,
-        // Without the table, the same prices worked out here (never the card prices, which the server refuses).
-        tourWorld = tourWorld ?? World(Dataset((clubWorld ?? onlineWorld).players, (clubWorld ?? onlineWorld).venues,
-            (clubWorld ?? onlineWorld).leaguePar));
+        // Without the table, the 2023–26 players at the same prices worked out here (never the card prices,
+        // which the server refuses).
+        tourWorld = tourWorld ?? World(Dataset(eraWorlds[defaultEra].players, (clubWorld ?? onlineWorld).venues,
+            eraWorlds[defaultEra].leaguePar));
 
   /// One World per entry of [eras]; used by Quick Play.
   final List<World> eraWorlds;
@@ -92,8 +93,8 @@ class GameController extends ChangeNotifier {
   /// the Transfer Market and My Club matches use this, on the vs System stadiums.
   final World clubWorld;
 
-  /// Daily Challenge: the same market players as [clubWorld], at their tournament prices
-  /// (assets/tournament_prices.json), worked out from the stats as vs System prices an era.
+  /// Daily Challenge: the 2023–26 era's players on their 2023–26 stats, at their tournament prices
+  /// (assets/tournament_prices.json), worked out from those stats as vs System prices an era.
   final World tourWorld;
 
   /// The Quick Play era. It changes only Quick Play: never the user's squad.
@@ -196,8 +197,9 @@ class GameController extends ChangeNotifier {
     if (autoOn) return;
     final m = Milestone(e.batter, mark, runs, balls, fours, sixes);
     _msT?.cancel();
-    // let the ball's own flash / six effect play first
-    _msT = Timer(Duration(milliseconds: e.runs == 6 ? 1050 : 650), () {
+    // after the ball's own banner; the over waits for the card ([pauseAfter])
+    _holdMs = milestoneMs + 100;
+    _msT = Timer(Duration(milliseconds: ballMs), () {
       milestone = m;
       msSeq++;
       Sounds.instance.play(mark >= 100 ? Sfx.century : Sfx.fifty);
@@ -395,6 +397,7 @@ class GameController extends ChangeNotifier {
   /// Signed out: forget the account's club, so nothing of it shows until the next account's arrives.
   void forgetClub() {
     _club = null;
+    tournament = null;
     _clubUid = null;
     wallet = Wallet();
     clubError = '';
@@ -428,6 +431,7 @@ class GameController extends ChangeNotifier {
       return;
     }
     await loadClub();
+    await loadTournament(); // the home page's Daily Challenge card
   }
 
   /// Buys [n] into the squad. Returns an error, or '' on success.
@@ -655,7 +659,10 @@ class GameController extends ChangeNotifier {
     final r = t?.resultOf(stage);
     if (t == null || r == null || r.left) return '';
     if (!r.won) {
-      return '${r.tied ? 'A tie is not a win' : 'You lost'}: your tournament is over for today. '
+      final left = t.canPlay && t.stage == stage ? t.triesLeft : 0;
+      final what = r.tied ? 'A tie is not a win' : 'You lost';
+      if (left > 0) return '$what. $left ${left == 1 ? 'try' : 'tries'} left at this challenge: tap Retry.';
+      return '$what: that was your last try, so your tournament is over for today. '
           'New challenges at midnight (India time).';
     }
     final gain = 'NRR ${r.nrrText} × ₹10 Cr = +${fmtMoney(r.earned)}';
@@ -681,8 +688,21 @@ class GameController extends ChangeNotifier {
     _lobbyOvers = _lobbyGround = null;
   }
 
-  /// Leaving now would end today's tournament run.
+  /// Leaving now counts as a loss and uses a try.
   bool get tourLeaveLoses => tourMode && _tourPlaying && !(match?.done ?? false);
+
+  /// The tournament match just ended in a loss with tries left: the result panel offers Retry.
+  bool get tourCanRetry {
+    final t = tournament, c = tourChallenge;
+    return tourMode && (match?.done ?? false) && t != null && c != null && t.isRetry && t.stage == c.stage;
+  }
+
+  /// Plays the same challenge again from the result panel: back to the squad screen for a new XI.
+  void retryTournament() {
+    if (!tourCanRetry) return;
+    backToLobby();
+    startTournament();
+  }
 
   // ===================== online =====================
   Map<String, dynamic> _mp(dynamic v) => v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
@@ -1039,14 +1059,14 @@ class GameController extends ChangeNotifier {
         if (locked) return;
         autoFill();
         if (world.validate(selected[0], budget: false).isEmpty) {
-          _flash('⏱ Time up — your XI was completed and locked automatically.', 'four', 2400);
+          _flash('⏱ Time up — your XI was completed and locked automatically.', 'info', 2400);
           lockSquad();
         } else {
           _callTimeout(_oppKey); // can't make a legal XI here: the server picks one
         }
         return;
       case 'toss':
-        _flash('⏱ Time up — you bat first.', 'four', 2200);
+        _flash('⏱ Time up — you bat first.', 'info', 2200);
         chooseToss('bat');
         return;
     }
@@ -1055,15 +1075,15 @@ class GameController extends ChangeNotifier {
     switch (_turnType) {
       case 'openers':
         if (openerChosen.length != 2) openerChosen = [m.inn.bat[0], m.inn.bat[1]];
-        _flash('⏱ Time up — openers picked automatically.', 'four', 2200);
+        _flash('⏱ Time up — openers picked automatically.', 'info', 2200);
         confirmOpeners();
       case 'batter':
         final opts = batterOpts ?? m.inn.remaining;
         if (opts.isEmpty) return;
-        _flash('⏱ Time up — ${opts.first} sent in automatically.', 'four', 2200);
+        _flash('⏱ Time up — ${opts.first} sent in automatically.', 'info', 2200);
         chooseBatter(opts.first);
       case 'replan':
-        _flash('⏱ Time up — bowling ${bowlPlans[selBowlPlan]} for the rest of the over.', 'four', 2200);
+        _flash('⏱ Time up — bowling ${bowlPlans[selBowlPlan]} for the rest of the over.', 'info', 2200);
         confirmReplan();
       case 'over':
         if (userBowling && selBowler == null) {
@@ -1071,7 +1091,7 @@ class GameController extends ChangeNotifier {
           return;
         }
         _flash(userBowling ? '⏱ Time up — $selBowler bowls ($selBowlPlan).' : '⏱ Time up — batting $selBatPlan.',
-            'four', 2200);
+            'info', 2200);
         playOver();
     }
   }
@@ -1106,7 +1126,7 @@ class GameController extends ChangeNotifier {
     };
     final msg = '⏱ $who ran out of time — $what.';
     if (phase != AppPhase.game) onlineStatus = msg;
-    _flash(msg, 'four', 2200);
+    _flash(msg, 'info', 2200);
   }
 
   // ===================== online connection =====================
@@ -1231,7 +1251,7 @@ class GameController extends ChangeNotifier {
       overSummary = '${over - 1}.$legal  $bowler to ${e.batter} — ${ballText(e)}';
       _flashFor(e);
       _n();
-      await _wait(e.wicket ? wicketMs : ballMs);
+      await _wait(e.wicket ? wicketMs : pauseAfter);
       if (gen != _gen) {
         _animating = false;
         return;
@@ -1287,27 +1307,48 @@ class GameController extends ChangeNotifier {
     if (e.runs.isOdd) s.swap();
   }
 
+  /// The ball's banner and effects, all over before the next ball ([pauseAfter] waits for them): a
+  /// slim FOUR or SIX pill for one ball gap (not in autoplay, where it would only flicker), the stumps
+  /// effect and a WICKET banner for [wicketMs], and NO BALL for one gap.
+  ///
+  /// The full-screen six effect (effects.dart, kind 'six') is kept but no longer played: the pill does
+  /// its job without holding up the next ball.
   void _flashFor(BallEvent e) {
     if (e.outcome == 'noBall') {
-      _flash('NO BALL! FREE HIT next ball', 'fhf', 1600);
+      _flash('NO BALL! FREE HIT next ball', 'fhf', bannerMs);
       _buzz(e);
       return;
     }
-    if ((e.wicket || e.runs == 6) && !autoOn) {
-      if (!AppSettings.instance.reducedMotion) {
+    if (e.wicket || e.runs == 6) {
+      if (!autoOn) Sounds.instance.play(e.wicket ? Sfx.wicket : Sfx.six);
+      if (e.wicket && !autoOn && !AppSettings.instance.reducedMotion) {
         fxSeq++;
-        fxKind = e.wicket ? 'wkt' : 'six';
+        fxKind = 'wkt';
       }
-      Sounds.instance.play(e.wicket ? Sfx.wicket : Sfx.six);
     }
-    if (e.wicket || e.runs == 4 || e.runs == 6) {
-      _flash(
-        '${e.freeHit ? 'FREE HIT · ' : ''}${e.wicket ? 'WICKET! ' : e.runs == 6 ? 'SIX! ' : 'FOUR! '}${e.batter}${e.wicket ? '  ${e.how}' : ''}',
-        e.wicket ? 'wkt' : (e.runs == 6 ? 'six' : 'four'),
-        1400,
-      );
+    if (e.wicket) {
+      _flash('${e.freeHit ? 'FREE HIT · ' : ''}WICKET! ${e.batter}  ${e.how}', 'wkt', wicketMs - 200);
+      _buzz(e);
+    } else if (e.runs == 4 || e.runs == 6) {
+      if (!autoOn) _flash('${e.freeHit ? 'FREE HIT · ' : ''}${e.runs == 6 ? 'SIX' : 'FOUR'} · ${e.batter}',
+          e.runs == 6 ? 'six' : 'four', bannerMs);
       _buzz(e);
     }
+  }
+
+  /// How long a banner stays up: one ball gap less the 200 ms it takes to fade out, so it has gone
+  /// when the next ball lands.
+  int get bannerMs => max(150, ballMs - 200);
+
+  /// The milestone card's own length (milestone_popup.dart), during which no ball is bowled.
+  static const milestoneMs = 1500;
+  int _holdMs = 0; // extra pause after this ball, set when it brings a milestone
+
+  /// The pause after a ball that is not a wicket: one ball gap, plus the milestone card if one is due.
+  int get pauseAfter {
+    final h = _holdMs;
+    _holdMs = 0;
+    return ballMs + h;
   }
 
   BallEvent _ev(dynamic j) {
@@ -1409,14 +1450,14 @@ class GameController extends ChangeNotifier {
 
   /// Online / club: complete the XI from the fixed pool only (keeper, 5 bowlers).
   void _autoFillOnline() {
-    final sel = selected[0];
+    List<String> get() => selected[0];
     final rest =
-        stableSorted(poolSource.where((n) => !sel.contains(n)), (a, b) => world.priceOf(b).compareTo(world.priceOf(a)));
+        stableSorted(poolSource.where((n) => !get().contains(n)), (a, b) => world.priceOf(b).compareTo(world.priceOf(a)));
     void add(String n) {
-      if (sel.length < 11 && !sel.contains(n)) sel.add(n);
+      if (get().length < 11 && !get().contains(n)) _placeByRuns(n);
     }
 
-    if (!sel.any(world.isKeeper)) {
+    if (!get().any(world.isKeeper)) {
       for (final n in rest) {
         if (world.isKeeper(n)) {
           add(n);
@@ -1425,14 +1466,14 @@ class GameController extends ChangeNotifier {
       }
     }
     for (final n in rest) {
-      if (sel.where(world.canBowl).length >= 5) break;
+      if (get().where(world.canBowl).length >= 5) break;
       if (world.canBowl(n)) add(n);
     }
     for (final n in rest) {
       add(n);
     }
     swapIdx = null;
-    sqMsg = sel.length < 11 ? 'Your squad cannot fill a legal XI.' : '';
+    sqMsg = get().length < 11 ? 'Your squad cannot fill a legal XI.' : '';
     _reorder();
     _n();
   }
@@ -1494,6 +1535,48 @@ class GameController extends ChangeNotifier {
 
   void _reorder() {
     if (!manualOrd && selected[0].length > 1) selected[0] = world.orderXI(selected[0]);
+  }
+
+  List<String?>? _slots;
+
+  /// The XI by batting slot, 11 long: null is an open slot. Picks can leave open slots between them;
+  /// [selected] holds the same players in the same order with the open slots closed up, which is the
+  /// batting order the match uses. When [selected] changes some other way, the slots follow it, packed.
+  List<String?> get xiSlots {
+    final xi = selected[0];
+    final s = _slots;
+    if (!locked && s != null && listEquals(s.whereType<String>().toList(), xi)) return s;
+    return _slots = [for (int i = 0; i < 11; i++) i < xi.length ? xi[i] : null];
+  }
+
+  void _setSlots(List<String?> s) {
+    _slots = s;
+    selected[0] = s.whereType<String>().toList();
+  }
+
+  /// Puts [n] at slot [i]; if it is taken, the picks from [i] move down into the next open slot, or,
+  /// with none below, the picks above move up into the nearest open one.
+  static void _insertAt(List<String?> s, int i, String n) {
+    if (s[i] != null) {
+      final j = s.indexOf(null, i);
+      s.removeAt(j >= 0 ? j : s.lastIndexOf(null, i));
+      s.insert(i, null);
+    }
+    s[i] = n;
+  }
+
+  /// The slot (0-based) that [_placeByRuns] would give [n].
+  int runsSlot(String n) {
+    final r = world.batKey(n);
+    return min(xiSlots.lastIndexWhere((x) => x != null && x != n && world.batKey(x) >= r) + 1, 10);
+  }
+
+  /// Puts [n], just picked, into the XI by runs: just below the last player with as many or more.
+  /// Everyone else keeps their slot, so an order the user set by hand stays as it was.
+  void _placeByRuns(String n) {
+    final s = List.of(xiSlots);
+    _insertAt(s, runsSlot(n), n);
+    _setSlots(s);
   }
 
   void setQuery(String v) {
@@ -1578,65 +1661,90 @@ class GameController extends ChangeNotifier {
     _n();
   }
 
+  /// Why [n] can't join the XI now, or '' when they can.
+  String pickBlocker(String n) {
+    if (selected[1].contains(n)) return '$n is already in the other XI.';
+    if (selected[0].length >= 11) return 'An XI has exactly 11 players. Untick someone first.';
+    if (!poolLimited && world.teamCost([...selected[0], n]) > purse + 1e-9) {
+      return 'Adding $n would exceed the ₹${fmtCr(purse)} Cr team budget.';
+    }
+    return '';
+  }
+
+  /// Adds [n] by runs, or takes them out if they're already in.
   void togglePlayer(String n) {
     if (locked) return;
-    final sel = selected[0];
     swapIdx = null;
-    if (sel.contains(n)) {
-      sel.remove(n);
-      sqMsg = '';
-      _reorder();
-      _n();
+    if (selected[0].contains(n)) {
+      final s = List.of(xiSlots);
+      s[s.indexOf(n)] = null;
+      _clearSlot(s);
       return;
     }
-    if (selected[1].contains(n)) {
-      sqMsg = '$n is already in the other XI.';
-    } else if (sel.length >= 11) {
-      sqMsg = 'An XI has exactly 11 players. Untick someone first.';
-    } else if (!poolLimited && world.teamCost([...sel, n]) > purse + 1e-9) {
-      sqMsg = 'Adding $n would exceed the ₹${fmtCr(purse)} Cr team budget.';
-    } else {
-      sel.add(n);
-      sqMsg = '';
-      _reorder();
+    sqMsg = pickBlocker(n);
+    if (sqMsg.isEmpty) _placeByRuns(n);
+    _n();
+  }
+
+  /// Puts [n] at batting slot [i] (0-based), as the user chose it. The other picks keep their slots, so
+  /// the open ones before [i] stay open; if [i] is taken, the picks from there move down to the next
+  /// open slot (or up, when none is open below).
+  void addAt(String n, int i) {
+    if (locked || selected[0].contains(n) || i < 0 || i > 10) return;
+    swapIdx = null;
+    sqMsg = pickBlocker(n);
+    if (sqMsg.isEmpty) {
+      final s = List.of(xiSlots);
+      _insertAt(s, i, n);
+      _setSlots(s);
+      manualOrd = true;
     }
     _n();
   }
 
+  /// Removes the player at slot [i]; with an order set by hand the slot stays open.
   void removeAt(int i) {
-    if (locked || i >= selected[0].length) return;
-    selected[0].removeAt(i);
+    if (locked || i < 0 || i > 10 || xiSlots[i] == null) return;
+    final s = List.of(xiSlots);
+    s[i] = null;
     swapIdx = null;
+    _clearSlot(s);
+  }
+
+  void _clearSlot(List<String?> s) {
+    _setSlots(manualOrd ? s : [...s.whereType<String>(), for (final x in s) if (x == null) null]);
     sqMsg = '';
-    _reorder();
     _n();
   }
 
+  /// Tap a player, then another player or an open slot: the two swap (a player tapped onto an open slot
+  /// moves there).
   void tapOrder(int i) {
-    if (locked) return;
+    if (locked || i < 0 || i > 10) return;
+    final s = List.of(xiSlots);
     if (swapIdx == null) {
-      swapIdx = i;
+      if (s[i] != null) swapIdx = i;
     } else if (swapIdx == i) {
       swapIdx = null;
     } else {
       final a = swapIdx!;
-      final l = selected[0];
-      final t = l[a];
-      l[a] = l[i];
-      l[i] = t;
+      final t = s[a];
+      s[a] = s[i];
+      s[i] = t;
+      _setSlots(s);
       manualOrd = true;
       swapIdx = null;
     }
     _n();
   }
 
-  /// Drag-and-drop: move the player at [from] to position [to].
+  /// Drag-and-drop: move the slot at [from] to position [to]; the slots between shift by one.
   void moveInOrder(int from, int to) {
-    if (locked || from == to) return;
-    final l = selected[0];
-    if (from < 0 || from >= l.length || to < 0 || to >= l.length) return;
-    final x = l.removeAt(from);
-    l.insert(to, x);
+    if (locked || from == to || from < 0 || from > 10 || to < 0 || to > 10) return;
+    final s = List.of(xiSlots);
+    final x = s.removeAt(from);
+    s.insert(to, x);
+    _setSlots(s);
     manualOrd = true;
     swapIdx = null;
     _n();
@@ -1656,9 +1764,18 @@ class GameController extends ChangeNotifier {
       _autoFillOnline();
       return;
     }
+    final before = List.of(xiSlots);
     final r = world.completeXIFull(selected, 0, budget: purse);
-    selected[0] = r.xi;
-    _reorder();
+    if (manualOrd) {
+      // keep the user's slots (and open ones) for the picks that stay, and slot each new one in by runs
+      _setSlots([for (final n in before) n != null && r.xi.contains(n) ? n : null]);
+      for (final n in r.xi) {
+        if (!before.contains(n)) _placeByRuns(n);
+      }
+    } else {
+      selected[0] = r.xi;
+      _reorder();
+    }
     swapIdx = null;
     sqMsg = r.dropped > 0
         ? 'Auto-fill removed ${r.dropped} of your most expensive pick${r.dropped > 1 ? 's' : ''} to fit the purse and squad rules.'
@@ -1915,6 +2032,18 @@ class GameController extends ChangeNotifier {
     _n();
   }
 
+  /// Shield tail is offered only when exactly one batter at the crease is a tail-ender: with two
+  /// batters (or all-rounders), or two tail-enders, there is no one to shield.
+  bool get shieldUseful {
+    final s = match?.inn;
+    if (s == null) return false;
+    return world.isTail(s.striker) != world.isTail(s.non);
+  }
+
+  /// The batting plan the over is played with: a Shield tail left selected from an earlier over plays
+  /// as Balanced once the card is hidden.
+  String get batPlanNow => selBatPlan == 'shield' && !shieldUseful ? 'balanced' : selBatPlan;
+
   void setBatPlan(String v) {
     selBatPlan = v;
     _n();
@@ -1977,7 +2106,7 @@ class GameController extends ChangeNotifier {
         }
         await _call(() => Backend.ccOver(matchId!, selBowlPlan, bowler: selBowler));
       } else {
-        await _call(() => Backend.ccOver(matchId!, selBatPlan));
+        await _call(() => Backend.ccOver(matchId!, batPlanNow));
       }
       return;
     }
@@ -1993,7 +2122,7 @@ class GameController extends ChangeNotifier {
       bowlPlan = selBowlPlan;
       batPlan = aiChoice(false).plan;
     } else {
-      batPlan = selBatPlan;
+      batPlan = batPlanNow;
       final c = aiChoice(true);
       bowler = oppBowler ?? c.bowler; // the bowler it named after the last over
       bowlPlan = c.plan;
@@ -2156,7 +2285,7 @@ class GameController extends ChangeNotifier {
         continue;
       }
       _n();
-      await _wait(d);
+      await _wait(pauseAfter);
       if (gen != _gen) return;
     }
   }
@@ -2299,26 +2428,7 @@ class GameController extends ChangeNotifier {
     overSummary = '${ctx.overIdx}.${ctx.legalThis}  ${ctx.bowler} to ${e.batter} — ${ballText(e)}';
     final bx = match?.inn.batStats[e.batter];
     if (bx != null) _checkMilestone(e, bx.runs, bx.balls, bx.fours, bx.sixes);
-    if (e.outcome == 'noBall') {
-      _flash('NO BALL! FREE HIT next ball', 'fhf', 1600);
-      _buzz(e);
-      return;
-    }
-    if ((e.wicket || e.runs == 6) && !autoOn) {
-      if (!AppSettings.instance.reducedMotion) {
-        fxSeq++;
-        fxKind = e.wicket ? 'wkt' : 'six';
-      }
-      Sounds.instance.play(e.wicket ? Sfx.wicket : Sfx.six);
-    }
-    if (e.wicket || e.runs == 4 || e.runs == 6) {
-      _flash(
-        '${e.freeHit ? 'FREE HIT · ' : ''}${e.wicket ? 'WICKET! ' : e.runs == 6 ? 'SIX! ' : 'FOUR! '}${e.batter}${e.wicket ? '  ${e.how}' : ''}',
-        e.wicket ? 'wkt' : (e.runs == 6 ? 'six' : 'four'),
-        1400,
-      );
-      _buzz(e);
-    }
+    _flashFor(e);
   }
 
   void _finishOver(OverCtx ctx) {

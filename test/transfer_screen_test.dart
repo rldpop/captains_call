@@ -31,14 +31,14 @@ void main() {
     expect(find.text('Sign in to open your club'), findsOneWidget);
     await tester.tap(find.text('Sign in with Google'));
     await tester.pumpAndSettle();
-    expect(server.calls, ['clubGet']);
+    expect(server.calls, ['clubGet', 'tourGet'], reason: 'the club, then today\'s tournament for the home page');
     expect(find.text('My Squad ($squadMin)'), findsOneWidget);
     expect(balance('₹0 L'), findsOneWidget); // balance starts at zero
     expect(find.text('Your squad for online and My Club matches'), findsOneWidget);
-    // The allotted squad is listed with its card prices: one ₹12-15 Cr player, three at ₹8-12 Cr.
+    // The allotted squad is listed with its prices: one ₹9.5-11 Cr player, the rest ₹9 Cr or less.
     final allotted = g.club.squad.toList();
     expect(allotted.where((n) => priceTier(clubWorld.priceOf(n)) == 'top').length, 1);
-    expect(allotted.where((n) => priceTier(clubWorld.priceOf(n)) == 'mid').length, 3);
+    expect(allotted.where((n) => priceTier(clubWorld.priceOf(n)) == 'low').length, 14);
     expect(find.text(fmtMoney(clubWorld.priceOf(allotted.first))), findsWidgets);
 
     // The Quick Play era does not change the squad, or the players the market offers.
@@ -59,7 +59,7 @@ void main() {
     final before = g.club.squad.toList();
     await tester.tap(find.text('Pick').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Exchange'));
+    await tester.tap(find.text('Exchange').last);
     await tester.pumpAndSettle();
     expect(server.calls.last, 'clubExchange');
     expect(server.exchanges, 1);
@@ -78,9 +78,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Price ↑').last);
     await tester.pumpAndSettle();
+    // The cheapest player who is not a keeper: selling a second keeper back would break the keeper quota.
+    final target = (clubWorld.price.keys.where((n) => !g.club.owns(n) && !clubWorld.isKeeper(n)).toList()
+          ..sort((a, b) => clubWorld.priceOf(a).compareTo(clubWorld.priceOf(b))))
+        .first;
+    await tester.enterText(find.byType(TextField), target);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Buy').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Buy').last); // confirm dialog
+    await tester.tap(find.text('Buy').last); // confirm dialog
     await tester.pumpAndSettle();
     expect(server.calls.last, 'clubBuy');
     final bought = g.club.squad.last;
@@ -94,7 +100,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sell').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Sell').last);
+    await tester.tap(find.text('Sell').last);
     await tester.pumpAndSettle();
     expect(server.calls.last, 'clubSell');
     expect(g.club.owns(bought), isFalse);

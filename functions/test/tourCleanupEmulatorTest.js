@@ -7,6 +7,7 @@ const assert = require("assert");
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore } = require("firebase-admin/firestore");
 const { istDay } = require("../lib/cc/clubRules.js");
+const { TOUR_REV } = require("../lib/cc/tournamentRules.js");
 
 const PROJECT = "demo-captains";
 initializeApp({ projectId: PROJECT });
@@ -47,7 +48,7 @@ const exists = async (p) => (await db.doc(p).get()).exists;
   await db.doc(`tournaments/${old2}/board/${b.uid}`).set({ name: "B", rankKey: 2 });
   // A: yesterday's run (deleted). B: a run from today (kept). C: another "tournament" doc that is not a run.
   await db.doc(`users/${a.uid}/tournament/state`).set({ day: old2, stage: 2, budgetL: 12000, status: "out" });
-  await db.doc(`users/${b.uid}/tournament/state`).set({ day: today, stage: 1, budgetL: 11000, status: "open" });
+  await db.doc(`users/${b.uid}/tournament/state`).set({ day: today, rev: TOUR_REV, stage: 1, budgetL: 11000, status: "open" });
   await db.doc(`users/${c.uid}`).set({ displayName: "C" });
 
   // The first request of the day makes today's challenges and clears the earlier days.
@@ -71,6 +72,17 @@ const exists = async (p) => (await db.doc(p).get()).exists;
   await db.doc(`tournaments/${old1}`).set({ day: old1, challenges: [] });
   await call(b, "tourGet", {});
   assert.ok(await exists(`tournaments/${old1}`), "only the request that makes the challenges clears");
+
+  // Today's challenges from other player data (an older rev) are made again: board cleared, runs restarted.
+  await db.doc(`tournaments/${today}`).update({ rev: "old" });
+  await db.doc(`users/${b.uid}/tournament/state`).set({ day: today, rev: "old", stage: 1, budgetL: 11000, status: "open" });
+  await db.doc(`tournaments/${today}/board/${a.uid}`).set({ name: "A", rankKey: 1 });
+  const remade = await call(b, "tourGet", {});
+  assert.strictEqual((await db.doc(`tournaments/${today}`).get()).get("rev"), TOUR_REV);
+  assert.ok(!(await exists(`tournaments/${today}/board/${a.uid}`)), "the old challenges' board is cleared");
+  assert.strictEqual(remade.board.length, 0);
+  assert.strictEqual(remade.state.stage, 0, "today's run starts again");
+  assert.strictEqual(remade.state.budgetL, 10000);
 
   console.log("TOUR CLEANUP TEST: all checks passed");
   process.exit(0);

@@ -2,14 +2,15 @@
 // change only here (Firestore rules block client writes under users/{uid}).
 //
 //   users/{uid}/club/wallet   { balanceL, day, buys, sells, exchanges }   balance in lakhs, counts for `day` (IST)
-//   users/{uid}/club/squad    { squad: string[] }                          the user's one squad
+//   users/{uid}/club/squad    { squad: string[], rev }                     the user's one squad, dealt from
+//                                                                          the SQUAD_REV data (another rev: dealt again)
 //
 // The squad does not depend on the Play vs System era: it is the squad the user plays online (api.ts checks
 // lineups against it) and with My Club, and the one the Transfer Market changes. It is allotted the first
 // time (ClubRules.allot). Match rewards are paid into the wallet by saveGame / ccForfeit in api.ts.
 import { onCall, HttpsError, CallableRequest } from "firebase-functions/v2/https";
 import { getFirestore, FieldValue, Transaction } from "firebase-admin/firestore";
-import { ClubRules, Wallet, clubPrices, istDay, rollWallet, matchRewardL } from "./clubRules";
+import { ClubRules, SQUAD_REV, Wallet, clubPrices, istDay, rollWallet, matchRewardL } from "./clubRules";
 import { world } from "./dataset";
 
 const db = () => getFirestore();
@@ -38,9 +39,13 @@ function allot(rules: ClubRules): string[] {
   }
 }
 
-/** The stored squad minus players no longer in the data, or null if there is none that can still field an XI. */
-function kept(rules: ClubRules, stored: unknown): string[] | null {
-  if (!Array.isArray(stored)) return null;
+/**
+ * The stored squad minus players no longer in the data, or null if there is none that can still field an XI,
+ * or it was dealt from other data (`rev` is not SQUAD_REV).
+ */
+function kept(rules: ClubRules, doc: FirebaseFirestore.DocumentData | undefined): string[] | null {
+  const stored = doc?.squad;
+  if (!Array.isArray(stored) || doc?.rev !== SQUAD_REV) return null;
   const squad = [...new Set(stored.map(String).filter((n) => rules.has(n)))];
   return rules.canFieldXI(squad) ? squad : null;
 }
@@ -67,13 +72,12 @@ async function withClub(uid: string, f: (rules: ClubRules, w: Wallet, squad: str
   const rules = clubRules();
   const { err, state } = await db().runTransaction(async (tx: Transaction) => {
     const [ws, ss] = await Promise.all([tx.get(walletRef(uid)), tx.get(squadRef(uid))]);
-    const stored = ss.data()?.squad;
-    let squad = kept(rules, stored);
-    if (!squad) squad = (stored === undefined ? await earlierAllotment(tx, uid, rules) : null) ?? allot(rules);
+    let squad = kept(rules, ss.data());
+    if (!squad) squad = (!ss.exists ? await earlierAllotment(tx, uid, rules) : null) ?? allot(rules);
     const w = rollWallet(ws.data() as Partial<Wallet> | undefined, istDay());
     const err = f(rules, w, squad); // changes w and squad only if it succeeds
     tx.set(walletRef(uid), w);
-    tx.set(squadRef(uid), { squad });
+    tx.set(squadRef(uid), { squad, rev: SQUAD_REV });
     return { err, state: { ...w, squad } };
   });
   if (err) throw new HttpsError("failed-precondition", err);
@@ -82,7 +86,7 @@ async function withClub(uid: string, f: (rules: ClubRules, w: Wallet, squad: str
 
 /** The user's squad, allotting it first if they have none yet. */
 export async function squadOf(uid: string): Promise<string[]> {
-  return kept(clubRules(), (await squadRef(uid).get()).data()?.squad) ?? (await withClub(uid, () => "")).squad;
+  return kept(clubRules(), (await squadRef(uid).get()).data()) ?? (await withClub(uid, () => "")).squad;
 }
 
 /** The club: balance (lakhs), today's counts and the squad. Allots the squad the first time. */

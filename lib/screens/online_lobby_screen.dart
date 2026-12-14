@@ -165,7 +165,7 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => const _FriendSheet(),
+      builder: (_) => _FriendSheet(overs: g.overs, ground: g.onlineWorld.venues[g.onlineGroundIdx].name),
     );
     if (r == null || !mounted) return;
     r.create ? _createRoom(g) : _joinRoom(g, r.code);
@@ -462,10 +462,12 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
   }
 }
 
-/// Play with a friend: open a room (the page's overs and stadium) or join one with its code.
-/// Pops with create: true, or with the code to join.
+/// Play with a friend: two cards, one to open a room (the page's overs and stadium) and one to join a
+/// friend's room by typing its code into letter tiles. Pops with create: true, or with the code to join.
 class _FriendSheet extends StatefulWidget {
-  const _FriendSheet();
+  final int overs;
+  final String ground;
+  const _FriendSheet({required this.overs, required this.ground});
 
   @override
   State<_FriendSheet> createState() => _FriendSheetState();
@@ -474,15 +476,25 @@ class _FriendSheet extends StatefulWidget {
 class _FriendSheetState extends State<_FriendSheet> {
   static const codeLength = 5;
   final _code = TextEditingController();
+  final _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() => setState(() {}));
+  }
 
   @override
   void dispose() {
     _code.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
+  bool get _ready => _code.text.length == codeLength;
+
   void _join() {
-    if (_code.text.length == codeLength) Navigator.of(context).pop((create: false, code: _code.text));
+    if (_ready) Navigator.of(context).pop((create: false, code: _code.text));
   }
 
   @override
@@ -496,45 +508,86 @@ class _FriendSheetState extends State<_FriendSheet> {
         children: [
           const Text('🤝 Play with a friend',
               textAlign: TextAlign.center, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text(
             'Both of you play your club squads. Friend matches count toward the daily limit and pay no club rewards.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 12.5, color: p.muted),
           ),
           const SizedBox(height: 16),
-          const SmallLabel('Host'),
-          const SizedBox(height: 4),
-          PBtn('Create a room', () => Navigator.of(context).pop((create: true, code: '')), height: 46),
-          const SizedBox(height: 4),
-          Text('Uses the overs and stadium picked on this page. You get a code to send your friend.',
-              style: TextStyle(fontSize: 12, color: p.muted)),
-          const SizedBox(height: 18),
-          const SmallLabel('Join with a code'),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _code,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  textCapitalization: TextCapitalization.characters,
-                  textAlign: TextAlign.center,
-                  maxLength: codeLength,
-                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: 6),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
-                    TextInputFormatter.withFunction((_, v) => v.copyWith(text: v.text.toUpperCase())),
-                  ],
-                  decoration: const InputDecoration(hintText: 'ABCDE', counterText: '', isDense: true),
-                  onChanged: (_) => setState(() {}),
-                  onSubmitted: (_) => _join(),
+          // Host: the whole card is the button.
+          Semantics(
+            button: true,
+            label: 'Create a room, ${widget.overs} overs at ${widget.ground}',
+            excludeSemantics: true,
+            child: Material(
+              color: p.panel,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: p.green, width: 1.5)),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => Navigator.of(context).pop((create: true, code: '')),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      _CardIcon(Icons.meeting_room_outlined, bg: p.green, fg: p.onGreen),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Create a room', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                            const SizedBox(height: 2),
+                            Text('${widget.overs} overs · ${widget.ground}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: p.muted)),
+                            Text('You get a code to send your friend.', style: TextStyle(fontSize: 12, color: p.muted)),
+                          ],
+                        ),
+                      ),
+                      Icon(Icons.chevron_right, color: p.muted),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(width: 10),
-              PBtn('Join', _code.text.length == codeLength ? _join : null, secondary: true, height: 46),
-            ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          // Join: type the code into the tiles.
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: p.panel,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: p.line),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    _CardIcon(Icons.key_outlined, bg: p.fourBg, fg: p.blue),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Join with a code', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 2),
+                          Text('The $codeLength characters your friend sent you. Their room sets the overs and stadium.',
+                              style: TextStyle(fontSize: 12, color: p.muted)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _CodeEntry(controller: _code, focus: _focus, length: codeLength, onChanged: () => setState(() {}), onSubmit: _join),
+                const SizedBox(height: 14),
+                PBtn('Join room', _ready ? _join : null, height: 46),
+              ],
+            ),
           ),
         ],
       ),
@@ -542,7 +595,119 @@ class _FriendSheetState extends State<_FriendSheet> {
   }
 }
 
-/// The room's code while waiting for the friend, with Copy and Share.
+/// A rounded square holding a card's icon.
+class _CardIcon extends StatelessWidget {
+  final IconData icon;
+  final Color bg, fg;
+  const _CardIcon(this.icon, {required this.bg, required this.fg});
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 42,
+        height: 42,
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(11)),
+        child: Icon(icon, color: fg, size: 24),
+      );
+}
+
+/// The room code as one tile per character. [active] marks the tile being typed into (-1: none).
+class _CodeTiles extends StatelessWidget {
+  final String code;
+  final int length;
+  final int active;
+  final double size;
+  const _CodeTiles(this.code, {required this.length, this.active = -1, this.size = 46});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        for (var i = 0; i < length; i++) ...[
+          if (i > 0) SizedBox(width: size * .16),
+          Flexible(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              width: size,
+              height: size * 1.22,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: i == active ? p.green.withValues(alpha: .12) : p.field,
+                borderRadius: BorderRadius.circular(size * .22),
+                border: Border.all(
+                  color: i == active || i < code.length ? p.green : p.line,
+                  width: i == active ? 2.5 : 1.5,
+                ),
+              ),
+              child: Text(i < code.length ? code[i] : '',
+                  style: TextStyle(fontSize: size * .5, fontWeight: FontWeight.w900, color: p.text)),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Code entry: tiles drawn over a hidden text field, so the keyboard, paste and backspace work as usual.
+class _CodeEntry extends StatelessWidget {
+  final TextEditingController controller;
+  final FocusNode focus;
+  final int length;
+  final VoidCallback onChanged, onSubmit;
+  const _CodeEntry({
+    required this.controller,
+    required this.focus,
+    required this.length,
+    required this.onChanged,
+    required this.onSubmit,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final code = controller.text;
+    return Stack(
+      children: [
+        ExcludeSemantics(
+          child: _CodeTiles(code, length: length, active: focus.hasFocus ? code.length.clamp(0, length - 1) : -1),
+        ),
+        Positioned.fill(
+          child: TextField(
+            controller: controller,
+            focusNode: focus,
+            autocorrect: false,
+            enableSuggestions: false,
+            textCapitalization: TextCapitalization.characters,
+            maxLength: length,
+            showCursor: false,
+            enableInteractiveSelection: false,
+            style: const TextStyle(color: Colors.transparent, fontSize: 1),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
+              TextInputFormatter.withFunction((_, v) => v.copyWith(text: v.text.toUpperCase())),
+            ],
+            decoration: const InputDecoration(
+              counterText: '',
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              filled: false,
+              contentPadding: EdgeInsets.zero,
+              semanticCounterText: '',
+              labelText: 'Room code',
+              floatingLabelBehavior: FloatingLabelBehavior.never,
+              labelStyle: TextStyle(color: Colors.transparent),
+            ),
+            onChanged: (_) => onChanged(),
+            onSubmitted: (_) => onSubmit(),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The room's code while waiting for the friend, as tiles, with Copy and Share.
 class _RoomCard extends StatelessWidget {
   final String code;
   final int overs;
@@ -557,8 +722,8 @@ class _RoomCard extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: p.panel,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: p.line),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: p.green, width: 1.5),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -566,25 +731,28 @@ class _RoomCard extends StatelessWidget {
           Text('ROOM CODE',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: p.muted)),
-          const SizedBox(height: 4),
-          SelectableText(code,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 36, fontWeight: FontWeight.w900, letterSpacing: 8, color: p.text)),
+          const SizedBox(height: 8),
+          Semantics(
+            label: 'Room code ${code.split('').join(' ')}',
+            excludeSemantics: true,
+            child: _CodeTiles(code, length: code.length, size: 50),
+          ),
+          const SizedBox(height: 8),
           Text('$overs overs · $ground',
               textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: p.muted)),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           Row(
             children: [
               Expanded(
-                child: PBtn('Copy', () {
+                child: _IconBtn(Icons.copy_rounded, 'Copy', secondary: true, onPressed: () {
                   Clipboard.setData(ClipboardData(text: code));
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Code copied')));
-                }, secondary: true),
+                }),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Builder(
-                  builder: (bc) => PBtn('Share', () {
+                  builder: (bc) => _IconBtn(Icons.share_rounded, 'Share', onPressed: () {
                     final box = bc.findRenderObject() as RenderBox?;
                     SharePlus.instance
                         .share(ShareParams(
@@ -597,7 +765,7 @@ class _RoomCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           const Center(child: BallBounce(size: 26)),
           const SizedBox(height: 6),
           Text('Waiting for your friend to join…',
@@ -606,6 +774,37 @@ class _RoomCard extends StatelessWidget {
           Text('Keep this page open. The room closes after 10 minutes.',
               textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: p.muted)),
         ],
+      ),
+    );
+  }
+}
+
+/// A [PBtn]-styled button with a leading icon.
+class _IconBtn extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+  final bool secondary;
+  const _IconBtn(this.icon, this.label, {required this.onPressed, this.secondary = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return SizedBox(
+      height: 46,
+      child: FilledButton.icon(
+        onPressed: onPressed,
+        icon: Icon(icon, size: 18),
+        label: Text(label),
+        style: FilledButton.styleFrom(
+          backgroundColor: secondary ? p.panel2 : p.green,
+          foregroundColor: secondary ? p.text : p.onGreen,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: secondary ? BorderSide(color: p.line) : BorderSide.none,
+          ),
+          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+        ),
       ),
     );
   }

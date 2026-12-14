@@ -21,10 +21,11 @@ final _topics = [
     'Quick Play: pick an era, the overs and a stadium, then build an XI from that era’s players '
         'on a ₹100 Cr purse. The System picks its own XI.',
     'Daily Challenge: three challenges a day, the same for every captain (sign in with Google). '
-        'Build an XI from the market players on a ₹100 Cr purse. Each win adds ₹10 Cr × your net run rate to '
+        'Build an XI from the 2023–26 era’s players on a ₹100 Cr purse. Each win adds ₹10 Cr × your net run rate to '
         'your purse for the next challenge, while the System’s XI costs up to ₹100 Cr, ₹130 Cr, then ₹150 Cr. '
         'Each challenge opens only when you win the one before, and every captain meets the same System XIs. '
-        'A loss, a tie or leaving a match ends your run for the day. Players who play all three make the day’s '
+        'You get 3 tries at each challenge: a loss, a tie or leaving a match uses one, and the third ends your '
+        'run for the day. Players who play all three make the day’s '
         'top-10 leaderboard, ranked by wins, then average net run rate. Tournament money never reaches your club, '
         'and everything starts again at midnight, India time.',
     'Play Online: sign in with Google and play a random opponent with your club squad. '
@@ -44,7 +45,8 @@ final _topics = [
     'Against the System your XI must fit the ₹100 Cr purse (in the tournament, your tournament purse). '
         'Online and with My Club you pick from your squad, '
         'with no purse.',
-    'Drag players to set the batting order, or tap Auto order. Tap a player’s avatar for their stats.',
+    'Each pick asks where the player bats: tap an open slot, or Place by runs. '
+        'Drag players to change the order, or tap Auto order. Tap a player’s avatar for their stats.',
     'Tap Confirm XI when you are ready.',
   ]),
   const _Topic('🪙', 'The toss', [
@@ -54,7 +56,7 @@ final _topics = [
     'Choose your two openers.',
     'Before each over, pick a batting plan: Balanced; Aggressive (more boundaries, more risk); '
         'Rotate strike (singles, fewer wickets); Defensive (protects wickets, scores slowly); '
-        'Shield tail (your set batter keeps the strike away from a tail-ender).',
+        'Shield tail (your set batter keeps the strike away from a tail-ender; offered only when one is in).',
     'You see who is bowling the next over before you pick your plan, as in real cricket. His plan stays '
         'hidden until the over is played.',
     'When a wicket falls, pick the next batter. If balls are left in the over, you can also change your '

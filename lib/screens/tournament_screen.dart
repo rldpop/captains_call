@@ -11,6 +11,7 @@ import '../theme.dart';
 import '../tournament.dart';
 import '../widgets.dart';
 import '../ball_loader.dart';
+import '../native_dialog.dart';
 
 /// Daily Challenge: today's three challenges (the same for everyone), the player's tournament purse
 /// and how far they have got. Playing a challenge opens the usual squad -> toss -> game screens.
@@ -37,7 +38,8 @@ class TourRulesSheet extends StatelessWidget {
 
   static const rows = [
     ('🎯', '3 challenges a day', 'The same for every captain: the same stadiums and the same System XIs.'),
-    ('🔓', 'Win to unlock the next', 'A loss, a tie or leaving a match ends your run for the day.'),
+    ('🔓', 'Win to unlock the next', 'You get 3 tries at each challenge. A loss, a tie or leaving a match uses '
+        'one; after the third, your run ends for the day.'),
     ('💰', 'Start with ₹100 Cr', 'Each win adds ₹10 Cr × your net run rate. Win with NRR +2.0 and your next purse is ₹120 Cr.'),
     ('📈', 'The System gets richer', 'Its XI costs up to ₹100 Cr, then ₹130 Cr, then ₹150 Cr.'),
     ('🏆', 'Leaderboard', 'Play all three to get on it. Most wins first, then the best average net run rate.'),
@@ -207,7 +209,7 @@ class _TournamentScreenState extends State<TournamentScreen> {
         Row(
           children: [
             Expanded(
-              child: Text('Beat three System XIs in a row. Win to unlock the next.',
+              child: Text('Beat three System XIs in a row, with 3 tries at each. Win to unlock the next.',
                   style: TextStyle(color: p.muted, fontSize: 13)),
             ),
             TextButton(
@@ -286,7 +288,22 @@ class _Leaderboard extends StatelessWidget {
               child: Text('No one has played all three challenges yet today.',
                   style: TextStyle(fontSize: 13, color: p.muted)),
             )
-          else
+          else ...[
+            // Column heads, lined up with the rows below.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+              child: DefaultTextStyle.merge(
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: p.muted),
+                child: const Row(
+                  children: [
+                    SizedBox(width: 30, child: Text('#')),
+                    Expanded(child: Text('TEAM')),
+                    SizedBox(width: 48, child: Text('WINS', textAlign: TextAlign.center)),
+                    SizedBox(width: 64, child: Text('AVG NRR', textAlign: TextAlign.right)),
+                  ],
+                ),
+              ),
+            ),
             for (final e in t.board)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
@@ -309,31 +326,36 @@ class _Leaderboard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w700)),
                     ),
-                    if (e.wins == 3) const Text('🏆 ', style: TextStyle(fontSize: 13)),
-                    Text(e.nrrText,
-                        style: TextStyle(fontWeight: FontWeight.w800, color: e.avgNrr >= 0 ? p.green : p.red)),
+                    SizedBox(
+                      width: 48,
+                      child: Text(e.wins == 3 ? '🏆 3/3' : '${e.wins}/3',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                    ),
+                    SizedBox(
+                      width: 64,
+                      child: Text(e.nrrText,
+                          textAlign: TextAlign.right,
+                          style: TextStyle(fontWeight: FontWeight.w800, color: e.avgNrr >= 0 ? p.green : p.red)),
+                    ),
                   ],
                 ),
               ),
+          ],
         ],
       ),
     );
   }
 }
 
-void _explain(BuildContext context) => showDialog<void>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('The leaderboard'),
-        content: const Text(
-          'You get on it once you have played all three challenges: won the first two, then played the third, '
-          'won or lost. Leaving a match keeps you off it.\n\n'
+void _explain(BuildContext context) => alertNative(
+      context,
+      title: 'The leaderboard',
+      message: 'You get on it once you have played all three challenges: won the first two, then played the third, '
+          'won or lost. Each challenge counts your latest try, and if that try was a match you left, you stay off it.\n\n'
           'Captains who won all three (🏆) come first. Captains with the same number of wins are ranked by '
           'their average net run rate over the three matches.\n\n'
           'It shows the top 10 and starts again at midnight, India time.',
-        ),
-        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
-      ),
     );
 
 /// Today's purse and where the run stands.
@@ -351,7 +373,10 @@ class _PurseBar extends StatelessWidget {
     } else if (t.out) {
       status = 'Your run is over for today. $won of ${t.challenges.length} won.';
     } else {
-      status = 'Next: challenge ${t.stage + 1} of ${t.challenges.length}';
+      final left = t.triesLeft;
+      status = t.isRetry
+          ? 'Retry challenge ${t.stage + 1} of ${t.challenges.length} · $left ${left == 1 ? 'try' : 'tries'} left'
+          : 'Next: challenge ${t.stage + 1} of ${t.challenges.length}';
     }
     return Panel(
       padding: const EdgeInsets.all(14),
@@ -388,6 +413,39 @@ class _PurseBar extends StatelessWidget {
   }
 }
 
+/// Tries at a challenge as dots: red for each loss, green for the win, hollow for those left.
+class _Tries extends StatelessWidget {
+  final int used, max;
+  final bool won;
+  const _Tries({required this.used, required this.max, required this.won});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final losses = won ? used - 1 : used;
+    final shown = used > max ? used : max;
+    return Row(
+      children: [
+        Text('Tries ', style: TextStyle(fontSize: 12, color: p.muted, fontWeight: FontWeight.w600)),
+        for (var i = 0; i < shown; i++)
+          Container(
+            width: 10,
+            height: 10,
+            margin: const EdgeInsets.only(right: 4),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: i < losses ? p.red : (won && i == losses ? p.green : null),
+              border: Border.all(color: i < used ? Colors.transparent : p.muted),
+            ),
+          ),
+        const SizedBox(width: 2),
+        Text(won ? 'won on try $used' : '${(max - used).clamp(0, max)} left',
+            style: TextStyle(fontSize: 12, color: p.muted)),
+      ],
+    );
+  }
+}
+
 class _ChallengeCard extends StatelessWidget {
   final Tournament t;
   final TourChallenge c;
@@ -404,8 +462,10 @@ class _ChallengeCard extends StatelessWidget {
     final ground = venues.isEmpty ? c.stadium : venues[c.groundIn(venues)].name;
     final country = countryByName(c.featured?.country ?? '');
 
+    final retry = isNext && r != null;
     final (String badge, Color color) = switch (r) {
       TourResult(won: true) => ('WON', p.green),
+      _ when retry => ('RETRY', p.orange),
       TourResult(left: true) => ('LEFT', p.red),
       TourResult(tied: true) => ('TIED', p.orange),
       TourResult() => ('LOST', p.red),
@@ -452,8 +512,13 @@ class _ChallengeCard extends StatelessWidget {
                 style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: p.text)),
             if (r != null) ...[
               const SizedBox(height: 6),
-              Text(_resultLine(r), style: TextStyle(fontSize: 12.5, color: color, fontWeight: FontWeight.w600)),
-            ] else if (!isNext) ...[
+              Text(_resultLine(r), style: TextStyle(fontSize: 12.5, color: retry ? p.red : color, fontWeight: FontWeight.w600)),
+            ],
+            if (isNext || t.triesAt(c.stage) > 1) ...[
+              const SizedBox(height: 4),
+              _Tries(used: t.triesAt(c.stage), max: t.maxTries, won: r?.won ?? false),
+            ],
+            if (r == null && !isNext) ...[
               const SizedBox(height: 6),
               Text(
                 t.out || t.champion
@@ -485,7 +550,8 @@ class _ChallengeCard extends StatelessWidget {
                       alignment: Alignment.centerRight,
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 200),
-                        child: PBtn('Play with ₹${fmtCr(t.budget)} Cr', onPlay, height: 40),
+                        child: PBtn(retry ? '↻ Retry with ₹${fmtCr(t.budget)} Cr' : 'Play with ₹${fmtCr(t.budget)} Cr',
+                            onPlay, height: 40),
                       ),
                     ),
                   ),

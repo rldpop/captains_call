@@ -1,9 +1,12 @@
-// Writes the Tournament vs System price table: every market player (functions/club_catalog.json) priced
-// the way Play vs System prices an era (World._buildPrices in lib/engine.dart), from their stats in the
-// online data, so the ₹100 / ₹130 / ₹150 Cr tournament purses go as far as the ₹100 Cr purse does there.
+// Writes the Tournament vs System price table. The tournament pool is the 2023–26 era only: every player of
+// assets/player_stats_2023_2026.json that is also a market player (functions/club_catalog.json), priced the
+// way Play vs System prices an era (World._buildPrices in lib/engine.dart) from their 2023–26 stats, so the
+// ₹100 / ₹130 / ₹150 Cr tournament purses go as far as the ₹100 Cr purse does there. The table's players are
+// the pool: the server accepts no one else in a tournament XI.
 // The prices run ₹2–20 Cr in ₹0.5 Cr steps; test/tournament_test.dart checks they match the app's formula.
 //
-// Usage (from the functions folder), after buildOnlineDataset.js and buildClubCatalog.js:
+// Usage (from the functions folder), after buildOnlineDataset.js (the market is its players.json), and before
+// buildClubCatalog.js, which copies these prices for the club:
 //   node buildTournamentPrices.js
 // Writes, in lakhs (₹1 Cr = 100 L):
 //   ./tournament_prices.json          (loaded by the Cloud Functions, see src/cc/tournamentRules.ts)
@@ -15,15 +18,15 @@ const path = require("path");
 const PRICE_MIN = 2, PRICE_MAX = 20, PRICE_CURVE = 1.1, BAT_W_AVG = 0.6, BAT_W_SR = 2;
 
 const read = (f) => JSON.parse(fs.readFileSync(path.join(__dirname, f), "utf8"));
-const raw = read("player_stats.json");
-const market = new Set(Object.keys(read("club_catalog.json").players));
+const raw = read(path.join("..", "assets", "player_stats_2023_2026.json"));
+const market = new Set((([d]) => (Array.isArray(d) ? d : d.players))([read("players.json")]).map((p) => p.name));
 const players = (Array.isArray(raw) ? raw : raw.players).filter((p) => market.has(p.name));
 
 const num = (v) => Number(v ?? 0);
 const bat = (p) => p.batting ?? {}, bowl = (p) => p.bowling ?? {};
 
-/** Prices in ₹ Cr, as World._buildPrices works them out. */
-function buildPrices(ps) {
+/** Each player's value as World._buildPrices works it out (before it becomes a price), by name. */
+function valueScores(ps) {
   let R = 0, B = 0, D = 0, C = 0, BB = 0, W = 0;
   for (const p of ps) {
     R += num(bat(p).runs); B += num(bat(p).balls); D += num(bat(p).dismissals);
@@ -58,6 +61,12 @@ function buildPrices(ps) {
     const a = batRaw(p) / maxBat, b = (0.95 * bowlRaw(p)) / maxBowl, ar = p.role === "All-rounder";
     return { n: p.name, ar, s: Math.max(a, b) + (ar ? 0.8 : 0.5) * Math.min(a, b) };
   });
+  return sc;
+}
+
+/** Prices in ₹ Cr, as World._buildPrices works them out. */
+function buildPrices(ps) {
+  const sc = valueScores(ps);
   let top = 1e-9;
   for (const x of sc) if (!x.ar) top = Math.max(top, x.s);
   const out = {};
@@ -71,7 +80,7 @@ function buildPrices(ps) {
 const cr = buildPrices(players);
 const prices = {};
 for (const n of Object.keys(cr).sort((a, b) => cr[b] - cr[a] || a.localeCompare(b))) prices[n] = Math.round(cr[n] * 100);
-const json = JSON.stringify({ source: "player_stats.json + club_catalog.json", players: prices });
+const json = JSON.stringify({ source: "player_stats_2023_2026.json + club_catalog.json", players: prices });
 for (const out of [path.join(__dirname, "tournament_prices.json"), path.join(__dirname, "..", "assets", "tournament_prices.json")]) {
   fs.writeFileSync(out, json);
   console.log(`Wrote ${out} (${Object.keys(prices).length} players)`);

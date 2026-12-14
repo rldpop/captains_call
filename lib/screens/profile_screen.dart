@@ -6,25 +6,21 @@ import '../services/backend.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'team_name.dart';
+import '../native_dialog.dart';
 
 /// Asks, then signs out of Google. Returns true once signed out. Used by the menu and the Profile page.
 Future<bool> askSignOut(BuildContext context) async {
   final g = GameScope.of(context);
   final messenger = ScaffoldMessenger.of(context);
   final who = g.clubApi.accountEmail ?? g.clubApi.accountName;
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (c) => AlertDialog(
-      title: const Text('Sign out?'),
-      content: Text('${who == null ? 'You' : 'Sign out of $who? You'} can sign in again any time: '
-          'your club stays with your Google account.'),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Sign out')),
-      ],
-    ),
+  final ok = await confirmNative(
+    context,
+    title: 'Sign out?',
+    message: '${who == null ? 'You' : 'Sign out of $who? You'} can sign in again any time: '
+        'your club stays with your Google account.',
+    confirm: 'Sign out',
   );
-  if (ok != true) return false;
+  if (!ok) return false;
   try {
     await g.signOut();
   } catch (e) {
@@ -39,24 +35,16 @@ Future<bool> askSignOut(BuildContext context) async {
 Future<bool> askDeleteAccount(BuildContext context) async {
   final g = GameScope.of(context);
   final messenger = ScaffoldMessenger.of(context);
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (c) => AlertDialog(
-      title: const Text('Delete account?'),
-      content: const Text('This permanently deletes your club squad, balance, team name and tournament '
-          'progress, and removes your sign-in from Captain’s Call. It cannot be undone. '
-          'Quick Play keeps working without an account.'),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
-          onPressed: () => Navigator.pop(c, true),
-          child: const Text('Delete for good'),
-        ),
-      ],
-    ),
+  final ok = await confirmNative(
+    context,
+    title: 'Delete account?',
+    message: 'This permanently deletes your club squad, balance, team name and tournament '
+        'progress, and removes your sign-in from Captain’s Call. It cannot be undone. '
+        'Quick Play keeps working without an account.',
+    confirm: 'Delete for good',
+    destructive: true,
   );
-  if (ok != true) return false;
+  if (!ok) return false;
   try {
     await g.deleteAccount();
   } catch (e) {
@@ -248,9 +236,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
       PBtn('Sign out', () => askSignOut(context), secondary: true),
       const SizedBox(height: 10),
       Center(
+        // Quiet on purpose: grey and small, under Sign out. The confirmation still warns in red.
         child: TextButton(
           onPressed: () => askDeleteAccount(context),
-          child: Text('Delete account', style: TextStyle(color: p.red)),
+          style: TextButton.styleFrom(foregroundColor: p.muted),
+          child: Text('Delete account',
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: p.muted.withValues(alpha: .8))),
         ),
       ),
     ];

@@ -10,7 +10,7 @@ const PROJECT = "demo-captains";
 initializeApp({ projectId: PROJECT });
 const db = getFirestore();
 const { payMatchRewards } = require("../lib/cc/club.js");
-const { ClubRules, clubPrices, MAX_BUYS, MAX_SELLS, MAX_EXCHANGES } = require("../lib/cc/clubRules.js");
+const { ClubRules, SQUAD_REV, clubPrices, MAX_BUYS, MAX_SELLS, MAX_EXCHANGES } = require("../lib/cc/clubRules.js");
 const { world } = require("../lib/cc/dataset.js");
 
 const AUTH = `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}`;
@@ -52,8 +52,8 @@ function xiFrom(squad) {
   const u = await newUser();
   assert.equal((await call(null, "clubGet", {})).status, "UNAUTHENTICATED");
 
-  // First visit: an allotted squad (1 keeper, 7 batters, 6 bowlers, 1 all-rounder; 1 player ₹12-15 Cr,
-  // 3 at ₹8-12 Cr, 11 under ₹8 Cr), zero balance.
+  // First visit: an allotted squad (1 keeper, 7 batters, 6 bowlers, 1 all-rounder; 1 player ₹9.5-11 Cr,
+  // 14 at ₹9 Cr or less, worth ₹122-124 Cr), zero balance.
   let st = await call(u, "clubGet", {});
   assert.equal(st.squad.length, 15);
   assert.ok(rules.isAllotment(st.squad), `not an allotment: ${st.squad}`);
@@ -72,7 +72,8 @@ function xiFrom(squad) {
   assert.deepEqual((await call(u, "registerUser", { displayName: "Tester" })).squad, allotted);
   assert.deepEqual(await storedSquad(u), allotted);
 
-  const market = rules.players().filter((n) => !allotted.includes(n)).sort((a, b) => price(a) - price(b));
+  // Not keepers: selling a second keeper back would break the keeper quota.
+  const market = rules.players().filter((n) => !allotted.includes(n) && !rules.isKeeper(n)).sort((a, b) => price(a) - price(b));
   assert.match((await call(u, "clubBuy", { name: market[0] })).error, /Not enough balance/);
   assert.match((await call(u, "clubBuy", { name: "Nobody" })).error, /Unknown player/);
   assert.match((await call(u, "clubSell", { name: allotted[0] })).error, /Squad minimum/);
@@ -81,15 +82,15 @@ function xiFrom(squad) {
   const u2 = await newUser();
   const match = (overs) => ({ config: { overs }, players: { A: { uid: u.uid }, B: { uid: u2.uid } } });
   let paid = await db.runTransaction(async (tx) => payMatchRewards(tx, match(20), "A", null));
-  assert.deepEqual(paid, { A: 50, B: 15 });
+  assert.deepEqual(paid, { A: 100, B: 30 });
   paid = await db.runTransaction(async (tx) => payMatchRewards(tx, match(5), "A", null));
   assert.deepEqual(paid, { A: 0, B: 0 }, "5-over matches pay nothing");
   paid = await db.runTransaction(async (tx) => payMatchRewards(tx, match(20), "B", "A"));
-  assert.deepEqual(paid, { A: 0, B: 50 }, "the player who forfeits gets nothing");
+  assert.deepEqual(paid, { A: 0, B: 100 }, "the player who forfeits gets nothing");
   paid = await db.runTransaction(async (tx) => payMatchRewards(tx, match(20), "tie", null));
-  assert.deepEqual(paid, { A: 15, B: 15 }, "a tie pays the loss reward");
+  assert.deepEqual(paid, { A: 30, B: 30 }, "a tie pays the loss reward");
   st = await call(u, "clubGet", {});
-  assert.equal(st.balanceL, 65);
+  assert.equal(st.balanceL, 130);
 
   // Plenty of money: MAX_BUYS buys a day, then refused.
   await db.doc(`users/${u.uid}/club/wallet`).set({ balanceL: 100000 }, { merge: true });
@@ -174,10 +175,17 @@ function xiFrom(squad) {
   assert.notDeepEqual(fresh, old);
 
   // A stored squad that can no longer field an XI (its players left the data) is allotted again.
-  await db.doc(`users/${dropCards.uid}/club/squad`).set({ squad: [...fresh.slice(0, 5), "Retired A", "Retired B"] });
+  await db.doc(`users/${dropCards.uid}/club/squad`).set({ squad: [...fresh.slice(0, 5), "Retired A", "Retired B"], rev: SQUAD_REV });
   const again = (await call(dropCards, "clubGet", {})).squad;
   assert.ok(rules.isAllotment(again));
   assert.deepEqual(await storedSquad(dropCards), again);
+
+  // A squad dealt from other player data (another rev, or none) is dealt again, even if it could still play.
+  await db.doc(`users/${dropCards.uid}/club/squad`).set({ squad: again });
+  const redealt = (await call(dropCards, "clubGet", {})).squad;
+  assert.ok(rules.isAllotment(redealt));
+  assert.notDeepEqual(redealt, again);
+  assert.equal((await db.doc(`users/${dropCards.uid}/club/squad`).get()).get("rev"), SQUAD_REV);
 
   // Clients cannot write their own wallet or squad (rules), checked via the REST API with the user's token.
   for (const [doc, field] of [["wallet", "balanceL"], ["squad", "squad"]]) {

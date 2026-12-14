@@ -37,7 +37,7 @@ void main() {
   });
 
   /// Plays a whole 5-over match against the System ball by ball (not autoplay, which is silent), with
-  /// the player batting first. Counts the full-screen effects fired.
+  /// the player batting first. Counts the full-screen effects fired (wickets only).
   Future<(GameController, int)> playMatch(WidgetTester tester) async {
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -99,7 +99,7 @@ void main() {
     final wk = wicketsIn(g), sixes = sixesIn(g);
     expect(sfx.played.where((x) => x == Sfx.wicket).length, wk);
     expect(sfx.played.where((x) => x == Sfx.six).length, sixes);
-    expect(effects, wk + sixes, reason: 'a full-screen effect for each six and wicket');
+    expect(effects, wk, reason: 'a full-screen effect for each wicket; a six shows only its SIX pill');
     final results = sfx.played.where((x) => x == Sfx.win || x == Sfx.lose || x == Sfx.tie).toList();
     expect(results, hasLength(1), reason: 'the result sound plays once');
     final a = g.match!.finished[0].runs, b = g.match!.finished[1].runs;

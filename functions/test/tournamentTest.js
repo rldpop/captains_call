@@ -63,7 +63,7 @@ assert.match(T.scoreBlocker(full(180, 5), { runs: 120, wickets: 4, balls: 60 }, 
 assert.match(T.scoreBlocker({ runs: 170, wickets: 3, balls: 90 }, full(150, 8), false, 20), /past the target/);
 assert.match(T.scoreBlocker(full(180, 5), { runs: 150, wickets: 11, balls: 108 }, true, 20), /Bad score/);
 
-// 6. A run: win (purse grows by 10 Cr × NRR), win, loss ends it; a fresh day starts again at 100 Cr.
+// 6. A run: win (purse grows by 10 Cr × NRR), win, three losses end it; a fresh day starts again at 100 Cr.
 let st = T.rollTour(undefined, "2026-12-09");
 assert.deepEqual(st, T.freshTour("2026-12-09"));
 st.status = "playing";
@@ -76,15 +76,19 @@ st.status = "playing";
 T.settle(st, full(200, 2), full(140, 9), 20); // NRR 3 -> ₹30 Cr
 assert.equal(st.budgetL, 14500);
 assert.equal(st.stage, 2);
-st.status = "playing";
-T.settle(st, full(140, 9), { runs: 141, wickets: 2, balls: 100 }, 20);
-assert.equal(st.status, "out");
+for (let k = 1; k <= 3; k++) {
+  st.status = "playing";
+  T.settle(st, full(140, 9), { runs: 141, wickets: 2, balls: 100 }, 20);
+  assert.equal(st.status, k < 3 ? "open" : "out", `loss ${k} of 3`);
+  assert.equal(st.stage, 2, "a loss stays on the same challenge");
+  assert.equal(T.triesUsed(st, 2), k);
+}
 assert.equal(st.budgetL, 14500, "a loss pays nothing");
-assert.equal(st.results.length, 3);
+assert.equal(st.results.length, 5);
 assert.deepEqual(T.rollTour(st, "2026-12-09"), st, "same day: kept");
 assert.deepEqual(T.rollTour(st, "2026-12-10"), T.freshTour("2026-12-10"), "next day: cleared");
 
-// Three wins: champion. A tie or a match left unfinished ends the run.
+// Three wins: champion. A tie or a match left unfinished uses a try; a win after a loss moves on.
 st = T.freshTour("d");
 for (let i = 0; i < 3; i++) {
   st.status = "playing";
@@ -95,13 +99,23 @@ assert.equal(st.budgetL, 10000 + 3 * 500); // NRR 0.5 each -> ₹5 Cr each
 st = T.freshTour("d");
 st.status = "playing";
 T.settle(st, full(150, 5), full(150, 9), 20);
-assert.equal(st.status, "out");
+assert.equal(st.status, "open");
 assert.ok(st.results[0].tied);
-st = T.freshTour("d");
 st.status = "playing";
 T.leave(st);
-assert.equal(st.status, "out");
-assert.ok(st.results[0].left);
+assert.equal(st.status, "open");
+assert.ok(st.results[1].left);
+st.status = "playing";
+T.settle(st, full(160, 5), full(150, 9), 20);
+assert.equal(st.status, "open");
+assert.equal(st.stage, 1, "won on the third try");
+assert.equal(T.triesUsed(st, 1), 0, "fresh tries at the next challenge");
+st = T.freshTour("d");
+for (let k = 0; k < 3; k++) {
+  st.status = "playing";
+  T.leave(st);
+}
+assert.equal(st.status, "out", "three left matches end the run");
 
 // 7. Leaderboard: only runs that played all three challenges; average of the three NRRs.
 st = T.freshTour("d");
@@ -124,6 +138,11 @@ for (let i = 0; i < 2; i++) {
 st.status = "playing";
 T.leave(st);
 assert.equal(T.boardEntry(st, "B"), null, "leaving the third keeps you off the board");
+st.status = "playing";
+T.settle(st, full(170, 5), full(150, 9), 20); // retried and won the third: +1
+const b = T.boardEntry(st, "B");
+assert.equal(b.wins, 3, "the latest try counts");
+assert.ok(Math.abs(b.avgNrr - (0.5 + 0.5 + 1) / 3) < 1e-3, JSON.stringify(b));
 
 // Wins first, then average NRR: a champion with a tiny NRR beats a 2-win run with a huge one.
 const keys = [T.rankKey(3, 0.01), T.rankKey(2, 25), T.rankKey(2, -3), T.rankKey(3, -0.5)];

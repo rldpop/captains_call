@@ -183,7 +183,7 @@ class BallDot extends StatelessWidget {
       fg = p.orange;
       line = p.orange;
     }
-    if (e.freeHit) line = const Color(0xFFD28CFF);
+    if (e.freeHit) line = p.fhLine;
     final dot = Container(
       width: size,
       height: size,
@@ -204,7 +204,7 @@ class BallDot extends StatelessWidget {
         right: -6,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-          decoration: BoxDecoration(color: const Color(0xFF7A1FA2), borderRadius: BorderRadius.circular(6)),
+          decoration: BoxDecoration(color: p.fhBadge, borderRadius: BorderRadius.circular(6)),
           child: const Text('FH', style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w900)),
         ),
       ),
@@ -244,6 +244,23 @@ const batStrategyCards = {
   'defensive': ['🛡️', 'Defensive'],
   'shield': ['🧱', 'Shield tail'],
 };
+
+/// The batting cards' icons, in one outline style (they replace the emoji in [batStrategyCards]).
+const batPlanIcons = <String, IconData>{
+  'balanced': Icons.balance,
+  'aggressive': Icons.rocket_launch,
+  'rotate': Icons.directions_run, // running between the wickets
+  'defensive': Icons.shield,
+  'shield': Icons.beach_access, // an open umbrella over the tail-ender (Icons.umbrella is drawn closed)
+};
+
+/// The bowling cards' icons, in the same style as [batPlanIcons].
+const bowlPlanIcons = <String, IconData>{
+  'attacking': Icons.track_changes, // target rings
+  'yorker': Icons.filter_center_focus, // a pinpoint spot at the batter's feet
+  'contain': Icons.lock,
+};
+
 const bowlStrategyCards = {
   'attacking': ['🎯', 'Attack'],
   'yorker': ['📍', 'Yorkers'],
@@ -257,6 +274,9 @@ class StrategyCards extends StatelessWidget {
   final bool enabled;
   final ValueChanged<String> onChanged;
   final Color? accent;
+
+  /// An icon for each plan, drawn in place of its emoji when given.
+  final Map<String, IconData>? icons;
   const StrategyCards({
     super.key,
     required this.label,
@@ -265,6 +285,7 @@ class StrategyCards extends StatelessWidget {
     required this.enabled,
     required this.onChanged,
     this.accent,
+    this.icons,
   });
   @override
   Widget build(BuildContext context) {
@@ -275,43 +296,54 @@ class StrategyCards extends StatelessWidget {
       children: [
         SmallLabel(label),
         const SizedBox(height: 4),
-        Row(
-          children: [
-            for (final e in items.entries)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: Opacity(
-                    opacity: enabled ? 1 : .42,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: enabled
-                          ? () {
-                              if (AppSettings.instance.vibrate) HapticFeedback.selectionClick();
-                              onChanged(e.key);
-                            }
-                          : null,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-                        decoration: BoxDecoration(
-                          color: e.key == value ? a.withOpacity(.14) : p.panel2,
-                          border: Border.all(color: e.key == value ? a : p.line, width: 1.5),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(e.value[0], style: const TextStyle(fontSize: 20)),
-                            const SizedBox(height: 2),
-                            _cardLabel(e.value[1]),
-                          ],
+        // Every card takes the row's full height, so a two-line name ("Rotate strike") doesn't push its
+        // icon out of line: the icons share one line at the top, each name is centred in the space below.
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final e in items.entries)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: Opacity(
+                      opacity: enabled ? 1 : .42,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: enabled
+                            ? () {
+                                if (AppSettings.instance.vibrate) HapticFeedback.selectionClick();
+                                onChanged(e.key);
+                              }
+                            : null,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+                          decoration: BoxDecoration(
+                            color: e.key == value ? a.withValues(alpha: .14) : p.panel2,
+                            border: Border.all(color: e.key == value ? a : p.line, width: 1.5),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Column(
+                            children: [
+                              if (icons?[e.key] case final icon?)
+                                SizedBox(
+                                  height: 24,
+                                  child:
+                                      Icon(icon, size: 22, color: e.key == value ? a : p.text.withValues(alpha: .85)),
+                                )
+                              else
+                                Text(e.value[0], style: const TextStyle(fontSize: 20)),
+                              const SizedBox(height: 2),
+                              Expanded(child: Center(child: _cardLabel(e.value[1]))),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ],
     );

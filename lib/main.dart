@@ -10,11 +10,13 @@ import 'lobby_screen.dart';
 import 'models.dart';
 import 'settings.dart';
 import 'sounds.dart';
+import 'splash_intro.dart';
 import 'squad_screen.dart';
 import 'stadiums.dart';
 import 'theme.dart';
 import 'toss_screen.dart';
 import 'widgets.dart';
+import 'native_dialog.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,7 +29,7 @@ Future<void> main() async {
   final eraWorlds = [
     for (final d in eraData) World(featured.isEmpty ? d : Dataset(d.players, featured, d.leaguePar)),
   ];
-  // Online play uses the last two T20I eras combined (2015–2026), built by functions/buildOnlineDataset.js;
+  // Online play uses the 2023–26 T20I era, built by functions/buildOnlineDataset.js;
   // vs System uses the eras one at a time. The user's squad (My Club) is made of these online players, so it
   // is the same whatever the era: online and in the Transfer Market they cost their card prices
   // (functions/buildClubCatalog.js), and My Club matches are played on the vs System stadiums.
@@ -37,12 +39,13 @@ Future<void> main() async {
   final onlineWorld = World(online, prices: prices);
   final clubWorld =
       World(featured.isEmpty ? online : Dataset(online.players, featured, online.leaguePar), prices: prices);
-  // Daily Challenge uses the same market players, priced from their stats the way vs System prices an
-  // era (functions/buildTournamentPrices.js), so its ₹100–150 Cr purses go as far as Quick Play's ₹100 Cr.
+  // Daily Challenge uses the 2023–26 era's players only, on their 2023–26 stats, priced the way vs System
+  // prices an era (functions/buildTournamentPrices.js), so its ₹100–150 Cr purses go as far as Quick Play's.
   final tourPrices =
       clubPricesFromJson(jsonDecode(await rootBundle.loadString('assets/tournament_prices.json')) as Map<String, dynamic>);
+  final modern = eraData[defaultEra]; // 2023–26
   final tourWorld =
-      World(featured.isEmpty ? online : Dataset(online.players, featured, online.leaguePar), prices: tourPrices);
+      World(featured.isEmpty ? modern : Dataset(modern.players, featured, modern.leaguePar), prices: tourPrices);
   final theme = await ThemeController.load();
   await AppSettings.instance.load();
   Sounds.instance.preload(); // in the background, so the first six isn't silent
@@ -73,6 +76,8 @@ class CaptainsCallApp extends StatelessWidget {
           title: 'Captain’s Call',
           debugShowCheckedModeBanner: false,
           theme: buildTheme(themeCtl.dark),
+          // the logo intro plays over the home page once, as the app opens
+          builder: (context, child) => SplashIntro(child: child!),
           home: _Root(themeCtl: themeCtl),
         ),
       ),
@@ -115,16 +120,7 @@ class _Root extends StatelessWidget {
   }
 
   Future<void> _confirmExit(BuildContext context) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Exit Captain’s Call?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Exit')),
-        ],
-      ),
-    );
-    if (ok == true) SystemNavigator.pop();
+    final ok = await confirmNative(context, title: 'Exit Captain’s Call?', confirm: 'Exit');
+    if (ok) SystemNavigator.pop();
   }
 }

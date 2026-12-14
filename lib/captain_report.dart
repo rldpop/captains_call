@@ -46,7 +46,21 @@ class CaptainReport {
       }
     }
     r.out.sort((a, b) => b.impact.compareTo(a.impact));
-    return CaptainReport(r.out.where((v) => v.impact >= _minImpact).toList());
+    return CaptainReport(_onePerPlayer(r.out.where((v) => v.impact >= _minImpact)));
+  }
+
+  /// Keeps each player to one right call and one wrong call: the biggest. A later call of the same kind is
+  /// dropped when every player it names already has one ([all] is sorted biggest first).
+  static List<Verdict> _onePerPlayer(Iterable<Verdict> sorted) {
+    final named = {true: <String>{}, false: <String>{}};
+    final out = <Verdict>[];
+    for (final v in sorted) {
+      final seen = named[v.good]!;
+      if (v.players.isNotEmpty && v.players.every(seen.contains)) continue;
+      seen.addAll(v.players);
+      out.add(v);
+    }
+    return out;
   }
 }
 
@@ -70,7 +84,10 @@ class Verdict {
 
   /// Runs gained (right call) or lost (wrong call) against par; always positive.
   final double impact;
-  const Verdict(this.good, this.cat, this.text, this.tag, this.impact);
+
+  /// The players the call is about, so one player isn't praised (or blamed) twice.
+  final Set<String> players;
+  const Verdict(this.good, this.cat, this.text, this.tag, this.impact, {this.players = const {}});
 
   String get icon => good ? '✅' : '⚠️';
 }
@@ -144,8 +161,17 @@ class _Builder {
     return m.par / 20 * _phaseWeight[ph]! / norm;
   }
 
-  void add(bool good, VerdictCat c, String text, String tag, double value) =>
-      out.add(Verdict(good, c, text, tag, value.abs()));
+  void add(bool good, VerdictCat c, String text, String tag, double value, [Iterable<String> players = const []]) =>
+      out.add(Verdict(good, c, text, tag, value.abs(), players: players.toSet()));
+
+  /// Runs above (+) or below (−) par in [l], runs only.
+  double runsVsPar(List<_Ov> l) => sumD(l, (o) => o.o.runs - parOver(o.phase));
+
+  /// A missing hitter only hurt when the side scored under par ([short], runs only) and the phase was still
+  /// under par with the wickets counted ([val]): enough runs, or a slow start with wickets in hand, is no
+  /// wrong call.
+  static bool hurt(double short, double val) =>
+      short <= -CaptainReport._minImpact && val <= -CaptainReport._minImpact;
 
   /// "Overs 16–20", "Over 5": the overs of [ph] in this match.
   String overRange(String ph) {
@@ -214,14 +240,15 @@ class _Builder {
       final hitters = top3.where((b) => phaseHitter(b, 'powerplay')).toList();
       final score = '${sum(pp, (o) => o.o.runs)}/${sum(pp, (o) => o.o.wickets)}';
       final tag = '${overRange('powerplay')} · ${inn.name}';
-      if (hitters.isEmpty && val <= -CaptainReport._minImpact) {
+      final short = runsVsPar(pp);
+      if (hitters.isEmpty && hurt(short, val)) {
         final best = top3.map((b) => sr(b, 'powerplay')).fold(0.0, math.max);
         add(false, VerdictCat.xi,
             'No powerplay hitter in your top 3 (best powerplay strike rate ${best.round()}): $score ${_inPhase['powerplay']}.',
-            tag, val);
+            tag, short);
       } else if (hitters.length >= 2 && val >= CaptainReport._minImpact) {
         add(true, VerdictCat.xi, 'Powerplay hitters at the top (${_and(hitters)}): $score ${_inPhase['powerplay']}.',
-            tag, val);
+            tag, val, hitters);
       }
     }
 
@@ -231,9 +258,10 @@ class _Builder {
       final val = sumD(death, (o) => o.batValue);
       final hitters = xi.where((b) => phaseHitter(b, 'death')).toList();
       final score = '${sum(death, (o) => o.o.runs)}/${sum(death, (o) => o.o.wickets)}';
-      if (hitters.isEmpty && val <= -CaptainReport._minImpact) {
+      final short = runsVsPar(death);
+      if (hitters.isEmpty && hurt(short, val)) {
         add(false, VerdictCat.xi, 'No death hitter in your XI: $score ${_inPhase['death']}.',
-            '${overRange('death')} · ${inn.name}', val);
+            '${overRange('death')} · ${inn.name}', short);
       }
     }
 
@@ -249,11 +277,11 @@ class _Builder {
         if (ph == 'powerplay' && pos <= 3 && phaseHitter(b, ph) && val >= 8 && st.runs >= 20) {
           add(true, VerdictCat.phase,
               '$b at number $pos (powerplay strike rate ${sr(b, ph).round()}): ${st.runs} off ${st.balls} ${_inPhase[ph]}.',
-              '${overRange(ph)} · ${inn.name}', val);
+              '${overRange(ph)} · ${inn.name}', val, [b]);
         } else if (ph == 'death' && pos >= 4 && phaseHitter(b, ph) && val >= 6 && st.runs >= 15) {
           add(true, VerdictCat.phase,
               'Saved $b for the death (death strike rate ${sr(b, ph).round()}): ${st.runs} off ${st.balls}.',
-              '${overRange(ph)} · ${inn.name}', val);
+              '${overRange(ph)} · ${inn.name}', val, [b]);
         }
       }
     }
@@ -280,12 +308,13 @@ class _Builder {
           }
         }
         final notOut = s.wickets < 10;
-        if (slow != null && slowBalls >= 6 && notOut && (at == null || ballsLeft <= 12)) {
+        if (slow != null && slowBalls >= 6 && notOut && (at == null || ballsLeft <= 12) &&
+            runsVsPar(death) <= -CaptainReport._minImpact) {
           final lost = slowBalls * (sr(h, 'death') - sr(slow, 'death')) / 100;
           final when = at == null ? 'didn\'t bat' : 'came in with ${n(ballsLeft, 'ball')} left';
           add(false, VerdictCat.phase,
               '$h (death strike rate ${sr(h, 'death').round()}) $when, while $slow (${sr(slow, 'death').round()}) faced $slowBalls balls at the death.',
-              '${overRange('death')} · ${inn.name}', lost);
+              '${overRange('death')} · ${inn.name}', lost, [h]);
         }
       }
     }
@@ -330,7 +359,7 @@ class _Builder {
       final top = byBat.entries.fold<MapEntry<String, int>?>(null, (x, e) => x == null || e.value > x.value ? e : x);
       if (top != null && top.value >= 5 && o.o.runs >= parOver(o.phase)) {
         add(true, VerdictCat.bat, 'Shield tail in over ${o.o.over} kept ${top.key} on strike for ${top.value} of ${legal.length} balls: ${o.o.runs} runs.',
-            'Over ${o.o.over} · ${inn.name}', o.batValue + 4);
+            'Over ${o.o.over} · ${inn.name}', o.batValue + 4, [top.key]);
       }
     }
   }
@@ -352,7 +381,7 @@ class _Builder {
             'No death bowler in your XI (best death economy ${f1(best)}): ${overRange('death').toLowerCase()} cost $runs.', tag, deathVal);
       } else if (specialists.length >= 2 && deathVal >= CaptainReport._minImpact) {
         add(true, VerdictCat.xi, '${_count(specialists.length)} death bowlers in your XI (${_and(specialists.take(3))}): ${overRange('death').toLowerCase()} cost only $runs.',
-            tag, deathVal);
+            tag, deathVal, specialists.take(3));
       }
     }
 
@@ -367,9 +396,9 @@ class _Builder {
         final f = figs(parts.length, sum(parts, (o) => o.o.runs), sum(parts, (o) => o.o.wickets));
         final tag = '${oversList(parts)} · ${inn.name}';
         if (frontN * quota < m.maxOvers) {
-          add(false, VerdictCat.xi, 'Only $frontN frontline bowlers in your XI, so $who bowled $f.', tag, val);
+          add(false, VerdictCat.xi, 'Only $frontN frontline bowlers in your XI, so $who bowled $f.', tag, val, names);
         } else {
-          add(false, VerdictCat.phase, 'Gave $who $f while frontline bowlers had overs left.', tag, val);
+          add(false, VerdictCat.phase, 'Gave $who $f while frontline bowlers had overs left.', tag, val, names);
         }
       }
     }
@@ -383,6 +412,9 @@ class _Builder {
       final b = e.key;
       final best = bestPhase(b);
       if (best == null) continue;
+      // A specialist can't bowl all his overs in his phase (the quota and no two overs in a row), so the
+      // rest going elsewhere is no wrong call once at least half of his overs were in it.
+      final usedBest = e.value.where((o) => o.phase == best).length * 2 >= e.value.length;
       for (final ph in phaseKeys) {
         final l = e.value.where((o) => o.phase == ph).toList();
         if (l.isEmpty) continue;
@@ -390,11 +422,11 @@ class _Builder {
         final f = figs(l.length, sum(l, (o) => o.o.runs), sum(l, (o) => o.o.wickets));
         final tag = '${oversList(l)} · ${inn.name}';
         if (ph == best && val >= CaptainReport._minImpact && eco(b, ph) <= w.poolEco(ph) - .3) {
-          add(true, VerdictCat.phase, 'Bowled $b ${_inPhase[ph]}, his best phase (economy ${f1(eco(b, ph))}): $f.', tag, val);
-        } else if (ph != best && eco(b, ph) >= eco(b, best) + 1.2 && val <= -CaptainReport._minImpact) {
+          add(true, VerdictCat.phase, 'Bowled $b ${_inPhase[ph]}, his best phase (economy ${f1(eco(b, ph))}): $f.', tag, val, [b]);
+        } else if (ph != best && !usedBest && eco(b, ph) >= eco(b, best) + 1.2 && val <= -CaptainReport._minImpact) {
           add(false, VerdictCat.phase,
               'Bowled $b ${_inPhase[ph]}, where his economy is ${f1(eco(b, ph))} (${f1(eco(b, best))} ${_inPhase[best]}): $f.',
-              tag, val);
+              tag, val, [b]);
         }
       }
     }
@@ -409,7 +441,7 @@ class _Builder {
           final lastOver = his.map((o) => o.o.over).reduce(math.max);
           add(false, VerdictCat.phase,
               '$b (death economy ${f1(eco(b, 'death'))}) had bowled his ${n(quota, 'over')} by over $lastOver, so ${overRange('death').toLowerCase()} cost ${sum(death, (o) => o.o.runs)}.',
-              '${overRange('death')} · ${inn.name}', deathVal * .6);
+              '${overRange('death')} · ${inn.name}', deathVal * .6, [b]);
         }
       }
     }

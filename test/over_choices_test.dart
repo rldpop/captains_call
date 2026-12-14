@@ -79,6 +79,43 @@ void main() {
     await tester.pump(const Duration(seconds: 5)); // let the last flash fade
   });
 
+  testWidgets('every banner has gone before the next ball, and fours and sixes get the slim pill', (tester) async {
+    final g = await startMatch(tester, bat: true, overs: 5);
+    var balls = 0, checked = 0, boundaries = 0;
+    final problems = <String>[]; // expect() can't run inside a listener while the tester pumps
+    g.addListener(() {
+      final shown = g.shownBalls;
+      if (shown.length <= balls || shown.isEmpty) {
+        balls = shown.length;
+        return;
+      }
+      balls = shown.length;
+      final e = shown.last;
+      final banner = e.wicket || e.outcome == 'noBall' || e.runs == 4 || e.runs == 6;
+      if (!banner) {
+        checked++;
+        if (g.flashText != null) problems.add('ball $balls: "${g.flashText}" still showing');
+      } else if (!e.wicket && e.outcome != 'noBall') {
+        boundaries++;
+        final want = '${e.freeHit ? 'FREE HIT · ' : ''}${e.runs == 6 ? 'SIX' : 'FOUR'} · ${e.batter}';
+        if (g.flashKind != (e.runs == 6 ? 'six' : 'four') || g.flashText != want) {
+          problems.add('ball $balls: banner "${g.flashText}" (${g.flashKind}), wanted "$want"');
+        }
+      }
+    });
+    final inn = g.match!.inn;
+    for (var over = 0; over < 5 && identical(g.match!.inn, inn); over++) {
+      final playing = g.playOver();
+      await finishOver(tester, g);
+      await playing;
+    }
+    expect(problems, isEmpty, reason: 'every banner has gone by the next ball');
+    expect(checked, greaterThan(5));
+    expect(boundaries, greaterThan(0), reason: 'five overs bring a boundary');
+    expect(g.fxKind, isNot('six'), reason: 'the full-screen six effect is not played');
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('autoplay keeps the bowlers the System names', (tester) async {
     final g = await startMatch(tester, bat: true);
     final inn = g.match!.inn;
@@ -417,6 +454,12 @@ void main() {
       await tester.tap(find.text('📤 Share'));
       await tester.pumpAndSettle();
       expect(find.byType(ShareScoreCard), findsOneWidget);
+      // A square image, and a message with both scores and the result.
+      expect(tester.getSize(find.byType(ShareScoreCard)), const Size.square(ShareScoreCard.side));
+      final caption = ShareScoreCard.caption(m);
+      expect(caption, contains(m.resultTitle));
+      expect(caption, contains('${m.finished[0].runs}/${m.finished[0].wickets}'));
+      expect(caption, contains('${m.finished[1].runs}/${m.finished[1].wickets}'));
       expect(find.text('📤 Share image'), findsOneWidget);
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
