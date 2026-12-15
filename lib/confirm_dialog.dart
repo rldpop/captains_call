@@ -1,94 +1,139 @@
-import 'dart:io' show Platform;
-
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
-/// Plain yes/no and OK popups drawn by the phone itself: Android's own AlertDialog (in the maker's
-/// DeviceDefault style) and iOS's UIAlertController. The native side lives in `MainActivity.kt` and
-/// `AppDelegate.swift`. Anywhere the channel is missing (tests, desktop), Flutter's adaptive dialog
-/// stands in.
-const _channel = MethodChannel('captains_call/dialog');
+import 'theme.dart';
 
-/// Widget tests have no native side, so they get the Flutter dialog straight away.
-bool get _hasNative =>
-    !kIsWeb &&
-    (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS) &&
-    !Platform.environment.containsKey('FLUTTER_TEST');
+/// Every yes/no and OK popup in the app: a coloured title band with an icon over the message and the
+/// buttons. The band is the app bars' green with a gold line, or red when the action is a risky one.
+
+const _riskBand = Color(0xFFA3182E);
 
 /// Asks a question with [cancel] and [confirm] buttons. True only when [confirm] is tapped; back,
-/// tapping outside or [cancel] give false. [destructive] colours the confirm button red.
-Future<bool> confirmNative(
+/// tapping outside or [cancel] give false. [destructive] turns the band and the confirm button red.
+Future<bool> confirmDialog(
   BuildContext context, {
+  required IconData icon,
   required String title,
   String? message,
   required String confirm,
   String cancel = 'Cancel',
   bool destructive = false,
 }) async {
-  final r = await _show(context, title: title, message: message, confirm: confirm, cancel: cancel, destructive: destructive);
+  final r = await showDialog<bool>(
+    context: context,
+    builder: (_) => _BandDialog(
+      icon: icon,
+      title: title,
+      message: message,
+      confirm: confirm,
+      cancel: cancel,
+      destructive: destructive,
+    ),
+  );
   return r == true;
 }
 
 /// Shows a message with a single [ok] button.
-Future<void> alertNative(BuildContext context, {required String title, String? message, String ok = 'OK'}) =>
-    _show(context, title: title, message: message, confirm: ok);
-
-Future<bool?> _show(
+Future<void> alertDialog(
   BuildContext context, {
+  required IconData icon,
   required String title,
   String? message,
-  required String confirm,
-  String? cancel,
-  bool destructive = false,
-}) async {
-  if (_hasNative) {
-    try {
-      return await _channel.invokeMethod<bool>('show', {
-        'title': title,
-        'message': message,
-        'confirm': confirm,
-        'cancel': cancel,
-        'destructive': destructive,
-        'dark': Theme.of(context).brightness == Brightness.dark,
-      });
-    } on MissingPluginException {
-      // Fall through to the Flutter dialog.
-    } on PlatformException {
-      // Fall through to the Flutter dialog.
-    }
-    if (!context.mounted) return null;
-  }
-  return showAdaptiveDialog<bool>(
-    context: context,
-    barrierDismissible: true,
-    builder: (c) {
-      final ios = Theme.of(c).platform == TargetPlatform.iOS || Theme.of(c).platform == TargetPlatform.macOS;
-      Widget action(String label, bool value, {bool primary = false}) {
-        final red = primary && destructive ? Colors.red.shade700 : null;
-        return ios
-            ? CupertinoDialogAction(
-                isDefaultAction: primary,
-                isDestructiveAction: primary && destructive,
-                onPressed: () => Navigator.pop(c, value),
-                child: Text(label),
-              )
-            : TextButton(
-                style: red == null ? null : TextButton.styleFrom(foregroundColor: red),
-                onPressed: () => Navigator.pop(c, value),
-                child: Text(label),
-              );
-      }
+  String ok = 'OK',
+}) =>
+    showDialog<void>(
+      context: context,
+      builder: (_) => _BandDialog(icon: icon, title: title, message: message, confirm: ok),
+    );
 
-      return AlertDialog.adaptive(
-        title: Text(title),
-        content: message == null ? null : Text(message),
-        actions: [
-          if (cancel != null) action(cancel, false),
-          action(confirm, true, primary: true),
-        ],
+class _BandDialog extends StatelessWidget {
+  final IconData icon;
+  final String title, confirm;
+  final String? message, cancel;
+  final bool destructive;
+  const _BandDialog({
+    required this.icon,
+    required this.title,
+    required this.confirm,
+    this.message,
+    this.cancel,
+    this.destructive = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Dialog(
+      backgroundColor: p.panel,
+      surfaceTintColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: p.line)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+              decoration: BoxDecoration(
+                color: destructive ? _riskBand : groundGreen,
+                border: destructive ? null : const Border(bottom: BorderSide(color: bandGold, width: 3)),
+              ),
+              child: Row(children: [
+                Icon(icon, size: 24, color: destructive ? Colors.white : bandGold),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      title,
+                      style: const TextStyle(fontSize: 18, height: 1.25, fontWeight: FontWeight.w800, color: Colors.white),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+            // a long message (or a large text size) scrolls; the buttons stay in view
+            if (message != null)
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
+                  child: Text(message!, style: TextStyle(fontSize: 14.5, height: 1.45, color: p.muted)),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.all(18),
+              child: Row(children: [
+                if (cancel != null) ...[
+                  Expanded(child: _button(context, cancel!, false, p.panel2, p.text, side: BorderSide(color: p.line))),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: destructive
+                      ? _button(context, confirm, true, p.red,
+                          Theme.of(context).brightness == Brightness.dark ? const Color(0xFF2A060D) : Colors.white)
+                      : _button(context, confirm, true, p.green, p.onGreen),
+                ),
+              ]),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _button(BuildContext context, String label, bool value, Color bg, Color fg, {BorderSide? side}) => FilledButton(
+        onPressed: () => Navigator.pop(context, value),
+        style: FilledButton.styleFrom(
+          backgroundColor: bg,
+          foregroundColor: fg,
+          minimumSize: const Size(0, 46),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: side ?? BorderSide.none),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+        // shrinks rather than cuts a long label
+        child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1)),
       );
-    },
-  );
 }

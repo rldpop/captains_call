@@ -1,0 +1,17 @@
+<svg font-family="Roboto, sans-serif" xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500">
+<!-- Source of feature_graphic_1024x500.png. Needs the Roboto font (Medium and Black). --><defs><radialGradient id="g" cx=".72" cy=".5" r=".8"><stop offset="0" stop-color="#1B6B40"/><stop offset="1" stop-color="#0B3D24"/></radialGradient></defs>
+<rect width="1024" height="500" fill="url(#g)"/>
+<ellipse cx="745" cy="262" rx="390" ry="300" fill="none" stroke="#fff" stroke-opacity=".10" stroke-width="3"/>
+<g transform="translate(572 286) rotate(-9)"><rect x="-73" y="-106" width="156" height="236" rx="20" fill="#000" opacity=".28"/>
+<rect x="-78" y="-118" width="156" height="236" rx="20" fill="#F4F1E6"/>
+<g transform="translate(0 -32) scale(1)" stroke="#0B3D24" fill="none" stroke-linecap="round" stroke-width="9"><path d="M-22 -32V50M0 -32V50M22 -32V50"/><path d="M-27 -47L26 -58" stroke="#DC2626"/></g>
+<text y="88" text-anchor="middle" font-weight="900" font-size="25" letter-spacing="1" fill="#0B3D24">ATTACK</text></g><g transform="translate(914 286) rotate(9)"><rect x="-73" y="-106" width="156" height="236" rx="20" fill="#000" opacity=".28"/>
+<rect x="-78" y="-118" width="156" height="236" rx="20" fill="#F4F1E6"/>
+<g transform="translate(0 -32) scale(1)" stroke="#0B3D24" fill="none" stroke-linecap="round" stroke-width="9"><path d="M0 -56L46 -38V0Q44 36 0 56Q-44 36 -46 0V-38Z"/><path d="M-19 0L-4 16L22 -14"/></g>
+<text x="7" y="88" text-anchor="middle" font-weight="900" font-size="25" letter-spacing="1" fill="#0B3D24">CONTAIN</text></g><g transform="translate(743 270) rotate(0)"><rect x="-88" y="-125" width="186" height="274" rx="20" fill="#000" opacity=".28"/>
+<rect x="-93" y="-137" width="186" height="274" rx="20" fill="#FBBF24"/>
+<g transform="translate(0 -32) scale(1.12)" stroke="#0B3D24" fill="none" stroke-linecap="round" stroke-width="9"><path d="M-18 -50V48M0 -50V48M18 -50V48" transform="translate(34 0)"/><path d="M-66 -52Q-40 10 -12 38" stroke-dasharray="1 17"/><circle cx="-8" cy="42" r="13" fill="#DC2626" stroke="none"/></g>
+<text y="104" text-anchor="middle" font-weight="900" font-size="31" letter-spacing="1" fill="#0B3D24">YORKERS</text></g>
+<g transform="translate(743 74)"><rect x="-166" y="-27" width="332" height="54" rx="27" fill="#072A19"/><text y="9" text-anchor="middle" font-weight="900" font-size="25" letter-spacing="1" fill="#fff">LAST OVER · <tspan fill="#FBBF24">9 TO WIN</tspan></text></g>
+<g font-weight="900" font-size="76" letter-spacing="2" fill="#fff"><text x="56" y="222"><tspan fill="#FBBF24">C</tspan>APTAIN’S</text><text x="56" y="297">CALL</text></g>
+<text x="59" y="348" font-weight="500" font-size="27" fill="#CFE6D6">Read the game. Make the call.</text></svg>

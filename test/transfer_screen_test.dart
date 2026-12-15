@@ -1,5 +1,6 @@
 import 'package:captains_call/club.dart';
 import 'package:captains_call/controller.dart';
+import 'package:captains_call/squad_screen.dart';
 import 'package:captains_call/theme.dart';
 import 'package:captains_call/transfer_screen.dart';
 import 'package:captains_call/widgets.dart';
@@ -52,6 +53,17 @@ void main() {
     g.setEra(0); // the oldest era: most of the squad's players are not in its data
     await tester.pumpAndSettle();
     expect(server.sent.every((d) => !d.containsKey('era')), isTrue);
+
+    // A solid card; its initials open the player's record, from the club's data.
+    final avatar = find.byType(AvatarButton).first;
+    final card = tester.widget<Container>(find.ancestor(of: avatar, matching: find.byType(Container)).first);
+    expect((card.decoration! as BoxDecoration).color!.a, 1);
+    await tester.tap(avatar);
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsOneWidget);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
 
     // Exchange the first player for the first offered target.
     await tester.tap(find.text('Swap').first);

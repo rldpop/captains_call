@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 
+import '../ads.dart';
 import '../settings.dart';
 import '../sounds.dart';
 import '../theme.dart';
@@ -21,7 +22,7 @@ class SettingsScreen extends StatelessWidget {
     return GroundScaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListenableBuilder(
-        listenable: s,
+        listenable: Listenable.merge([s, Ads.instance]),
         builder: (context, _) => Narrow(
           max: 560,
           child: ListView(
@@ -81,6 +82,15 @@ class SettingsScreen extends StatelessWidget {
                   onSelectionChanged: (v) => s.setSpeed(v.first),
                 ),
               ),
+              if (Ads.instance.privacyOptionsRequired) ...[
+                const _Head('Privacy'),
+                ListTile(
+                  leading: Icon(Icons.privacy_tip_outlined, color: p.text),
+                  title: Text('Ad privacy choices', style: title),
+                  subtitle: Text('Change what you agreed to about ads', style: sub),
+                  onTap: Ads.instance.showPrivacyOptions,
+                ),
+              ],
             ],
           ),
         ),

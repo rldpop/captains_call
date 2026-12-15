@@ -52,6 +52,7 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["admobAppId"] = providers.gradleProperty("admobAppId").get()
     }
 
     signingConfigs {

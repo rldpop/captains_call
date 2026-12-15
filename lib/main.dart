@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'ads.dart';
 import 'club.dart';
 import 'controller.dart';
 import 'engine.dart';
@@ -16,11 +17,15 @@ import 'stadiums.dart';
 import 'theme.dart';
 import 'toss_screen.dart';
 import 'widgets.dart';
-import 'native_dialog.dart';
+import 'confirm_dialog.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
+  // the splash is the first frame; the data loads behind it
+  runApp(const SplashScreen());
+  final splashTime = Future<void>.delayed(SplashScreen.minTime);
+  await WidgetsBinding.instance.endOfFrame;
   Future<Dataset> parse(String asset) async =>
       Dataset.fromJson(jsonDecode(await rootBundle.loadString(asset)) as Map<String, dynamic>);
   final eraData = await Future.wait([for (final e in eras) parse(e.asset)]);
@@ -57,7 +62,9 @@ Future<void> main() async {
   } catch (_) {
     // No Firebase config on this platform: Play Online stays hidden, vs System still works.
   }
+  await splashTime;
   runApp(CaptainsCallApp(controller: controller, themeCtl: theme));
+  if (controller.onlineAvailable) Ads.instance.start(); // in the background; ads are set in Remote Config
 }
 
 class CaptainsCallApp extends StatelessWidget {
@@ -76,8 +83,6 @@ class CaptainsCallApp extends StatelessWidget {
           title: 'Captain’s Call',
           debugShowCheckedModeBanner: false,
           theme: buildTheme(themeCtl.dark),
-          // the logo intro plays over the home page once, as the app opens
-          builder: (context, child) => SplashIntro(child: child!),
           home: _Root(themeCtl: themeCtl),
         ),
       ),
@@ -120,7 +125,7 @@ class _Root extends StatelessWidget {
   }
 
   Future<void> _confirmExit(BuildContext context) async {
-    final ok = await confirmNative(context, title: 'Exit Captain’s Call?', confirm: 'Exit');
+    final ok = await confirmDialog(context, icon: Icons.power_settings_new, title: 'Exit Captain’s Call?', confirm: 'Exit');
     if (ok) SystemNavigator.pop();
   }
 }

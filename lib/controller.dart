@@ -75,6 +75,20 @@ const eras = [
 ];
 const defaultEra = 2;
 
+/// A finished over on one short line: "5 runs · 0 wkts · balanced v attack" (batting plan v bowling plan).
+String overSummaryLine(int runs, int wickets, String batPlan, String bowlPlan) {
+  final bowl = bowlPlan.replaceAll('attacking', 'attack').replaceAll('yorker', 'yorkers');
+  return '$runs run${runs == 1 ? '' : 's'} · $wickets wkt${wickets == 1 ? '' : 's'} · $batPlan v $bowl';
+}
+
+final _serverSummary = RegExp(r'^(\d+) runs · (\d+) wicket\(s\) · (.+) batting · (.+) bowling$');
+
+/// The server's longer over summary (`match.ts`) as [overSummaryLine]; any other text is kept as it is.
+String shortOverSummary(String s) {
+  final x = _serverSummary.firstMatch(s);
+  return x == null ? s : overSummaryLine(int.parse(x[1]!), int.parse(x[2]!), x[3]!, x[4]!);
+}
+
 class GameController extends ChangeNotifier {
   GameController({required this.eraWorlds, required this.onlineWorld, World? clubWorld, World? tourWorld})
       : clubWorld = clubWorld ?? onlineWorld,
@@ -100,6 +114,22 @@ class GameController extends ChangeNotifier {
   /// The Quick Play era. It changes only Quick Play: never the user's squad.
   int eraIdx = defaultEra;
   World get world => isOnline ? onlineWorld : (tourMode ? tourWorld : (clubMode ? clubWorld : eraWorlds[eraIdx]));
+
+  /// The player's record with his batting hand and bowling style: from this match's data, or from the
+  /// 2023–26 file, the only one that has them.
+  Player? _styled(String n) {
+    final pl = world.pmap[n];
+    return pl != null && pl.battingStyle.isNotEmpty ? pl : eraWorlds[defaultEra].pmap[n] ?? pl;
+  }
+
+  /// "Left-hand bat", or '' when the data doesn't say.
+  String batHandOf(String n) {
+    final s = _styled(n)?.battingStyle ?? '';
+    return s.startsWith('Left') ? 'Left-hand bat' : (s.startsWith('Right') ? 'Right-hand bat' : '');
+  }
+
+  /// "Right-arm fast", or '' when the data doesn't say.
+  String bowlStyleOf(String n) => _styled(n)?.bowlingStyle ?? '';
 
   AppPhase phase = AppPhase.lobby;
 
@@ -175,7 +205,10 @@ class GameController extends ChangeNotifier {
   int? swapIdx;
   String query = '', roleFilter = 'all';
 
-  /// Pool sort: 'price' (high -> low), 'name' (A -> Z) or 'role' (bat -> keeper -> all-rounder -> bowl).
+  /// Specialist filter for the pool vs the System: 'all', 'powerplay', 'middle' or 'finisher' ([phaseMatches]).
+  String phaseFilter = 'all';
+
+  /// Pool sort: 'price' (high -> low), 'cheap' (low -> high), 'name' (A -> Z) or 'role' (bat -> keeper -> all-rounder -> bowl).
   String sortBy = 'price';
 
   /// Country filter for the vs System pool: 'all' or a country name from [filterCountries].
@@ -255,7 +288,6 @@ class GameController extends ChangeNotifier {
   int fxSeq = 0;
   String fxKind = '';
   List<String>? batterOpts;
-  String batterMsg = '';
   /// The next-batter picker also offers the batting approach: balls are left in the over.
   bool planAfterWicket = false;
   Completer<String>? _batterC;
@@ -493,6 +525,8 @@ class GameController extends ChangeNotifier {
     sqMsg = '';
     query = '';
     roleFilter = 'all';
+    phaseFilter = 'all';
+    sortBy = 'price';
     countryFilter = 'all';
     hideTaken = false;
     showXI = true;
@@ -504,7 +538,7 @@ class GameController extends ChangeNotifier {
   // The server makes three challenges a day, the same for everyone, and keeps each player's run
   // (functions/src/cc/tournament.ts). The matches are played here, on the club data, as in Quick Play:
   // the server checks the XI when it is locked (tourStart) and gets the two innings when the match ends
-  // (tourResult). A win adds ₹10 Cr × net run rate to the tournament purse; the purse is tournament money only.
+  // (tourResult). The server sets the purse: ₹100, ₹120 and ₹140 Cr, less ₹2 Cr a loss.
 
   /// Today's tournament as the server last sent it (null until loaded).
   Tournament? tournament;
@@ -597,6 +631,8 @@ class GameController extends ChangeNotifier {
     sqMsg = '';
     query = '';
     roleFilter = 'all';
+    phaseFilter = 'all';
+    sortBy = 'price';
     countryFilter = 'all';
     hideTaken = false;
     showXI = true;
@@ -661,14 +697,14 @@ class GameController extends ChangeNotifier {
     if (!r.won) {
       final left = t.canPlay && t.stage == stage ? t.triesLeft : 0;
       final what = r.tied ? 'A tie is not a win' : 'You lost';
-      if (left > 0) return '$what. $left ${left == 1 ? 'try' : 'tries'} left at this challenge: tap Retry.';
+      if (left > 0) return '$what. $left ${left == 1 ? 'try' : 'tries'} left at this challenge, now with a ₹${fmtCr(t.budget)} Cr purse: tap Retry.';
       return '$what: that was your last try, so your tournament is over for today. '
           'New challenges at midnight (India time).';
     }
-    final gain = 'NRR ${r.nrrText} × ₹10 Cr = +${fmtMoney(r.earned)}';
-    if (t.champion) return '$gain. You won all three of today’s challenges!';
+    final won = 'You won with an NRR of ${r.nrrText}.';
+    if (t.champion) return '$won That is all three of today’s challenges!';
     final c = t.challenges[t.stage];
-    return '$gain → next purse ₹${fmtCr(t.budget)} Cr. Challenge ${t.stage + 1} of ${t.challenges.length}: '
+    return '$won Next purse: ₹${fmtCr(t.budget)} Cr. Challenge ${t.stage + 1} of ${t.challenges.length}: '
         '${c.team} with a ₹${fmtCr(c.systemBudget)} Cr XI.';
   }
 
@@ -744,6 +780,8 @@ class GameController extends ChangeNotifier {
     sqMsg = '';
     query = '';
     roleFilter = 'all';
+    phaseFilter = 'all';
+    sortBy = 'price';
     countryFilter = 'all';
     hideTaken = false;
     showXI = true;
@@ -878,7 +916,7 @@ class GameController extends ChangeNotifier {
       if (chunk.isNotEmpty) {
         shownBalls = (chunk['all'] as List? ?? []).map(_ev).toList();
         overLabel = (chunk['label'] ?? '').toString();
-        overSummary = (chunk['summary'] ?? '').toString();
+        overSummary = shortOverSummary((chunk['summary'] ?? '').toString());
       }
     } else if (seq > _seenSeq && chunk.isNotEmpty) {
       await _animate(chunk, gen); // replay the over on the old scoreboard, then show the new one
@@ -929,7 +967,7 @@ class GameController extends ChangeNotifier {
       openersOpen = false;
       ms.waitBat = true;
       if (mine) {
-        _offerBatter(ms, ms.inn.remaining,
+        _offerBatter(ms.inn.remaining,
             planToo: _i(ctx['legalThis']) < 6 && _i(ctx['attempts']) < 20 && ms.inn.legal < ms.maxOvers * 6);
       } else {
         syncMsg = '${ms.teams[ms.batTeam]} is choosing the next batter…';
@@ -1257,7 +1295,7 @@ class GameController extends ChangeNotifier {
         return;
       }
     }
-    if (chunk['overDone'] == true) overSummary = (chunk['summary'] ?? '').toString();
+    if (chunk['overDone'] == true) overSummary = shortOverSummary((chunk['summary'] ?? '').toString());
     _animating = false;
   }
 
@@ -1589,6 +1627,21 @@ class GameController extends ChangeNotifier {
     _n();
   }
 
+  /// The All chip: every role and no specialist filter.
+  void showAllRoles() {
+    phaseFilter = 'all';
+    setRole('all');
+  }
+
+  /// Turns the specialist filter [v] on, or off when it is on already.
+  void togglePhase(String v) {
+    phaseFilter = phaseFilter == v ? 'all' : v;
+    _n();
+  }
+
+  /// Dearest first or cheapest first.
+  void flipPriceSort() => setSortBy(sortBy == 'cheap' ? 'price' : 'cheap');
+
   void setCountry(String v) {
     countryFilter = v;
     _n();
@@ -1618,6 +1671,18 @@ class GameController extends ChangeNotifier {
       'ar' => r == 'All-rounder',
       _ => r == key,
     };
+  }
+
+  /// Does player [n] have the specialist tag for [key]? The powerplay takes bat or ball (Powerplay and
+  /// New-ball Specialists); the middle order and the finishers are batters.
+  bool phaseMatches(String n, String key) {
+    if (key == 'all') return true;
+    final tags = world.pmap[n]?.phaseTags ?? const <PhaseTag>[];
+    return tags.any((t) => switch (key) {
+          'powerplay' => t.phase == 'powerplay',
+          'middle' => t.phase == 'middle' && !t.bowling,
+          _ => t.phase == 'death' && !t.bowling,
+        });
   }
 
   /// How many players in the pool pass the role chip [key].
@@ -1791,6 +1856,7 @@ class GameController extends ChangeNotifier {
       final countryOk = countryFilter == 'all' || world.countryOf(n) == countryFilter;
       return (q.isEmpty || n.toLowerCase().contains(q)) &&
           roleMatches(n, roleFilter) &&
+          phaseMatches(n, phaseFilter) &&
           countryOk &&
           !(hideTaken && takenByOpponent(n));
     }).toList();
@@ -1799,6 +1865,7 @@ class GameController extends ChangeNotifier {
     names.sort((a, b) {
       final c = switch (sortBy) {
         'name' => 0,
+        'cheap' => byPrice(b, a),
         'role' => rank(a).compareTo(rank(b)) != 0 ? rank(a).compareTo(rank(b)) : byPrice(a, b),
         _ => byPrice(a, b),
       };
@@ -2009,12 +2076,7 @@ class GameController extends ChangeNotifier {
       return _canFinish(caps, pool.indexOf(p), r, {});
     }).toList();
     if (safe.isNotEmpty) el = safe;
-    el = stableSorted(el, (a, b) {
-      final c = world.priceOf(b).compareTo(world.priceOf(a));
-      if (c != 0) return c;
-      return (world.pmap[b]?.bowling.wickets ?? 0).compareTo(world.pmap[a]?.bowling.wickets ?? 0);
-    });
-    eligible = el;
+    eligible = el = world.bestBowlers(el, curPhase);
     if (selBowler == null || !el.contains(selBowler)) selBowler = el.isNotEmpty ? el.first : null;
     oppBowler = (!isOnline && !userBowling) ? aiChoice(true).bowler : null;
   }
@@ -2292,14 +2354,8 @@ class GameController extends ChangeNotifier {
 
   /// Opens the next-batter picker. With balls left in the over ([planToo]) it also offers the batting
   /// approach for the rest of the over.
-  void _offerBatter(MatchState m, List<String> opts, {required bool planToo}) {
-    final w = m.lastWicket;
+  void _offerBatter(List<String> opts, {required bool planToo}) {
     planAfterWicket = planToo;
-    final out = w != null && w.inn == m.innings ? 'OUT: ${w.batter} ${w.how} — ${w.runs} (${w.balls}). ' : '';
-    final ask = planToo
-        ? 'Keep or change your approach for the rest of this over, then tap the next batter.'
-        : 'Select the next batter.';
-    batterMsg = '$out${m.inn.wickets} wicket(s) down · ${m.inn.runs}/${m.inn.wickets}. $ask';
     batterOpts = opts;
     gameMsg = planToo ? 'Select the incoming batter to continue this over.' : 'Select the incoming batter.';
   }
@@ -2307,7 +2363,7 @@ class GameController extends ChangeNotifier {
   Future<String> _askBatter(List<String> opts, {required bool planToo}) async {
     final m = match!;
     if (m.batTeam == 1 || autoOn) return opts.first; // the system / autoplay sends in the next batter
-    _offerBatter(m, opts, planToo: planToo);
+    _offerBatter(opts, planToo: planToo);
     final c = Completer<String>();
     _batterC = c;
     _n();
@@ -2444,7 +2500,7 @@ class GameController extends ChangeNotifier {
     s.overHistory.add(OverRecord(overNo, runs, wk, ctx.bowler, batPlan, bowlPlan, ctx.events.toList()));
     shownBalls = ctx.events.toList();
     overLabel = 'Over $overNo · ${ctx.bowler}';
-    overSummary = '$runs runs · $wk wicket(s) · $batPlan batting · $bowlPlan bowling';
+    overSummary = overSummaryLine(runs, wk, batPlan, bowlPlan);
     s.freeHit = false;
     m.pending = null;
     m.waitBat = false;

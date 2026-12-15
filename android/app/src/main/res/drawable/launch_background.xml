@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launch screen (Android 11 and older): the logo on deep green, as the Flutter intro starts (tool/make_icons.py) -->
+<!-- Launch screen (Android 11 and older): plain deep green; the logo and the words show together
+     on the first Flutter frame (lib/splash_intro.dart) -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/ic_launcher_background" />
-    <item>
-        <bitmap
-            android:gravity="center"
-            android:src="@drawable/splash_logo" />
-    </item>
 </layer-list>

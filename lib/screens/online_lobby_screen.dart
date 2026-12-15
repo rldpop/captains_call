@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../ads.dart';
 import '../club.dart';
 import '../controller.dart';
 import '../lobby_screen.dart' show OversPicker, StadiumPicker;
@@ -333,6 +334,7 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
       canPop: true,
       child: GroundScaffold(
         appBar: AppBar(title: const Text('Play Online')),
+        bottomNavigationBar: _signedIn ? const AdBanner('online') : null,
         body: SafeArea(
           child: Narrow(
             max: 460,

@@ -116,6 +116,35 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
+  test('the over summary is one short line, from the phone or the server', () {
+    expect(overSummaryLine(1, 1, 'balanced', 'attacking'), '1 run · 1 wkt · balanced v attack');
+    expect(shortOverSummary('5 runs · 0 wicket(s) · aggressive → defensive batting · yorker bowling'),
+        '5 runs · 0 wkts · aggressive → defensive v yorkers');
+    expect(shortOverSummary(''), '');
+  });
+
+  testWidgets('the over summary shows only where the match screen has room for it', (tester) async {
+    final g = await startMatch(tester, bat: true, overs: 20);
+    addTearDown(tester.view.reset);
+    tester.view.physicalSize = const Size(400, 1400);
+    tester.view.devicePixelRatio = 1;
+    await tester.pumpWidget(GameScope(controller: g, child: MaterialApp(theme: buildTheme(true), home: const GameScreen())));
+    final playing = g.playOver();
+    await finishOver(tester, g);
+    await playing;
+    await tester.pump(const Duration(seconds: 5));
+    expect(g.overSummary, contains(' v '));
+    for (final (height, shown) in [(1400.0, true), (560.0, false), (1400.0, true)]) {
+      tester.view.physicalSize = Size(400, height);
+      await tester.pump();
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 50)); // and it stays so: no flicker
+        expect(find.text(g.overSummary), shown ? findsOneWidget : findsNothing, reason: 'height $height');
+      }
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('autoplay keeps the bowlers the System names', (tester) async {
     final g = await startMatch(tester, bat: true);
     final inn = g.match!.inn;
@@ -180,7 +209,7 @@ void main() {
       if (seen != null) {
         final rec = inn.overHistory.lastWhere((o) => o.events.any((e) => e.wicket));
         expect(rec.bowlPlan, 'attacking → contain');
-        if (identical(g.match!.inn, inn)) expect(g.overSummary, contains('attacking → contain bowling'));
+        if (identical(g.match!.inn, inn)) expect(g.overSummary, endsWith(' v attack → contain'));
       }
     }
     expect(seen, isNotNull, reason: 'a wicket fell with balls left in an over');
@@ -301,13 +330,15 @@ void main() {
     await tester.tap(find.text('Defensive').last);
     await tester.pump();
     expect(g.selBatPlan, 'defensive');
-    await tester.tap(find.text(opts!.first).last);
+    final pick = tester.widget<BatCard>(find.byType(BatCard).first).name; // the best for this phase
+    expect(opts, contains(pick));
+    await tester.tap(find.byType(BatCard).first);
     for (var i = 0; i < 8 && g.batterOpts != null; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
     expect(g.batterOpts, isNull);
     // he is in (the next ball follows at once, and an odd run may already have swapped the strike)
-    expect(g.match!.inn.used.last, opts.first);
+    expect(g.match!.inn.used.last, pick);
     expect(g.match!.pending!.batPlan, 'defensive');
     await tester.pumpWidget(const SizedBox()); // the app leaves the game screen before the match
     g.backToLobby();
@@ -335,8 +366,8 @@ void main() {
     // His full record is a tap away.
     await tester.tap(find.byType(InfoButton));
     await tester.pumpAndSettle();
-    expect(find.text('✕ Close'), findsOneWidget);
-    await tester.tap(find.text('✕ Close'));
+    expect(find.text('Close'), findsOneWidget);
+    await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
 
     final playing = g.playOver();

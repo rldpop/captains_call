@@ -10,11 +10,13 @@ import 'theme.dart';
 import 'game_screen.dart';
 import 'widgets.dart';
 import 'ball_loader.dart';
-import 'native_dialog.dart';
+import 'confirm_dialog.dart';
+import 'filter_icons.dart';
 
 Future<void> _confirmLeave(BuildContext context, GameController g) async {
-  final ok = await confirmNative(
+  final ok = await confirmDialog(
     context,
+    icon: Icons.exit_to_app,
     title: 'Leave squad selection?',
     message: 'Go back to the home page? Your squad picks will be discarded.',
     confirm: 'Leave',
@@ -30,7 +32,10 @@ class RoleTags extends StatelessWidget {
   final String name;
   final double size;
   final World? world;
-  const RoleTags(this.g, this.name, {super.key, this.size = 9.5, this.world});
+
+  /// One colour for every tag (text and border), for tags drawn on a coloured card.
+  final Color? ink;
+  const RoleTags(this.g, this.name, {super.key, this.size = 9.5, this.world, this.ink});
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
@@ -56,11 +61,12 @@ class RoleTags extends StatelessWidget {
             child: Container(
               padding: EdgeInsets.symmetric(horizontal: size * .45, vertical: 0.5),
               decoration: BoxDecoration(
-                color: t.$2.withValues(alpha: .14),
-                border: Border.all(color: t.$2.withValues(alpha: .55)),
+                color: (ink ?? t.$2).withValues(alpha: .14),
+                border: Border.all(color: (ink ?? t.$2).withValues(alpha: .55)),
                 borderRadius: BorderRadius.circular(4),
               ),
-              child: Text(t.$1, style: TextStyle(fontSize: size, fontWeight: FontWeight.w800, color: t.$2, height: 1.25)),
+              child: Text(t.$1,
+                  style: TextStyle(fontSize: size, fontWeight: FontWeight.w800, color: ink ?? t.$2, height: 1.25)),
             ),
           ),
       ],
@@ -78,7 +84,10 @@ class PhaseTags extends StatelessWidget {
 
   /// The data the player comes from (default: the current match's).
   final World? world;
-  const PhaseTags(this.g, this.name, {super.key, this.stacked = false, this.world});
+
+  /// One colour for all the text, for tags drawn on a coloured card.
+  final Color? ink;
+  const PhaseTags(this.g, this.name, {super.key, this.stacked = false, this.world, this.ink});
 
   @override
   Widget build(BuildContext context) {
@@ -86,9 +95,10 @@ class PhaseTags extends StatelessWidget {
     final tags = (world ?? g.world).pmap[name]?.phaseTags ?? const <PhaseTag>[];
     if (tags.isEmpty) return const SizedBox.shrink();
     const size = 11.0;
+    final strong = ink ?? p.text, soft = ink?.withValues(alpha: .8) ?? p.muted;
     TextSpan span(PhaseTag t, String label) => TextSpan(children: [
-          TextSpan(text: label, style: TextStyle(fontWeight: FontWeight.w700, color: p.text)),
-          TextSpan(text: ' · ${t.stat}', style: TextStyle(color: p.muted, fontWeight: FontWeight.w600)),
+          TextSpan(text: label, style: TextStyle(fontWeight: FontWeight.w700, color: strong)),
+          TextSpan(text: ' · ${t.stat}', style: TextStyle(color: soft, fontWeight: FontWeight.w600)),
         ]);
     final spoken = tags.map((t) => t.spoken).join('. ');
     if (stacked) {
@@ -114,7 +124,7 @@ class PhaseTags extends StatelessWidget {
       child: Text.rich(
         TextSpan(children: [
           for (final (i, t) in tags.indexed) ...[
-            if (i > 0) TextSpan(text: '   ', style: TextStyle(color: p.muted)),
+            if (i > 0) TextSpan(text: '   ', style: TextStyle(color: soft)),
             span(t, two ? t.short : t.label),
           ],
         ]),
@@ -201,7 +211,8 @@ class _SquadScreenState extends State<SquadScreen> {
                           duration: const Duration(milliseconds: 220),
                           switchInCurve: Curves.easeOutCubic,
                           switchOutCurve: Curves.easeInCubic,
-                          transitionBuilder: (child, a) => SizeTransition(sizeFactor: a, axisAlignment: -1, child: child),
+                          transitionBuilder: (child, a) =>
+                              SizeTransition(sizeFactor: a, axisAlignment: -1, child: child),
                           child: open
                               ? _XIPanel(key: const ValueKey('order'), onClose: () => _setOrder(false))
                               : const SizedBox(width: double.infinity, key: ValueKey('closed')),
@@ -269,8 +280,10 @@ class _Header extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Pick your XI', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, height: 1.25)),
-                    Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: p.muted)),
+                    const Text('Pick your XI',
+                        style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, height: 1.25)),
+                    Text(sub,
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: p.muted)),
                   ],
                 ),
               ),
@@ -380,7 +393,8 @@ class _OnlineBar extends StatelessWidget {
                 // The statuses that end in … are waits: finding an opponent, or the opponent's XI.
                 if (g.onlineStatus.endsWith('…')) ...[const BallBounce(size: 14), const SizedBox(width: 8)],
                 Expanded(
-                  child: Text(g.onlineStatus, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.lime)),
+                  child:
+                      Text(g.onlineStatus, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.lime)),
                 ),
               ],
             ),
@@ -449,8 +463,10 @@ class _FiltersState extends State<_Filters> {
                         filled: true,
                         fillColor: p.field,
                         contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: p.line)),
-                        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: p.green)),
+                        enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: p.line)),
+                        focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: p.green)),
                       ),
                     ),
                   ),
@@ -474,7 +490,8 @@ class _FiltersState extends State<_Filters> {
                     child: Row(children: [
                       Icon(Icons.sort, size: 16, color: p.muted),
                       const SizedBox(width: 4),
-                      Text(_sorts[g.sortBy] ?? 'Price', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: p.text)),
+                      Text(_sorts[g.sortBy] ?? 'Price',
+                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: p.text)),
                     ]),
                   ),
                 ),
@@ -485,26 +502,171 @@ class _FiltersState extends State<_Filters> {
           Row(
             children: [
               Expanded(
-                child: SizedBox(
-                  height: 36,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      for (final e in _roles.entries)
-                        PillChip(e.value,
-                            count: e.key == 'all' ? null : g.roleCount(e.key),
-                            sel: g.roleFilter == e.key,
-                            onTap: () => g.setRole(e.key)),
-                      if (g.isOnline) PillChip('Hide taken', sel: g.hideTaken, onTap: () => g.setHide(!g.hideTaken)),
-                    ],
-                  ),
-                ),
+                child: !g.poolLimited
+                    ? _IconFilters(g)
+                    : SizedBox(
+                        height: 36,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: [
+                            for (final e in _roles.entries)
+                              PillChip(e.value,
+                                  count: e.key == 'all' ? null : g.roleCount(e.key),
+                                  sel: g.roleFilter == e.key,
+                                  onTap: () => g.setRole(e.key)),
+                            if (g.isOnline) PillChip('Hide taken', sel: g.hideTaken, onTap: () => g.setHide(!g.hideTaken)),
+                          ],
+                        ),
+                      ),
               ),
               const SizedBox(width: 8),
               CountryFilterButton(selected: g.countryFilter, onTap: () => _showCountrySheet(context)),
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// vs the System: the role filters, then the specialists, as icon chips with a tiny label. They share the
+/// width, so all of them show without scrolling.
+class _IconFilters extends StatelessWidget {
+  final GameController g;
+  const _IconFilters(this.g);
+
+  static const _roles = [
+    ('all', 'All', 'All players'),
+    ('bat', 'BAT', 'Batters'),
+    ('bowl', 'BWL', 'Bowlers'),
+    ('ar', 'AR', 'All-rounders'),
+    ('wk', 'WK', 'Wicketkeepers'),
+  ];
+  static const _phases = [
+    ('powerplay', 'PP', 'Powerplay'),
+    ('middle', 'MID', 'Middle order'),
+    ('finisher', 'FIN', 'Finishers'),
+  ];
+
+  /// The name of the specialist filter that is on; null when none is.
+  static String? phaseName(String key) {
+    for (final e in _phases) {
+      if (e.$1 == key) return e.$3;
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        for (final (i, e) in _roles.indexed) ...[
+          if (i > 0) const SizedBox(width: 4),
+          Expanded(
+            // All is everyone: it lights only with no specialist filter on, and clears that too
+            child: _IconChip(e,
+                sel: g.roleFilter == e.$1 && (e.$1 != 'all' || g.phaseFilter == 'all'),
+                onTap: e.$1 == 'all' ? g.showAllRoles : () => g.setRole(e.$1)),
+          ),
+        ],
+        Container(
+            width: 1.5, height: 24, margin: const EdgeInsets.symmetric(horizontal: 4), color: context.pal.line),
+        for (final (i, e) in _phases.indexed) ...[
+          if (i > 0) const SizedBox(width: 4),
+          Expanded(child: _IconChip(e, sel: g.phaseFilter == e.$1, onTap: () => g.togglePhase(e.$1))),
+        ],
+      ],
+    );
+  }
+}
+
+class _IconChip extends StatelessWidget {
+  /// The icon's key, the label under it and the full name.
+  final (String, String, String) filter;
+  final bool sel;
+  final VoidCallback onTap;
+  const _IconChip(this.filter, {required this.sel, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final (key, label, name) = filter;
+    final fg = sel ? p.onGreen : p.text;
+    return Tooltip(
+      message: name,
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        selected: sel,
+        label: name,
+        onTap: onTap,
+        excludeSemantics: true,
+        child: Material(
+          color: sel ? p.green : p.panel2,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(11), side: BorderSide(color: sel ? p.green : p.line, width: 1.5)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox(
+              height: 46,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (key == 'all')
+                    Icon(Icons.groups, size: 22, color: fg)
+                  else
+                    CustomPaint(
+                        size: const Size.square(21), painter: FilterIcon(key, fg, sel ? p.green : p.panel2)),
+                  const SizedBox(height: 3),
+                  SizedBox(
+                    height: 11,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(label,
+                          style: TextStyle(fontSize: 10, height: 1, fontWeight: FontWeight.w800, color: fg)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// vs the System: flips the list between dearest first (down arrow) and cheapest first.
+class _PriceSort extends StatelessWidget {
+  final GameController g;
+  const _PriceSort(this.g);
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final up = g.sortBy == 'cheap';
+    return Semantics(
+      button: true,
+      label: 'Sort by price, ${up ? 'cheapest' : 'dearest'} first',
+      onTap: g.flipPriceSort,
+      excludeSemantics: true,
+      child: Material(
+        color: p.panel2,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10), side: BorderSide(color: p.line, width: 1.2)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: g.flipPriceSort,
+          child: Container(
+            height: 32,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text('Price', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: p.text)),
+              const SizedBox(width: 4),
+              Icon(up ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, size: 17, color: p.green),
+            ]),
+          ),
+        ),
       ),
     );
   }
@@ -537,11 +699,13 @@ class PillChip extends StatelessWidget {
                 widthFactor: 1,
                 child: Text.rich(
                   TextSpan(children: [
-                    TextSpan(text: label, style: TextStyle(fontWeight: FontWeight.w700, color: sel ? p.onGreen : p.text)),
+                    TextSpan(
+                        text: label, style: TextStyle(fontWeight: FontWeight.w700, color: sel ? p.onGreen : p.text)),
                     if (count != null)
                       TextSpan(
                         text: ' $count',
-                        style: TextStyle(fontWeight: FontWeight.w500, color: sel ? p.onGreen.withValues(alpha: .7) : p.muted),
+                        style: TextStyle(
+                            fontWeight: FontWeight.w500, color: sel ? p.onGreen.withValues(alpha: .7) : p.muted),
                       ),
                   ]),
                   style: const TextStyle(fontSize: 13),
@@ -590,7 +754,8 @@ class CountryFilterButton extends StatelessWidget {
   }
 }
 
-/// "119 players", or "12 of 119 players" with the active country filter as a removable chip.
+/// "119 players", or "12 of 119 players" with the active country filter as a removable chip. vs the System
+/// it also names the specialist filter that is on, and has the price sort.
 class _ListInfo extends StatelessWidget {
   final GameController g;
   final int shown;
@@ -600,22 +765,24 @@ class _ListInfo extends StatelessWidget {
     final p = context.pal;
     final total = g.poolSource.length;
     final country = g.countryFilter;
-    return Container(
-      height: 24, // the same with or without the country chip, so the list does not jump
-      margin: const EdgeInsets.fromLTRB(16, 0, 14, 8),
-      child: Row(
+    final sys = !g.poolLimited;
+    final phase = country == 'all' ? _IconFilters.phaseName(g.phaseFilter) : null;
+    final count = shown == total ? '$total players' : '$shown of $total players';
+    final countText = Text(phase == null ? count : '$phase · $count',
+        maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: p.muted));
+    final line = Row(
         children: [
-          Text(shown == total ? '$total players' : '$shown of $total players', style: TextStyle(fontSize: 12, color: p.muted)),
+          if (phase != null || country != 'all') Flexible(child: countText) else countText,
           const SizedBox(width: 8),
-          if (country == 'all')
+          if (phase == null && country == 'all')
             Expanded(
-              child: Text('Tap an avatar for stats',
-                  textAlign: TextAlign.right,
+              child: Text(sys ? '· Tap an avatar for stats' : 'Tap an avatar for stats',
+                  textAlign: sys ? TextAlign.left : TextAlign.right,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12, color: p.muted)),
             )
-          else
+          else if (country != 'all')
             Flexible(
               child: Semantics(
                 button: true,
@@ -648,7 +815,13 @@ class _ListInfo extends StatelessWidget {
               ),
             ),
         ],
-      ),
+      );
+    return Container(
+      height: sys ? 32 : 24, // the same with or without the country chip, so the list does not jump
+      margin: EdgeInsets.fromLTRB(16, sys ? 6 : 0, sys ? 10 : 14, sys ? 6 : 8),
+      child: sys
+          ? Row(children: [Expanded(child: line), const SizedBox(width: 8), _PriceSort(g)])
+          : line,
     );
   }
 }
@@ -670,7 +843,7 @@ class _PoolList extends StatelessWidget {
             const SizedBox(height: 6),
             TextButton(
               onPressed: () {
-                g.setRole('all');
+                g.showAllRoles();
                 g.setCountry('all');
                 if (g.hideTaken) g.setHide(false);
               },
@@ -695,8 +868,8 @@ class _PoolList extends StatelessWidget {
       );
     }
     return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 8),
-      itemExtent: 68,
+      padding: const EdgeInsets.only(top: 4, bottom: 8),
+      itemExtent: 78, // a 70 dp card with 4 dp above and below
       itemCount: names.length,
       itemBuilder: (_, i) => _PlayerRow(g, names[i]),
     );
@@ -731,7 +904,7 @@ void _pick(BuildContext context, GameController g, String name, _Pick st) {
   }
 }
 
-/// vs System pool row: avatar, name, role and phase tags, price and the add / in-XI mark. 68 dp tall.
+/// vs System pool row: avatar, name, role and phase tags, price and the add / in-XI mark, on a 70 dp card.
 class _PlayerRow extends StatelessWidget {
   final GameController g;
   final String name;
@@ -742,49 +915,63 @@ class _PlayerRow extends StatelessWidget {
     final p = context.pal;
     final st = _Pick(g, name);
     final hasTags = g.world.pmap[name]?.phaseTags.isNotEmpty ?? false;
-    return Opacity(
-      opacity: st.opacity,
+    final ink = st.mine ? p.onGreen : null;
+    // A solid card per player (never see-through, so it reads on the dark ground), with a gap between
+    // cards. Your picks are solid green cards with dark text and their batting number. A blocked
+    // player dims only the card's contents, so the card itself stays solid.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
       child: Material(
-        color: st.mine ? p.green.withValues(alpha: .10) : Colors.transparent,
+        color: _cardColor(p, st.mine),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: st.mine ? p.green : p.line),
+        ),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: st.tappable ? () => _pick(context, g, name, st) : null,
           onLongPress: () => showPlayerInfo(context, g, name),
-          child: Container(
+          child: Padding(
             padding: const EdgeInsets.only(right: 12),
-            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.line.withValues(alpha: .45)))),
-            child: Row(
-              children: [
-                _AvatarButton(g, name, size: 40, padding: const EdgeInsets.fromLTRB(12, 10, 10, 10)),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.2)),
-                      const SizedBox(height: 4),
-                      RoleTags(g, name, size: 10),
-                      if (hasTags) ...[
+            child: Opacity(
+              opacity: st.opacity,
+              child: Row(
+                children: [
+                  AvatarButton(g, name, size: 40, padding: const EdgeInsets.fromLTRB(12, 10, 10, 10)),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.2, color: ink)),
                         const SizedBox(height: 4),
-                        PhaseTags(g, name),
+                        RoleTags(g, name, size: 10, ink: ink),
+                        if (hasTags) ...[
+                          const SizedBox(height: 4),
+                          PhaseTags(g, name, ink: ink),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  st.theirs ? 'Taken' : '₹${money(g.world.priceOf(name))} Cr',
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: st.theirs ? p.muted : (st.broke ? p.red : p.orange),
+                  const SizedBox(width: 8),
+                  Text(
+                    st.theirs ? 'Taken' : '₹${money(g.world.priceOf(name))} Cr',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: ink ?? (st.theirs ? p.muted : (st.broke ? p.red : p.orange)),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                _Mark(on: st.mine, add: st.canAdd),
-              ],
+                  const SizedBox(width: 12),
+                  if (st.mine)
+                    _OrderBadge(g.xiSlots.indexOf(name) + 1, size: 30, onCard: true)
+                  else
+                    _Mark(on: false, add: st.canAdd),
+                ],
+              ),
             ),
           ),
         ),
@@ -792,6 +979,9 @@ class _PlayerRow extends StatelessWidget {
     );
   }
 }
+
+/// A pool card's fill: the solid panel colour, or solid green for a player in your XI.
+Color _cardColor(Pal p, bool mine) => mine ? p.green : p.panel;
 
 /// Online / club pool card: avatar, name, role tags and price, with the add mark or batting number.
 class _PlayerCard extends StatelessWidget {
@@ -804,25 +994,26 @@ class _PlayerCard extends StatelessWidget {
     final p = context.pal;
     final st = _Pick(g, name);
     final order = st.mine ? g.xiSlots.indexOf(name) + 1 : 0;
-    return Opacity(
-      opacity: st.opacity,
-      child: Material(
-        color: st.mine ? p.green.withValues(alpha: .10) : p.row,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: st.mine ? p.green : p.line, width: 1.5),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: st.tappable ? () => _pick(context, g, name, st) : null,
-          onLongPress: () => showPlayerInfo(context, g, name),
+    final ink = st.mine ? p.onGreen : null;
+    return Material(
+      color: _cardColor(p, st.mine),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: st.mine ? p.green : p.line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: st.tappable ? () => _pick(context, g, name, st) : null,
+        onLongPress: () => showPlayerInfo(context, g, name),
+        child: Opacity(
+          opacity: st.opacity,
           child: Stack(
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(6, 10, 6, 8),
                 child: Column(
                   children: [
-                    _AvatarButton(g, name, size: 46),
+                    AvatarButton(g, name, size: 46),
                     const SizedBox(height: 6),
                     SizedBox(
                       height: 34,
@@ -831,22 +1022,25 @@ class _PlayerCard extends StatelessWidget {
                             maxLines: 2,
                             textAlign: TextAlign.center,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, height: 1.25)),
+                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, height: 1.25, color: ink)),
                       ),
                     ),
                     const SizedBox(height: 4),
-                    PhaseTags(g, name, stacked: true),
+                    PhaseTags(g, name, stacked: true, ink: ink),
                     const Spacer(),
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          RoleTags(g, name, size: 10),
+                          RoleTags(g, name, size: 10, ink: ink),
                           const SizedBox(width: 5),
                           Text(
                             st.theirs ? 'Taken' : '₹${money(g.world.priceOf(name))} Cr',
-                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: st.theirs ? p.muted : p.orange),
+                            style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: ink ?? (st.theirs ? p.muted : p.orange)),
                           ),
                         ],
                       ),
@@ -857,7 +1051,7 @@ class _PlayerCard extends StatelessWidget {
               Positioned(
                 top: 6,
                 right: 6,
-                child: st.mine ? _OrderBadge(order) : _Mark(on: false, add: st.canAdd, size: 22),
+                child: st.mine ? _OrderBadge(order, onCard: true) : _Mark(on: false, add: st.canAdd, size: 22),
               ),
             ],
           ),
@@ -867,16 +1061,18 @@ class _PlayerCard extends StatelessWidget {
   }
 }
 
-/// The avatar opens the player's record; the rest of a row or card picks the player.
-class _AvatarButton extends StatelessWidget {
+/// The avatar opens the player's record; the rest of a row or card picks the player. Also on the Transfer
+/// Market's cards, with the club's data as [world] (default: the current match's).
+class AvatarButton extends StatelessWidget {
   final GameController g;
   final String name;
   final double size;
   final EdgeInsets padding;
-  const _AvatarButton(this.g, this.name, {required this.size, this.padding = EdgeInsets.zero});
+  final World? world;
+  const AvatarButton(this.g, this.name, {super.key, required this.size, this.padding = EdgeInsets.zero, this.world});
   @override
   Widget build(BuildContext context) {
-    void open() => showPlayerInfo(context, g, name);
+    void open() => showPlayerInfo(context, g, name, world: world);
     return Semantics(
       button: true,
       label: 'Stats for $name',
@@ -890,9 +1086,9 @@ class _AvatarButton extends StatelessWidget {
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              PlayerPhoto(g, name, size: size, ringWidth: 0, shadow: false),
+              PlayerPhoto(g, name, size: size, ringWidth: 0, shadow: false, world: world),
               // Country flag on the circle's lower-right edge, as on the transfer market cards.
-              if (countryByName(g.world.countryOf(name)) case final c?)
+              if (countryByName((world ?? g.world).countryOf(name)) case final c?)
                 Positioned(right: -4, bottom: -2, child: CountryFlag(c, width: size >= 46 ? 18 : 16)),
             ],
           ),
@@ -934,21 +1130,25 @@ class _Mark extends StatelessWidget {
   }
 }
 
+/// A picked player's batting number. [onCard]: drawn on a green pick card, so the colours swap.
 class _OrderBadge extends StatelessWidget {
   final int order;
-  const _OrderBadge(this.order);
+  final double size;
+  final bool onCard;
+  const _OrderBadge(this.order, {this.size = 22, this.onCard = false});
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
     return Semantics(
-      label: 'Batting $order',
+      label: 'In your XI, batting $order',
       excludeSemantics: true,
       child: Container(
-        width: 22,
-        height: 22,
+        width: size,
+        height: size,
         alignment: Alignment.center,
-        decoration: BoxDecoration(shape: BoxShape.circle, color: p.green),
-        child: Text('$order', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: p.onGreen)),
+        decoration: BoxDecoration(shape: BoxShape.circle, color: onCard ? p.onGreen : p.green),
+        child: Text('$order',
+            style: TextStyle(fontSize: size * .5, fontWeight: FontWeight.w900, color: onCard ? p.green : p.onGreen)),
       ),
     );
   }
@@ -1059,7 +1259,8 @@ class _Message extends StatelessWidget {
 }
 
 /// Full-width bar above the player list: a card per pick in batting order, an empty slot for each one
-/// still open. Tap it to drop the batting order down over the list; Confirm appears once 11 are picked.
+/// still open. Tap it to drop the batting order down over the list. Below the slots is Auto-fill, which
+/// gives way to Confirm once 11 are picked.
 class _XIBar extends StatelessWidget {
   final GameController g;
 
@@ -1098,7 +1299,9 @@ class _XIBar extends StatelessWidget {
                       children: [
                         const Text('Your XI', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
                         const SizedBox(width: 8),
-                        Text('$n/11', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: full ? p.green : p.muted)),
+                        Text('$n/11',
+                            style:
+                                TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: full ? p.green : p.muted)),
                         const SizedBox(width: 12),
                         Expanded(
                           child: xi.isEmpty
@@ -1114,7 +1317,8 @@ class _XIBar extends StatelessWidget {
                                       child: Text('Batting order',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: p.green)),
+                                          style:
+                                              TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: p.green)),
                                     ),
                                     AnimatedRotation(
                                       turns: open ? .5 : 0,
@@ -1133,6 +1337,8 @@ class _XIBar extends StatelessWidget {
               ),
             ),
           ),
+          if (!full && !g.locked && !open)
+            Padding(padding: const EdgeInsets.only(top: 2), child: _AutoFillButton(g)),
           if ((full || g.locked) && !open) Padding(padding: const EdgeInsets.only(top: 2), child: _ConfirmButton(g)),
         ],
       ),
@@ -1163,7 +1369,8 @@ class _XISlots extends StatelessWidget {
               height: h,
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 200),
-                transitionBuilder: (child, a) => ScaleTransition(scale: a, child: FadeTransition(opacity: a, child: child)),
+                transitionBuilder: (child, a) =>
+                    ScaleTransition(scale: a, child: FadeTransition(opacity: a, child: child)),
                 child: xi[i] != null
                     ? _SlotCard(g, xi[i]!, key: ValueKey(xi[i]), width: d)
                     : CustomPaint(
@@ -1232,7 +1439,8 @@ class _SlotCard extends StatelessWidget {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(_initials(name),
-                    style: TextStyle(fontSize: width * .36, fontWeight: FontWeight.w900, color: Colors.white, height: 1)),
+                    style:
+                        TextStyle(fontSize: width * .36, fontWeight: FontWeight.w900, color: Colors.white, height: 1)),
               ),
             ),
           ),
@@ -1243,8 +1451,7 @@ class _SlotCard extends StatelessWidget {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(shortName(name),
-                    maxLines: 1,
-                    style: TextStyle(fontSize: 8, fontWeight: FontWeight.w700, color: p.text, height: 1)),
+                    maxLines: 1, style: TextStyle(fontSize: 8, fontWeight: FontWeight.w700, color: p.text, height: 1)),
               ),
             ),
           ),
@@ -1313,13 +1520,52 @@ class _TourStrip extends StatelessWidget {
 Future<bool> _confirmTourLock(BuildContext context, GameController g) async {
   if (!g.tourMode) return true;
   final n = (g.tourChallenge?.stage ?? 0) + 1;
-  return confirmNative(
+  return confirmDialog(
     context,
+    icon: Icons.lock,
     title: 'Lock your XI for challenge $n?',
-    message: 'From here on, leaving the match counts as a loss and uses one of your 3 tries at this challenge.',
+    message: 'From here on, leaving the match counts as a loss and uses one of your 3 tries at this challenge. '
+        'A retry has ₹2 Cr less to spend.',
     confirm: 'Lock XI',
     cancel: 'Not yet',
   );
+}
+
+/// Completes the XI within the purse and the squad rules. Outlined, so the solid Confirm that takes its
+/// place stands out. Once there are picks it doesn't promise to keep them: an XI that is too dear to
+/// complete loses its most expensive ones (and a message says so).
+class _AutoFillButton extends StatelessWidget {
+  final GameController g;
+  const _AutoFillButton(this.g);
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Semantics(
+      button: true,
+      child: Material(
+        color: p.green.withValues(alpha: .14),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14), side: BorderSide(color: p.green, width: 1.4)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: g.autoFill,
+          child: SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.auto_fix_high, size: 20, color: p.green),
+                const SizedBox(width: 8),
+                Text(g.selected[0].isEmpty ? 'Auto-fill my XI' : 'Auto-fill',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.green)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Confirm XI when it is legal, the reason when it is not, a tick once locked.
@@ -1579,19 +1825,21 @@ class _SlotRow extends StatelessWidget {
                     index: i,
                     child: Semantics(
                       label: 'Drag to move $n',
-                      child: SizedBox(width: 36, height: 54, child: Icon(Icons.drag_indicator_rounded, size: 20, color: p.muted)),
+                      child: SizedBox(
+                          width: 36, height: 54, child: Icon(Icons.drag_indicator_rounded, size: 20, color: p.muted)),
                     ),
                   ),
                 Container(
                   width: 24,
                   height: 24,
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: opener ? p.green.withValues(alpha: .22) : p.panel2),
+                  decoration:
+                      BoxDecoration(shape: BoxShape.circle, color: opener ? p.green.withValues(alpha: .22) : p.panel2),
                   child: Text('${i + 1}',
                       style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: opener ? p.green : p.muted)),
                 ),
                 const SizedBox(width: 8),
-                _AvatarButton(g, n, size: 34),
+                AvatarButton(g, n, size: 34),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -1661,7 +1909,8 @@ class _OpenRow extends StatelessWidget {
                     width: 24,
                     height: 24,
                     alignment: Alignment.center,
-                    decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: live ? p.green : p.line)),
+                    decoration:
+                        BoxDecoration(shape: BoxShape.circle, border: Border.all(color: live ? p.green : p.line)),
                     child: Text('$number', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: c)),
                   ),
                   const SizedBox(width: 10),
@@ -1669,9 +1918,13 @@ class _OpenRow extends StatelessWidget {
                     child: Text(label ?? 'Open slot',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 13.5, color: c, fontWeight: live ? FontWeight.w700 : FontWeight.w400)),
+                        style:
+                            TextStyle(fontSize: 13.5, color: c, fontWeight: live ? FontWeight.w700 : FontWeight.w400)),
                   ),
-                  if (live) Padding(padding: const EdgeInsets.only(right: 12), child: Icon(Icons.add_rounded, size: 20, color: p.green)),
+                  if (live)
+                    Padding(
+                        padding: const EdgeInsets.only(right: 12),
+                        child: Icon(Icons.add_rounded, size: 20, color: p.green)),
                 ],
               ),
             ),
@@ -1740,7 +1993,7 @@ class _SlotPicker extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 6, 6, 4),
             child: Row(
               children: [
-                _AvatarButton(g, name, size: 44),
+                AvatarButton(g, name, size: 44),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -1824,7 +2077,8 @@ class CountrySheet extends StatelessWidget {
   final int total;
   final int Function(String country) count;
   final ValueChanged<String> onPick;
-  const CountrySheet({super.key, required this.selected, required this.total, required this.count, required this.onPick});
+  const CountrySheet(
+      {super.key, required this.selected, required this.total, required this.count, required this.onPick});
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
@@ -1934,8 +2188,10 @@ class _CountryOption extends StatelessWidget {
                           Text(label,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: sel ? p.green : p.text)),
-                          Text(count == 1 ? '1 player' : '$count players', style: TextStyle(fontSize: 11.5, color: p.muted)),
+                              style: TextStyle(
+                                  fontSize: 13.5, fontWeight: FontWeight.w700, color: sel ? p.green : p.text)),
+                          Text(count == 1 ? '1 player' : '$count players',
+                              style: TextStyle(fontSize: 11.5, color: p.muted)),
                         ],
                       ),
                     ),

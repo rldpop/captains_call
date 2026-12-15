@@ -15,9 +15,7 @@ one bail, centred on the C's centre. Each platform gets it the way it masks icon
   In the app   assets/icon/app_icon_1024.png and app_icon_256.png: rounded squares (the lobby shows
                the 256)
 
-  Splash       the launch screens before Flutter starts (Android 11 and older, iOS): the rounded icon at
-               SPLASH_DP, centred on deep green, so the Flutter intro (lib/splash_intro.dart) starts from
-               the same logo in the same place. Android 12+ draws its own from the adaptive layers.
+The system launch screens are plain green with no logo; lib/splash_intro.dart draws the splash.
 
 Needs Pillow.
 """
@@ -35,7 +33,6 @@ GOLD_STOPS = ((0.0, (0xFD, 0xE6, 0x8A)), (0.45, (0xFB, 0xBF, 0x24)), (1.0, (0xE0
 CORNER = 0.225  # corner radius of the rounded squares, as a share of the side
 ADAPTIVE_VIEW = 72 / 108  # the share of the adaptive layer that launchers show
 DRAW = 2048  # drawing size before downsampling, for smooth edges
-SPLASH_DP = 112  # the logo on the launch screens; SplashIntro.startSize in lib/splash_intro.dart
 
 
 def _lerp_stops(t):
@@ -144,12 +141,6 @@ def main():
         if name.endswith('.png'):
             size = Image.open(os.path.join(IOS, name)).size[0]
             save(square(icon, size), IOS, name)
-
-    for folder, dp in (('mdpi', 1), ('hdpi', 1.5), ('xhdpi', 2), ('xxhdpi', 3), ('xxxhdpi', 4)):
-        save(rounded(icon, round(SPLASH_DP * dp)), RES, 'drawable-' + folder, 'splash_logo.png')
-    launch = os.path.join(ROOT, 'ios', 'Runner', 'Assets.xcassets', 'LaunchImage.imageset')
-    for scale, suffix in ((1, ''), (2, '@2x'), (3, '@3x')):
-        save(rounded(icon, SPLASH_DP * scale), launch, 'LaunchImage' + suffix + '.png')
 
 
 if __name__ == '__main__':

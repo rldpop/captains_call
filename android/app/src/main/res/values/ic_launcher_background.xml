@@ -3,6 +3,4 @@
     <!-- Splash and window background: the deep ground green. The icon's own gold background is
          @mipmap/ic_launcher_background (tool/make_icons.py). -->
     <color name="ic_launcher_background">#0B3D24</color>
-    <!-- Behind the C on the Android 12+ system splash -->
-    <color name="splash_icon_background">#FBBF24</color>
 </resources>

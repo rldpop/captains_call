@@ -79,7 +79,7 @@ class Verdict {
   final VerdictCat cat;
   final String text;
 
-  /// When or where, such as "Overs 16–20 · 2nd inns".
+  /// When or where, such as "Overs 17–20 · 2nd inns".
   final String tag;
 
   /// Runs gained (right call) or lost (wrong call) against par; always positive.
@@ -173,7 +173,7 @@ class _Builder {
   static bool hurt(double short, double val) =>
       short <= -CaptainReport._minImpact && val <= -CaptainReport._minImpact;
 
-  /// "Overs 16–20", "Over 5": the overs of [ph] in this match.
+  /// "Overs 17–20", "Over 5": the overs of [ph] in this match.
   String overRange(String ph) {
     final l = [for (var i = 0; i < m.maxOvers; i++) if (phaseOf(i, m.maxOvers) == ph) i + 1];
     if (l.isEmpty) return '';

@@ -70,16 +70,22 @@ class _TossScreenState extends State<TossScreen> with SingleTickerProviderStateM
                 const SizedBox(height: 8),
                 Text('THE TOSS', style: TextStyle(fontSize: 12, letterSpacing: 2, fontWeight: FontWeight.w800, color: p.muted)),
                 const SizedBox(height: 6),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 250),
-                  child: Text(
-                    _landed ? (headsWon ? 'HEADS!' : 'TAILS!') : 'Captains are tossing…',
-                    key: ValueKey(_landed),
-                    style: TextStyle(
-                      fontSize: _landed ? 30 : 15,
-                      fontWeight: FontWeight.w900,
-                      color: _landed ? p.orange : p.muted,
-                      letterSpacing: _landed ? 1.5 : 0,
+                // as tall as the result from the start, so nothing below moves when the coin lands
+                SizedBox(
+                  height: MediaQuery.textScalerOf(context).scale(36),
+                  child: Center(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 250),
+                      child: Text(
+                        _landed ? (headsWon ? 'HEADS!' : 'TAILS!') : 'Captains are tossing…',
+                        key: ValueKey(_landed),
+                        style: TextStyle(
+                          fontSize: _landed ? 30 : 15,
+                          fontWeight: FontWeight.w900,
+                          color: _landed ? p.orange : p.muted,
+                          letterSpacing: _landed ? 1.5 : 0,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -90,12 +96,16 @@ class _TossScreenState extends State<TossScreen> with SingleTickerProviderStateM
                     builder: (context, _) => _Coin(t: _started ? _c.value : 0, headsResult: headsWon, landed: _landed),
                   ),
                 ),
-                Row(
-                  children: [
-                    Expanded(child: _FaceChip(face: 'HEADS', team: headsTeam, isYou: g.tossHeadsIsMe, decided: _landed, won: headsWon)),
-                    const SizedBox(width: 10),
-                    Expanded(child: _FaceChip(face: 'TAILS', team: tailsTeam, isYou: !g.tossHeadsIsMe, decided: _landed, won: !headsWon)),
-                  ],
+                // both cards take the taller one's height ("You" adds a line to one of them)
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: _FaceChip(face: 'HEADS', team: headsTeam, isYou: g.tossHeadsIsMe, decided: _landed, won: headsWon)),
+                      const SizedBox(width: 10),
+                      Expanded(child: _FaceChip(face: 'TAILS', team: tailsTeam, isYou: !g.tossHeadsIsMe, decided: _landed, won: !headsWon)),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 16),
                 Expanded(
@@ -193,28 +203,27 @@ class _FaceChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final hi = decided && won;
-    return AnimatedScale(
+    // the winner stands out by colour only, so both cards stay the same size
+    return AnimatedOpacity(
       duration: const Duration(milliseconds: 300),
-      scale: hi ? 1.04 : 1,
-      child: AnimatedOpacity(
+      opacity: decided && !won ? 0.5 : 1,
+      child: AnimatedContainer(
         duration: const Duration(milliseconds: 300),
-        opacity: decided && !won ? 0.5 : 1,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color: hi ? p.green.withOpacity(.18) : p.panel,
-            border: Border.all(color: hi ? p.green : p.line, width: hi ? 1.6 : 1),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Column(
-            children: [
-              Text('CAPTAIN’S $face',
-                  style: TextStyle(fontSize: 9.5, letterSpacing: .8, fontWeight: FontWeight.w800, color: p.muted)),
-              const SizedBox(height: 3),
-              Text(team, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
-              if (isYou) Text('You', style: TextStyle(fontSize: 10, color: p.green, fontWeight: FontWeight.w700)),
-            ],
-          ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: hi ? Color.alphaBlend(p.green.withOpacity(.18), p.panel) : p.panel,
+          border: Border.all(color: hi ? p.green : p.line, width: 1.5),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text('CAPTAIN’S $face',
+                style: TextStyle(fontSize: 9.5, letterSpacing: .8, fontWeight: FontWeight.w800, color: p.muted)),
+            const SizedBox(height: 3),
+            Text(team, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+            if (isYou) Text('You', style: TextStyle(fontSize: 10, color: p.green, fontWeight: FontWeight.w700)),
+          ],
         ),
       ),
     );

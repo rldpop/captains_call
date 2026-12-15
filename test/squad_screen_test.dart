@@ -66,6 +66,33 @@ void main() {
     expect(g.phase, AppPhase.toss);
   });
 
+  testWidgets('Auto-fill completes the XI and gives way to Confirm', (tester) async {
+    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
+    await pumpSquad(tester, g);
+    expect(find.text('Auto-fill my XI'), findsOneWidget);
+
+    final w = g.world;
+    final cheap = stableSorted(g.poolSource.where((n) => !g.takenByOpponent(n)),
+        (a, b) => w.priceOf(a).compareTo(w.priceOf(b))).first;
+    g.togglePlayer(cheap);
+    await tester.pumpAndSettle();
+    expect(find.text('Auto-fill my XI'), findsNothing);
+
+    await tester.tap(find.text('Auto-fill'));
+    await tester.pumpAndSettle();
+    expect(g.selected[0].length, 11);
+    expect(g.selected[0], contains(cheap));
+    expect(g.lockBlocker, isEmpty);
+    expect(find.text('Auto-fill'), findsNothing);
+    expect(find.text('Confirm XI'), findsOneWidget);
+
+    // taking someone out brings it back
+    g.togglePlayer(cheap);
+    await tester.pumpAndSettle();
+    expect(find.text('Auto-fill'), findsOneWidget);
+    expect(find.text('Confirm XI'), findsNothing);
+  });
+
   testWidgets('the avatar opens the player record instead of picking', (tester) async {
     final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
     await pumpSquad(tester, g);
@@ -79,7 +106,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsOneWidget);
     expect(g.selected[0], isEmpty);
-    await tester.tap(find.text('✕ Close'));
+    await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNothing);
 
@@ -215,6 +242,58 @@ void main() {
     g.autoOrder();
     expect(g.selected[0], w.orderXI(g.selected[0]));
     expect(g.xiSlots, g.selected[0]);
+  });
+
+  testWidgets('vs System: specialist filters and the price sort', (tester) async {
+    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
+    await pumpSquad(tester, g);
+    final w = g.world;
+    final total = g.poolSource.length;
+    List<double> prices() => [for (final n in g.filteredPool()) w.priceOf(n)];
+    List<String> labels(String n) => [for (final t in w.pmap[n]!.phaseTags) t.label];
+
+    expect(prices(), [...prices()]..sort((a, b) => b.compareTo(a)));
+    await tester.tap(find.text('Price'));
+    await tester.pumpAndSettle();
+    expect(prices(), [...prices()]..sort());
+    expect(find.text(g.filteredPool().first), findsOneWidget);
+
+    for (final (chip, name, tags) in [
+      ('PP', 'Powerplay', {'Powerplay Specialist', 'New-ball Specialist'}),
+      ('MID', 'Middle order', {'Middle-overs Specialist'}),
+      ('FIN', 'Finishers', {'Finisher'}),
+    ]) {
+      await tester.tap(find.text(chip));
+      await tester.pumpAndSettle();
+      final shown = g.filteredPool();
+      expect(shown, isNotEmpty);
+      expect(shown.every((n) => labels(n).any(tags.contains)), isTrue, reason: chip);
+      expect(find.text('$name · ${shown.length} of $total players'), findsOneWidget);
+    }
+    // the middle order is batters only, and the filters work with the roles
+    g.togglePhase('middle');
+    expect(g.filteredPool().every((n) => w.pmap[n]!.phaseTags.any((t) => t.phase == 'middle' && !t.bowling)), isTrue);
+    g.togglePhase('powerplay');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('BWL').first); // the chip comes before the cards' tags
+    await tester.pumpAndSettle();
+    expect(g.roleFilter, 'bowl');
+    expect(g.filteredPool(), isNotEmpty);
+    expect(g.filteredPool().every((n) => labels(n).contains('New-ball Specialist')), isTrue);
+
+    // a second tap turns it off, and a new match starts clean
+    await tester.tap(find.text('PP'));
+    await tester.pumpAndSettle();
+    expect(g.phaseFilter, 'all');
+    g.togglePhase('finisher');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All')); // everyone again
+    await tester.pumpAndSettle();
+    expect(g.filteredPool().length, total);
+    g.togglePhase('finisher');
+    g.flipPriceSort();
+    g.startVsSystem();
+    expect((g.phaseFilter, g.roleFilter, g.sortBy), ('all', 'all', 'price'));
   });
 
   testWidgets('country sheet filters the list, and the chip clears it', (tester) async {

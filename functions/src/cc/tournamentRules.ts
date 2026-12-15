@@ -4,10 +4,10 @@
 // from the 2023–26 era's players at their tournament prices, within ₹100 Cr, ₹130 Cr and ₹150 Cr. The tournament
 // prices (functions/tournament_prices.json, from buildTournamentPrices.js) are worked out from the stats the
 // way Play vs System prices an era (₹3.5–20 Cr, median ₹9.5 Cr), not the club card prices, so the purses
-// go as far as they do there. A player starts the day with a ₹100 Cr tournament purse. Each win adds ₹10 Cr × the match's net run rate to it, for the next
-// challenge. A loss, a tie or a match left unfinished uses one of the challenge's MAX_TRIES tries; the third
-// ends the player's run for the day. The purse is
-// tournament money only: it never reaches the club wallet, and it starts again at ₹100 Cr the next day.
+// go as far as they do there. The player's purse is fixed for each challenge: ₹100 Cr, ₹120 Cr, then ₹140 Cr.
+// A loss, a tie or a match left unfinished uses one of the challenge's MAX_TRIES tries and takes ₹2 Cr off the
+// purse for the retry; the third ends the player's run for the day. The next challenge starts on its full
+// purse. The purse is tournament money only: it never reaches the club wallet.
 import * as fs from "fs";
 import * as path from "path";
 import { ClubRules, Prices } from "./clubRules";
@@ -15,9 +15,9 @@ import { World } from "./world";
 
 export const STAGES = 3;
 export const TOUR_OVERS = 20;
-export const START_BUDGET_L = 10_000; // ₹100 Cr, in lakhs
+export const PURSES_L = [10_000, 12_000, 14_000]; // the player's purse for each challenge, in lakhs
+export const LOSS_CUT_L = 200; // ₹2 Cr off the challenge's purse for each try lost there
 export const SYSTEM_BUDGETS_L = [10_000, 13_000, 15_000];
-export const NRR_REWARD_L = 1_000; // ₹10 Cr for each 1.0 of net run rate
 /**
  * The player data the challenges and runs belong to. A day's challenges or a player's run saved under another
  * value (or none) is replaced, so changing this restarts the day's tournament for everyone. "2023-26": the
@@ -68,8 +68,7 @@ export interface TourResult {
   won: boolean;
   tied: boolean;
   left: boolean; // the match was left unfinished
-  nrr: number;
-  earnedL: number;
+  nrr: number; // ranks the leaderboard; it does not change the purse
   score: string; // "182/6 v 160/9", the player's innings first
   summary?: MatchSummary; // the app's result panel, shown again on the tournament page
 }
@@ -119,23 +118,39 @@ export interface TourState {
   results: TourResult[];
 }
 
+/**
+ * The purse for challenge `stage` after `losses` tries lost there. Capped at the last try's purse, so a run
+ * that is over keeps showing the purse it ended on, as a champion's keeps the last challenge's.
+ */
+export const purseL = (stage: number, losses: number) =>
+  PURSES_L[Math.min(stage, STAGES - 1)] - LOSS_CUT_L * Math.min(losses, MAX_TRIES - 1);
+
+/** The purse for the run's current challenge. */
+function currentPurseL(st: TourState): number {
+  const stage = Math.min(st.stage, STAGES - 1);
+  return purseL(stage, st.results.filter((r) => r.stage === stage && !r.won).length);
+}
+
 export const freshTour = (day: string): TourState =>
-  ({ day, rev: TOUR_REV, stage: 0, budgetL: START_BUDGET_L, status: "open", xi: [], results: [] });
+  ({ day, rev: TOUR_REV, stage: 0, budgetL: purseL(0, 0), status: "open", xi: [], results: [] });
 
 /**
  * The stored state, or a fresh one when it belongs to another day (the purse resets at IST midnight) or to
- * other player data (TOUR_REV).
+ * other player data (TOUR_REV). The purse is worked out again from the results, so a run saved under an older
+ * purse rule moves to this one.
  */
 export function rollTour(raw: Partial<TourState> | undefined, today: string): TourState {
   if (!raw || raw.day !== today || raw.rev !== TOUR_REV) return freshTour(today);
   const status = (["open", "playing", "out", "champion"] as TourStatus[]).includes(raw.status as TourStatus) ?
     raw.status as TourStatus : "open";
-  return {
+  const st: TourState = {
     day: today, rev: TOUR_REV, stage: Math.max(0, Math.min(STAGES, Number(raw.stage ?? 0))),
-    budgetL: Math.max(0, Math.round(Number(raw.budgetL ?? START_BUDGET_L))), status,
+    budgetL: 0, status,
     xi: Array.isArray(raw.xi) ? raw.xi.map(String) : [],
     results: Array.isArray(raw.results) ? raw.results as TourResult[] : [],
   };
+  st.budgetL = currentPurseL(st);
+  return st;
 }
 
 const JITTER_L = 400; // up to ₹4 Cr of noise on each price, so the System's picks vary
@@ -257,9 +272,10 @@ const fmtInns = (i: Inns) => `${i.runs}/${i.wickets}`;
 /** Tries used at challenge `stage`: every match played or left there. */
 export const triesUsed = (st: TourState, stage: number) => st.results.filter((r) => r.stage === stage).length;
 
-/** The current challenge was lost, tied or left: try it again, or the run ends after the last try. */
+/** The current challenge was lost, tied or left: try it again on a smaller purse, or the run ends after the last try. */
 function failTry(st: TourState) {
   st.xi = [];
+  st.budgetL = currentPurseL(st);
   st.status = triesUsed(st, st.stage) >= MAX_TRIES ? "out" : "open";
 }
 
@@ -267,9 +283,8 @@ function failTry(st: TourState) {
 export function settle(st: TourState, mine: Inns, theirs: Inns, overs: number, summary: MatchSummary | null = null) {
   const won = mine.runs > theirs.runs, tied = mine.runs === theirs.runs;
   const nrr = Math.round(nrrOf(mine, theirs, overs) * 1000) / 1000;
-  const earnedL = won ? Math.max(0, Math.round(nrr * NRR_REWARD_L)) : 0;
   st.results.push({
-    stage: st.stage, won, tied, left: false, nrr, earnedL, score: `${fmtInns(mine)} v ${fmtInns(theirs)}`,
+    stage: st.stage, won, tied, left: false, nrr, score: `${fmtInns(mine)} v ${fmtInns(theirs)}`,
     ...(summary ? { summary } : {}),
   });
   if (!won) {
@@ -277,8 +292,8 @@ export function settle(st: TourState, mine: Inns, theirs: Inns, overs: number, s
     return;
   }
   st.xi = [];
-  st.budgetL += earnedL;
   st.stage++;
+  st.budgetL = currentPurseL(st);
   st.status = st.stage >= STAGES ? "champion" : "open";
 }
 
@@ -311,6 +326,6 @@ export function boardEntry(st: TourState, name: string): BoardEntry | null {
 
 /** The match of the current challenge was left unfinished: it counts as a loss and uses a try. */
 export function leave(st: TourState) {
-  st.results.push({ stage: st.stage, won: false, tied: false, left: true, nrr: 0, earnedL: 0, score: "" });
+  st.results.push({ stage: st.stage, won: false, tied: false, left: true, nrr: 0, score: "" });
   failTry(st);
 }

@@ -44,10 +44,11 @@ const cheapXI = [
   ...free.filter((n) => rules.isBowler(n) && !rules.isKeeper(n)).slice(0, 5),
 ];
 for (const n of free) if (cheapXI.length < 11 && !cheapXI.includes(n)) cheapXI.push(n);
-assert.equal(T.xiBlocker(rules, cheapXI, T.START_BUDGET_L, ch[0]), "");
-assert.match(T.xiBlocker(rules, [...cheapXI.slice(0, 10), ch[0].xi[0]], T.START_BUDGET_L, ch[0]), /plays for/);
+assert.equal(T.xiBlocker(rules, cheapXI, T.PURSES_L[0], ch[0]), "");
+assert.equal(T.xiBlocker(rules, cheapXI, T.purseL(0, 2), ch[0]), "", "the last try's purse still buys an XI");
+assert.match(T.xiBlocker(rules, [...cheapXI.slice(0, 10), ch[0].xi[0]], T.PURSES_L[0], ch[0]), /plays for/);
 assert.match(T.xiBlocker(rules, cheapXI, cost(cheapXI) - 1, ch[0]), /more than your/);
-assert.match(T.xiBlocker(rules, cheapXI.slice(0, 10), T.START_BUDGET_L, ch[0]), /11 different/);
+assert.match(T.xiBlocker(rules, cheapXI.slice(0, 10), T.PURSES_L[0], ch[0]), /11 different/);
 
 // 4. Net run rate: 180/5 in 20 v 150/10 in 18 overs counts the full 20 overs for the all-out side.
 assert.ok(Math.abs(T.nrrOf({ runs: 180, wickets: 5, balls: 120 }, { runs: 150, wickets: 10, balls: 108 }, 20) - 1.5) < 1e-9);
@@ -63,18 +64,19 @@ assert.match(T.scoreBlocker(full(180, 5), { runs: 120, wickets: 4, balls: 60 }, 
 assert.match(T.scoreBlocker({ runs: 170, wickets: 3, balls: 90 }, full(150, 8), false, 20), /past the target/);
 assert.match(T.scoreBlocker(full(180, 5), { runs: 150, wickets: 11, balls: 108 }, true, 20), /Bad score/);
 
-// 6. A run: win (purse grows by 10 Cr × NRR), win, three losses end it; a fresh day starts again at 100 Cr.
+// 6. A run: purses of 100, 120 and 140 Cr whatever the NRR, less 2 Cr for each loss at the challenge; three
+//    losses end it; a fresh day starts again at 100 Cr.
 let st = T.rollTour(undefined, "2026-12-09");
 assert.deepEqual(st, T.freshTour("2026-12-09"));
 st.status = "playing";
-T.settle(st, full(180, 5), { runs: 150, wickets: 10, balls: 108 }, 20); // NRR 1.5 -> ₹15 Cr
-assert.equal(st.budgetL, 11500);
+T.settle(st, full(180, 5), { runs: 150, wickets: 10, balls: 108 }, 20); // NRR 1.5
+assert.equal(st.budgetL, 12000);
 assert.equal(st.stage, 1);
 assert.equal(st.status, "open");
-assert.equal(st.results[0].earnedL, 1500);
+assert.equal(st.results[0].nrr, 1.5, "kept for the leaderboard");
 st.status = "playing";
-T.settle(st, full(200, 2), full(140, 9), 20); // NRR 3 -> ₹30 Cr
-assert.equal(st.budgetL, 14500);
+T.settle(st, full(200, 2), full(140, 9), 20); // NRR 3
+assert.equal(st.budgetL, 14000);
 assert.equal(st.stage, 2);
 for (let k = 1; k <= 3; k++) {
   st.status = "playing";
@@ -82,10 +84,11 @@ for (let k = 1; k <= 3; k++) {
   assert.equal(st.status, k < 3 ? "open" : "out", `loss ${k} of 3`);
   assert.equal(st.stage, 2, "a loss stays on the same challenge");
   assert.equal(T.triesUsed(st, 2), k);
+  assert.equal(st.budgetL, [13800, 13600, 13600][k - 1], "each retry has 2 Cr less");
 }
-assert.equal(st.budgetL, 14500, "a loss pays nothing");
 assert.equal(st.results.length, 5);
 assert.deepEqual(T.rollTour(st, "2026-12-09"), st, "same day: kept");
+assert.equal(T.rollTour({ ...st, budgetL: 17250 }, "2026-12-09").budgetL, 13600, "an old NRR purse is replaced");
 assert.deepEqual(T.rollTour(st, "2026-12-10"), T.freshTour("2026-12-10"), "next day: cleared");
 
 // Three wins: champion. A tie or a match left unfinished uses a try; a win after a loss moves on.
@@ -95,20 +98,23 @@ for (let i = 0; i < 3; i++) {
   T.settle(st, full(160, 5), full(150, 9), 20);
 }
 assert.equal(st.status, "champion");
-assert.equal(st.budgetL, 10000 + 3 * 500); // NRR 0.5 each -> ₹5 Cr each
+assert.equal(st.budgetL, 14000);
 st = T.freshTour("d");
 st.status = "playing";
 T.settle(st, full(150, 5), full(150, 9), 20);
 assert.equal(st.status, "open");
 assert.ok(st.results[0].tied);
+assert.equal(st.budgetL, 9800, "a tie costs 2 Cr");
 st.status = "playing";
 T.leave(st);
 assert.equal(st.status, "open");
 assert.ok(st.results[1].left);
+assert.equal(st.budgetL, 9600, "so does leaving");
 st.status = "playing";
 T.settle(st, full(160, 5), full(150, 9), 20);
 assert.equal(st.status, "open");
 assert.equal(st.stage, 1, "won on the third try");
+assert.equal(st.budgetL, 12000, "the next challenge starts on its full purse");
 assert.equal(T.triesUsed(st, 1), 0, "fresh tries at the next challenge");
 st = T.freshTour("d");
 for (let k = 0; k < 3; k++) {

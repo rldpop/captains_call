@@ -1,12 +1,17 @@
 // Daily Challenge, as the server reports it (functions/src/cc/tournament.ts). The server owns the day's
 // challenges and each player's run; the app only displays them and plays the matches.
 //
-// Each India day there are three challenges, the same for everyone. The player starts with a ₹100 Cr
-// tournament purse, and each win adds ₹10 Cr × the match's net run rate to it for the next challenge.
-// A loss, a tie or leaving a match uses one of the challenge's 3 tries; the third ends the run for the day. The purse never reaches the club wallet.
+// Each India day there are three challenges, the same for everyone. The player's purse is fixed
+// for each one: ₹100 Cr, ₹120 Cr, then ₹140 Cr. A loss, a tie or leaving a match uses one of the challenge's
+// 3 tries and takes ₹2 Cr off its purse; the third ends the run for the day. The purse never reaches the club
+// wallet.
 import 'match_awards.dart';
 import 'models.dart';
 import 'stadiums.dart';
+
+/// The full purse for each challenge, ₹ Cr (PURSES_L in functions/src/cc/tournamentRules.ts). The server sends
+/// the purse to play with ([Tournament.budget]); this is for showing what losses took off it.
+const tourPurses = [100.0, 120.0, 140.0];
 
 /// One of the day's challenges: the System's team, its XI and purse, and the stadium.
 class TourChallenge {
@@ -55,7 +60,6 @@ class TourResult {
   final int stage;
   final bool won, tied, left;
   final double nrr;
-  final double earned; // ₹ Cr
   final String score; // "182/6 v 160/9", the player's innings first
 
   /// The result panel as it was at the end of the match; null for a match left unfinished.
@@ -68,7 +72,6 @@ class TourResult {
     required this.tied,
     required this.left,
     required this.nrr,
-    required this.earned,
     required this.score,
   });
 
@@ -78,7 +81,6 @@ class TourResult {
         tied: j['tied'] == true,
         left: j['left'] == true,
         nrr: (j['nrr'] as num?)?.toDouble() ?? 0,
-        earned: ((j['earnedL'] as num?)?.toDouble() ?? 0) / 100,
         score: (j['score'] ?? '').toString(),
         summary: MatchSummary.fromJson(j['summary']),
       );
@@ -165,6 +167,10 @@ class Tournament {
     }
     return null;
   }
+
+  /// What losses at the current challenge took off its purse, ₹ Cr.
+  double get purseCut =>
+      (tourPurses[stage.clamp(0, tourPurses.length - 1)] - budget).clamp(0, double.infinity).toDouble();
 
   /// Tries used at [stage].
   int triesAt(int stage) => results.where((r) => r.stage == stage).length;

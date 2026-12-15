@@ -118,6 +118,8 @@ class Player {
 
   /// Optional head-shot URL ('' when none); cards fall back to an initials avatar.
   final String photo;
+  /// "Left Handed" and "Right-arm fast", say. Only the 2023–26 file has them ('' elsewhere).
+  final String battingStyle, bowlingStyle;
   final bool canBowl, keeper;
   final double matches;
   final Batting batting;
@@ -129,6 +131,8 @@ class Player {
     required this.role,
     this.country = '',
     this.photo = '',
+    this.battingStyle = '',
+    this.bowlingStyle = '',
     required this.canBowl,
     required this.keeper,
     required this.matches,
@@ -196,6 +200,8 @@ class Player {
       role: (j['role'] as String?) ?? 'Batter',
       country: (j['country'] as String?) ?? '',
       photo: (j['photo'] as String?) ?? '',
+      battingStyle: (j['battingStyle'] as String?) ?? '',
+      bowlingStyle: (j['bowlingStyle'] as String?) ?? '',
       canBowl: j['canBowl'] == true,
       keeper: j['keeper'] == true,
       matches: _d(j['matches']),

@@ -31,8 +31,8 @@ REAL NUMBERS DECIDE EVERY BALL
 MODES
 • Play vs System: no account needed. Pick an era (2005–15, 2016–22 or 2023–26), build an XI within a
   ₹100 Cr purse and take on the AI.
-• Daily Tournament: three challenges a day against ever-stronger System XIs. Win by a big margin to grow
-  your purse, and climb the daily leaderboard.
+• Daily Tournament: three challenges a day against ever-stronger System XIs. Your purse
+  grows with each one; win all three by big margins to top the daily leaderboard.
 • My Club: own a squad, then buy, sell and swap players in the Transfer Market.
 • Play Online: face real captains in 20-over or 5-over matches. The server rolls every ball and keeps each
   side's plan hidden, so play is fair.

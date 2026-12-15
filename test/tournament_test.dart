@@ -30,7 +30,16 @@ class FakeTourServer extends FakeClubServer {
         'xi': world.completeXIFull([[], []], 1, aiQuota: true, budget: b / 100).xi,
       },
   ];
-  int stage = 0, budgetL = 10000;
+  int stage = 0;
+
+  /// Set by a test to try another purse; otherwise 100 / 120 / 140 Cr less 2 Cr for each loss there.
+  int? purseL;
+  int get budgetL {
+    final s = stage.clamp(0, 2);
+    final losses = results.where((r) => r['stage'] == s && r['won'] != true).length;
+    return purseL ?? [10000, 12000, 14000][s] - 200 * losses.clamp(0, 2);
+  }
+
   String status = 'open';
   final results = <Map<String, dynamic>>[];
   List<String> lockedXI = [];
@@ -49,7 +58,7 @@ class FakeTourServer extends FakeClubServer {
       };
 
   void _leave() {
-    results.add({'stage': stage, 'won': false, 'tied': false, 'left': true, 'nrr': 0, 'earnedL': 0, 'score': ''});
+    results.add({'stage': stage, 'won': false, 'tied': false, 'left': true, 'nrr': 0, 'score': ''});
     status = 'out';
   }
 
@@ -80,18 +89,15 @@ class FakeTourServer extends FakeClubServer {
         double rate(Map i) => i['runs'] / (i['wickets'] >= 10 ? 20 : i['balls'] / 6);
         final won = mine['runs'] > theirs['runs'];
         final nrr = rate(mine) - rate(theirs);
-        final earned = won ? (nrr * 1000).round() : 0;
         results.add({
           'stage': stage,
           'won': won,
           'tied': mine['runs'] == theirs['runs'],
           'left': false,
           'nrr': nrr,
-          'earnedL': earned,
           'score': '${mine['runs']}/${mine['wickets']} v ${theirs['runs']}/${theirs['wickets']}',
         });
         if (won) {
-          budgetL += earned;
           stage++;
           status = stage >= 3 ? 'champion' : 'open';
         } else {
@@ -142,8 +148,7 @@ void main() {
   testWidgets('home: the Daily Challenge card shows the run as soon as home opens', (tester) async {
     final server = FakeTourServer(tourWorld)
       ..isSignedIn = true
-      ..stage = 1
-      ..budgetL = 11500;
+      ..stage = 1;
     final g = GameController(eraWorlds: worlds, onlineWorld: clubWorld, clubWorld: clubWorld, tourWorld: tourWorld)
       ..onlineAvailable = true
       ..clubApi = server;
@@ -222,7 +227,7 @@ void main() {
 
   test('a bigger purse lets the user pick a dearer XI', () async {
     final (g, server) = await signedIn();
-    server.budgetL = 13550;
+    server.purseL = 13550;
     await g.loadTournament();
     expect(g.startTournament(), '');
     expect(g.purse, 135.5);
@@ -233,7 +238,7 @@ void main() {
     expect(g.lockBlocker, '');
   });
 
-  testWidgets('win: the server gets both innings and the purse grows by 10 Cr × NRR; leaving later loses',
+  testWidgets('win: the server gets both innings and the next purse is ₹120 Cr; leaving later loses',
       (tester) async {
     final (g, server) = await signedIn();
     // Keep playing challenge 1 until the user wins it (matches are random).
@@ -265,7 +270,7 @@ void main() {
     expect(server.stage, 1, reason: 'won one of twenty');
     final r = g.tournament!.resultOf(0)!;
     expect(r.won, isTrue);
-    expect(g.tournament!.budget, closeTo(100 + 10 * r.nrr, .01));
+    expect(g.tournament!.budget, 120, reason: 'whatever the NRR');
 
     // Challenge 2: lock the XI, then leave mid-match: a loss.
     expect(g.startTournament(), '');
@@ -323,10 +328,10 @@ void main() {
     testWidgets('the tournament page on a small phone (${dark ? 'dark' : 'light'}): challenges, purse, play',
         (tester) async {
       final (g, server) = await signedIn();
-      server.results.add({'stage': 0, 'won': true, 'tied': false, 'left': false, 'nrr': 1.234, 'earnedL': 1234, 'score': '181/6 v 150/9'});
+      server.results.add({'stage': 0, 'won': true, 'tied': false, 'left': false, 'nrr': 1.234, 'score': '181/6 v 150/9'});
+      server.results.add({'stage': 1, 'won': false, 'tied': false, 'left': false, 'nrr': -0.5, 'score': '150/6 v 160/9'});
       server
         ..stage = 1
-        ..budgetL = 11234
         ..board = [
           {'rank': 1, 'name': 'Harbour Heroes', 'avgNrr': 2.512, 'wins': 3, 'me': false},
           {'rank': 2, 'name': 'A Very Long Team Name Indeed', 'avgNrr': -0.25, 'wins': 2, 'me': true},
@@ -339,13 +344,13 @@ void main() {
         child: MaterialApp(theme: buildTheme(dark), home: const TournamentScreen()),
       ));
       await tester.pumpAndSettle();
-      expect(find.text('₹112.34 Cr'), findsOneWidget);
+      expect(find.text('₹118 Cr'), findsOneWidget);
       expect(find.textContaining('NRR +1.234'), findsOneWidget);
-      expect(find.text('₹100 Cr + ₹12.34 Cr (match 1)'), findsOneWidget, reason: 'how the purse was built');
+      expect(find.text('₹120 Cr − ₹2 Cr for losses at this challenge'), findsOneWidget);
       expect(find.byType(TourRulesSheet), findsNothing, reason: 'already seen');
       expect(find.text('WON'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('NEXT'), 200);
-      expect(find.text('NEXT'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('RETRY'), 200);
+      expect(find.text('RETRY'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('LOCKED'), 200);
       expect(find.text('LOCKED'), findsOneWidget);
       expect(find.text('🔒 Win challenge 2 to unlock'), findsOneWidget);
@@ -370,17 +375,17 @@ void main() {
       expect(find.textContaining('Royal Strikers ·'), findsOneWidget);
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Play with ₹112.34 Cr'));
+      await tester.ensureVisible(find.text('↻ Retry with ₹118 Cr'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Play with ₹112.34 Cr'));
+      await tester.tap(find.text('↻ Retry with ₹118 Cr'));
       await tester.pump();
       expect(g.phase, AppPhase.squad);
-      expect(g.purse, 112.34);
+      expect(g.purse, 118);
       expect(g.aiName, 'Harbour Titans');
     });
   }
 
-  testWidgets('the rules sheet opens by itself on the first visit only; ⓘ and Rules reopen it', (tester) async {
+  testWidgets('the rules sheet opens by itself on the first visit only; ⓘ reopens it', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final (g, _) = await signedIn();
     tester.view.physicalSize = const Size(720, 1520);
@@ -408,13 +413,6 @@ void main() {
     await open();
     expect(find.byType(TourRulesSheet), findsNothing, reason: 'second visit');
     await tester.tap(find.byTooltip('How the tournament works'));
-    await tester.pumpAndSettle();
-    expect(find.byType(TourRulesSheet), findsOneWidget);
-    await tester.ensureVisible(find.text('Got it'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Got it'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Rules'));
     await tester.pumpAndSettle();
     expect(find.byType(TourRulesSheet), findsOneWidget);
   });
@@ -448,7 +446,7 @@ void main() {
     expect(g.phase, AppPhase.toss);
   });
 
-  testWidgets('the result shows the sum: NRR × ₹10 Cr and the next purse', (tester) async {
+  testWidgets('the result shows the NRR and the next purse', (tester) async {
     final (g, server) = await signedIn();
     for (var attempt = 0; attempt < 20 && server.stage == 0; attempt++) {
       server
@@ -463,7 +461,7 @@ void main() {
       if (server.stage == 0) g.backToLobby();
     }
     final r = g.tournament!.resultOf(0)!;
-    expect(g.tourMsg, startsWith('NRR ${r.nrrText} × ₹10 Cr = +${fmtMoney(r.earned)} → next purse ₹${fmtCr(g.tournament!.budget)} Cr'));
+    expect(g.tourMsg, startsWith('You won with an NRR of ${r.nrrText}. Next purse: ₹120 Cr.'));
     expect(g.tourMsg, contains('Harbour Titans with a ₹130 Cr XI'));
     g.backToLobby();
     await tester.pump(const Duration(seconds: 5));

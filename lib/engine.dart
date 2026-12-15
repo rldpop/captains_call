@@ -30,7 +30,7 @@ String money(double v) {
 
 String phaseOf(int overIdx, int maxOvers) {
   final f = overIdx / maxOvers;
-  return f < .3 ? 'powerplay' : (f >= .75 ? 'death' : 'middle');
+  return f < .3 ? 'powerplay' : (f >= .8 ? 'death' : 'middle');
 }
 
 List<T> stableSorted<T>(Iterable<T> it, int Function(T, T) cmp) {
@@ -285,9 +285,9 @@ class World {
     );
   }
 
-  _Fac _bowlFactors(String n, String ph) {
-    final p = pmap[n];
-    if (p == null) return const _Fac(1, 1);
+  /// A bowler's economy and wickets a ball in a phase, with thin records pulled toward his whole record
+  /// and the pool's.
+  ({double eco, double wk}) _bowlStat(Player p, String ph) {
     final bw = p.bowling, x = p.phase(ph);
     final part = p.role == 'Bowler' ? 1.0 : 1.1;
     final priorE = _bEco[ph]! * part, priorW = _bWk[ph]! / part;
@@ -295,8 +295,38 @@ class World {
     final eco = shr(x.bowlBalls > 0 ? x.economy : e0, x.bowlBalls, e0, 36);
     final w0 = shr(bw.balls > 0 ? bw.wickets / bw.balls : priorW, bw.balls, priorW, 90);
     final wk = shr(x.bowlBalls > 0 ? x.wickets / x.bowlBalls : w0, x.bowlBalls, w0, 54);
-    return _Fac(clampD(.75, 1.35, eco / _bEco[ph]!), clampD(.6, 1.6, wk / _bWk[ph]!));
+    return (eco: eco, wk: wk);
   }
+
+  _Fac _bowlFactors(String n, String ph) {
+    final p = pmap[n];
+    if (p == null) return const _Fac(1, 1);
+    final s = _bowlStat(p, ph);
+    return _Fac(clampD(.75, 1.35, s.eco / _bEco[ph]!), clampD(.6, 1.6, s.wk / _bWk[ph]!));
+  }
+
+  /// How good a bowler is in a phase, for sorting: economy and strike rate count equally, each against
+  /// the pool's (1 is average, higher is better). Uses the match engine's adjusted numbers, so a few good
+  /// balls don't put anyone on top.
+  double bowlRating(String n, String ph) {
+    final p = pmap[n];
+    if (p == null) return 0;
+    final s = _bowlStat(p, ph);
+    return (_bEco[ph]! / s.eco + s.wk / _bWk[ph]!) / 2;
+  }
+
+  /// As [bowlRating], for a batter's strike rate and average.
+  double batRating(String n, String ph) {
+    if (pmap[n] == null) return 0;
+    final s = batStat(n, ph);
+    return (s.sr / _bSr[ph]! + s.avg / _bAvg[ph]!) / 2;
+  }
+
+  /// Best first for the phase; equal players keep their order.
+  List<String> bestBowlers(Iterable<String> names, String ph) =>
+      stableSorted(names, (a, b) => bowlRating(b, ph).compareTo(bowlRating(a, ph)));
+  List<String> bestBatters(Iterable<String> names, String ph) =>
+      stableSorted(names, (a, b) => batRating(b, ph).compareTo(batRating(a, ph)));
 
   _Settle _settle(String n, int bf, String ph) {
     double r = 1;

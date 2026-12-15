@@ -20,7 +20,7 @@ const num = (v: unknown): number => (typeof v === "number" && isFinite(v) ? v : 
 
 export function phaseOf(overIdx: number, maxOvers: number): Phase {
   const f = overIdx / maxOvers;
-  return f < 0.3 ? "powerplay" : f >= 0.75 ? "death" : "middle";
+  return f < 0.3 ? "powerplay" : f >= 0.8 ? "death" : "middle";
 }
 
 // ---------------------------------------------------------------- data

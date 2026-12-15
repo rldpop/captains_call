@@ -39,9 +39,9 @@ fielding; the batting side sees the bowler first) → watch the over ball by bal
 batter comes in and either side may change its plan for the rest of the over → innings break with the
 target → the chase → result and scorecard.
 
-**Tournament loop (signed in, daily):** today's challenge 1 on ₹100 Cr → win → the purse grows by
-₹10 Cr × net run rate → challenge 2 against a ₹130 Cr System XI → challenge 3 against ₹150 Cr → each challenge allows 3 tries,
-and the third loss at one ends the run; everything resets at midnight India time.
+**Tournament loop (signed in, daily):** today's challenge 1 on ₹100 Cr → win → challenge 2 on ₹120 Cr against a
+₹130 Cr System XI → win → challenge 3 on ₹140 Cr against ₹150 Cr → each challenge allows 3 tries, each loss takes ₹2 Cr off
+that challenge's purse, and the third loss at one ends the run; everything resets at midnight India time.
 
 **Club loop (signed in):** play 20-over online matches → earn money → buy, sell and swap players in the
 Transfer Market → field a stronger squad online.
@@ -51,7 +51,7 @@ Transfer Market → field a stronger squad online.
 | Mode | Opponent | Player pool | Budget | Sign-in | Pays |
 |---|---|---|---|---|---|
 | Quick Play | The System (AI) | One era: 2005–15 (179 players), 2016–22 (162) or 2023–26 (119, the default) | ₹100 Cr purse | No | Nothing |
-| Daily Challenge | The System, 3 daily challenges | The 119 players of the 2023–26 era, at tournament prices (₹5.5–20 Cr) | ₹100 Cr, plus ₹10 Cr × NRR per win | Google | Tournament purse only |
+| Daily Challenge | The System, 3 daily challenges | The 119 players of the 2023–26 era, at tournament prices (₹5.5–20 Cr) | ₹100 / ₹120 / ₹140 Cr by challenge, less ₹2 Cr per loss there | Google | Nothing |
 | My Club vs System | The System | The player's club squad | None: the players are already owned | Google | Nothing |
 | Play Online | A random player who chose the same match length | The player's club squad | None | Google | 20 overs: ₹1 Cr for a win, ₹30 L for a loss or tie. 5 overs: nothing |
 | Play with a friend | A friend who joins the player's room with its code | The player's club squad | None | Google | Nothing |
@@ -72,9 +72,11 @@ the queue.
   grounds), 20 overs, a System team name and a System XI picked from the 2023–26 players at their tournament
   prices within ₹100 Cr, ₹130 Cr and ₹150 Cr. The System XI has its usual shape: a keeper and 4 more batters,
   5 bowlers and one more batter or all-rounder.
-- **The purse:** the player starts the day with ₹100 Cr and builds an XI from the 119 players of the 2023–26 era (not the
-  club squad), without the System's players. A win adds ₹10 Cr × the match's net run rate, so a win with an
-  NRR of 2 makes the next purse ₹120 Cr. An all-out side counts its full 20 overs in the NRR, as in cricket.
+- **The purse:** fixed for each challenge: ₹100 Cr, ₹120 Cr, then ₹140 Cr (`PURSES_L`). Each loss, tie or left
+  match takes ₹2 Cr off that challenge's purse for the retry (`LOSS_CUT_L`), so challenge 1 is played on ₹100, ₹98,
+  then ₹96 Cr; the next challenge starts on its full purse. The player builds an XI from the 119 players of the
+  2023–26 era (not the club squad), without the System's players. The net run rate doesn't change the purse; it
+  only ranks the leaderboard. An all-out side counts its full 20 overs in the NRR, as in cricket.
 - **The run:** the challenges are played in order, and each opens only when the one before is won (the
   server refuses any other). Each challenge allows 3 tries (`MAX_TRIES`): a loss, a tie or leaving a match
   after the XI is locked uses one, and the player may pick a new XI and retry (Retry on the result panel or
@@ -84,15 +86,15 @@ the queue.
   above players with 2), then by the average net run rate of the three challenges. A player gets a line once they have played all three (won the first two, then played
   the third, won or lost). Each challenge counts its latest try; a latest try that was left keeps them off it. It shows the player's team name and starts
   empty each day.
-- **Explaining the rules:** the Tournament page opens a five-row rules sheet on the first visit (ⓘ and Rules
-  reopen it). Hints repeat each rule where it matters: how the purse was built, *Win challenge N to unlock*
+- **Explaining the rules:** the Tournament page opens a five-row rules sheet on the first visit (ⓘ
+  reopens it). Hints repeat each rule where it matters: what losses took off the purse, *Win challenge N to unlock*
   on locked cards, a strip on the squad screen naming the opponent, a confirmation before the XI is locked
-  (leaving after that is a loss and uses a try), the try number on the squad strip and tries dots on each card, the NRR × ₹10 Cr sum on the result card, and an ⓘ on the leaderboard.
+  (leaving after that is a loss and uses a try), the try number on the squad strip and tries dots on each card, the NRR and the next purse on the result card, and an ⓘ on the leaderboard.
 - **Money:** the tournament purse is for the tournament only. It never reaches the club wallet, and it goes
   back to ₹100 Cr at midnight India time with the next day's challenges.
 - **How it runs:** the match is played on the phone, as in Quick Play, with autoplay. The server checks
   the XI when it is locked (`tourStart`) and gets both innings when the match ends (`tourResult`), works out
-  the NRR and pays the purse. A result the phone could not send is sent the next time the tournament page
+  the NRR and sets the purse for the next match. A result the phone could not send is sent the next time the tournament page
   opens; a match that was never reported counts as left. Code: `functions/src/cc/tournament.ts`,
   `tournamentRules.ts`, `lib/tournament.dart` and `lib/screens/tournament_screen.dart`.
 
@@ -103,12 +105,19 @@ the queue.
   tournament, the day's tournament purse).
 - **The System picks first** in Quick Play, and its players can't be picked. In My Club matches it
   never takes one of the player's own squad.
-- **Tools:** search, role chips, a country filter (Quick Play), and sorting by price, name or role.
+- **Tools:** role chips and a country filter. In Quick Play and the tournament the chips are cricket icons with
+  tiny labels (`_IconFilters` in `lib/squad_screen.dart`, drawn in `lib/filter_icons.dart`), all on one row:
+  All, BAT, BWL, AR and WK, then the specialists PP (powerplay, with bat or ball), MID (middle-order batters)
+  and FIN (finishers), which combine with the role and country and turn off on a second tap
+  (`phaseMatches` in `lib/controller.dart`). A *Price* button there flips between dearest and cheapest
+  first. Online and My Club keep text chips with counts. Search is built but hidden (`_showSearch`).
   Picking a player opens a sheet of the 11 batting slots: tapping an open slot puts them there (the open
   slots before it stay open, and the match bats the XI in slot order with the gaps closed), and *Place by
-  runs* puts them just below the last pick with as many runs in this era. Auto-fill slots its picks in by
-  runs, Auto order packs and sorts the XI by runs, players can be dragged or tapped onto another slot to
-  reorder, and tapping a player's avatar shows their record (`xiSlots` in `lib/controller.dart`).
+  runs* puts them just below the last pick with as many runs in this era. A full-width *Auto-fill* button
+  under the 11 slots completes the XI in every mode and gives way to *Confirm XI* at 11 (`_AutoFillButton` in
+  `lib/squad_screen.dart`); it slots its picks in by runs, and drops the dearest picks, with a
+  message, when the XI can't be completed within the purse. Auto order packs and sorts the XI by runs,
+  players can be dragged or tapped onto another slot to reorder, and tapping a player's avatar shows their record (`xiSlots` in `lib/controller.dart`).
 - **Quick Play prices:** worked out from the era's stats on a ₹2–20 Cr scale in ₹0.5 Cr steps; in
   practice the cheapest player costs ₹4–5.5 Cr and the median about ₹10–11.5 Cr, so the cheapest legal XI
   costs about ₹70 Cr. Batting value weights strike rate above average. Bowling value uses economy, average
@@ -116,7 +125,7 @@ the queue.
 - **Tournament prices:** the tournament uses only the 119 players of the 2023–26 era (all of them market
   players), priced the same way from their 2023–26 stats, which also decide their balls in tournament matches
   (₹5.5–20 Cr, median ₹10 Cr; the cheapest 11 cost ₹69 Cr and the 11 dearest ₹179.5 Cr), so the
-  ₹100 / ₹130 / ₹150 Cr purses go as far as Quick Play's ₹100 Cr. `functions/buildTournamentPrices.js` writes
+  tournament's ₹100–150 Cr purses go as far as Quick Play's ₹100 Cr. `functions/buildTournamentPrices.js` writes
   `assets/tournament_prices.json` and `functions/tournament_prices.json`; the app and the server both use it.
 - **Club prices:** the tournament prices, copied into `assets/club_catalog.json` by
   `functions/buildClubCatalog.js`, so every player costs the same in the market, online, My Club and the
@@ -156,7 +165,7 @@ finish the innings.
 
 ### Match phases
 
-The powerplay is the first 30% of the overs (overs 1–6 of a T20). The death is the last 25% (overs 16–20).
+The powerplay is the first 30% of the overs (overs 1–6 of a T20). The death is the last 20% (overs 17–20).
 The overs in between are the middle overs. The phase changes the base rates: more fours in the powerplay;
 more sixes, twos and wickets at the death; more dots and singles in the middle. It also changes how strongly
 each plan works:
@@ -287,18 +296,48 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   ball that way: straight, cover and on drives, flick, leg glance, cut, late cut and pull. He is drawn in
   code (`lib/home_batter.dart`), with a random kit colour and shirt number each launch, and stays still when
   animations are reduced.
-- On opening, the launch screen shows the logo (a green C holding the stumps, on gold) on deep green, then
-  a one-second intro (`lib/splash_intro.dart`) pops it to full size, brings in *CAPTAIN'S CALL* and *Read
-  the game. Make the call.*, and fades to the home page. A tap skips it; reduced animations keep it still.
-  `tool/make_icons.py` draws the app icons and launch-screen logos. The home page shows the title with a
+- On opening, the splash (`lib/splash_intro.dart`) shows the logo (a green C holding the stumps, on gold),
+  *CAPTAIN'S CALL* and *Read the game. Make the call.* together on deep green, with no animation. It is the
+  app's first frame and stays while the game data loads, for at least 1.1 seconds. The system launch screen
+  before it is plain green, so the logo never shows alone. `tool/make_icons.py` draws the app icons. The home page shows the title with a
   gold C, with no logo.
 - A coin-flip animation for the toss, shown whoever wins.
-- During a match a solid strip under the top bar says *YOU'RE BATTING* (green, bat) or *YOU'RE BOWLING*
-  (red, ball) with the over number, and stays put while the match scrolls. The scoreboard and the play
-  panel's top edge take the same colour (`_RoleBanner` in `lib/game_screen.dart`).
-- The scoreboard shows the batters and the bowler in TV-style tables: R, B, 4s, 6s and SR for the two
-  batters (the striker's line tinted green with a bat), the partnership, then O, R, W and Eco for this
-  over's bowler (`_StatTable` in `lib/game_screen.dart`).
+- During a match a solid strip at the top says *YOU'RE BATTING* (green, bat) or *YOU'RE BOWLING* (red,
+  ball) with the over number, the scorecard button and the match menu, and stays put while the match
+  scrolls. The scoreboard and the play panel's top edge take the same colour (`_RoleBanner` in
+  `lib/game_screen.dart`). The row with both team names shows only after the result.
+- Against the System the match screen fits without scrolling on phones from 360 × 740 up. Keep it that way: check new rows
+  against a chase while batting, the tallest case.
+- The scoreboard is a solid card (the ground doesn't show through) with the batters and the bowler in
+  square, ruled tables like a TV scorecard: R, B, 4s, 6s and SR for the two batters (the striker marked
+  `*` with a lime bar), the partnership, then O, R, W and Eco for this over's bowler (`_StatTable` in
+  `lib/game_screen.dart`). The batting side, the innings and the run rate
+  sit beside the score. It shows no par or projected score; in the chase a lime strip leads with
+  *TARGET*, then the runs needed, the balls left and the required rate.
+- The batting approach cards (in the play panel and after a wicket) show a few words on what each plan
+  does, and tag the plan that works above full strength in this phase BEST NOW (`planBestIn` in
+  `lib/widgets.dart`, from `planStrength`). The powerplay has no BEST NOW, since no batting plan is
+  above full strength there. In the play panel the label also names the phase.
+- The bowler, openers, next batter and *New batter in* popups share one card (`_PhaseCard` in
+  `lib/widgets.dart`, used by `BowlCard` and `BatCard`): an initials avatar, the name and the bowling style or
+  batting hand, then a tile for the current phase (solid green) and each one still to come. Phases already
+  over are hidden, and at the death the numbers sit on one slim bar (his overall record if he has none
+  there). A bowler's tiles
+  show economy and strike rate, and the corner shows his overs bowled and his wickets/runs in this match; a
+  batter's show strike rate and average, with his overall record in the corner. Styles exist only in the
+  2023–26 file; the other data sets look them up there by name, and a player not in it shows his role.
+- The lists are sorted best first for the current phase (`bowlRating` and `batRating` in `lib/engine.dart`):
+  economy and strike rate for bowlers, strike rate and average for batters, each against the pool's and
+  counted equally, on the engine's adjusted numbers so thin records don't jump up. The top bowler is
+  preselected. The openers list keeps the top two of the batting order first, since they are preselected. The
+  next batter in the batting order, who comes in if the clock runs out online, is tagged NEXT IN ORDER.
+- The bowler, next batter and *New batter in* popups start with the score, the over and its phase and, in a
+  chase, the runs needed (`_MatchLine`). After a wicket, a red box says who is out, how and for how many
+  (`_WicketBox`), and the next batter popup names the batter at the other end.
+- The last-over card shows the over's balls at 36 px and spread evenly across one row; with wides
+  or no-balls they shrink just enough to stay on the row. One line under them sums up the over (*5 runs · 0 wkts ·
+  balanced v attack*), or the latest ball; it hides when the screen would otherwise scroll (`_LiveBody` in
+  `lib/game_screen.dart`).
 - Each ball flashes its result. A four or a six shows a slim pill above the over (*FOUR · name* in blue,
   *SIX · name* in gold), not shown in autoplay. A wicket shows a WICKET! banner, scatters the stumps and
   shakes the screen, and a no-ball shows NO BALL! FREE HIT. The phone vibrates lightly. Every banner and
@@ -325,6 +364,14 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   in his best phase isn't blamed for the rest going elsewhere (the quota and the no-two-in-a-row rule force
   that). Each player appears in at most one right call and one wrong call, the biggest. It is worked out on the phone and stored nowhere. Code: `lib/captain_report.dart`,
   `lib/captain_report_screen.dart`.
+- The player record popup (`showPlayerInfo` in `lib/widgets.dart`, opened from an avatar or name in team
+  selection, matches, the market and the tournament) has the green title band with the avatar, role, country,
+  matches and price. Batting, bowling or both follow by role: a tile per phase (strike rate and average, or
+  economy and strike rate, then the runs or wickets there), with the phase of the player's specialist tag
+  (`phaseTags`) in solid green, over four totals. An all-rounder fits without scrolling at 360 × 740.
+- Every confirm popup (leave a match or the squad screen, lock the tournament XI, buy, sell, exchange, sign
+  out, delete account, exit) and the leaderboard info popup use one design: a title band in the app bars'
+  green with a gold line and icon, or red for a risky action (`lib/confirm_dialog.dart`).
 - Sound effects for sixes, wickets, fifties, hundreds and the result (`lib/sounds.dart`, `assets/sounds/`).
 - Settings (☰ menu, or ⋮ during a match): sound effects, vibration, reduced animations (no full-screen wicket
   effect, shake or confetti; the phone's own reduce-motion setting does the same) and ball speed

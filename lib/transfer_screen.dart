@@ -3,15 +3,15 @@
 // It changes the user's one squad: the one they play online and with My Club. The Quick Play era
 // does not change it, so everything here uses the club's data (GameController.clubWorld), never g.world.
 import 'package:flutter/material.dart';
+import 'ads.dart';
 import 'club.dart';
 import 'controller.dart';
 import 'engine.dart';
-import 'flags.dart';
-import 'squad_screen.dart' show CountryFilterButton, CountrySheet, PhaseTags, PillChip, PlayerPhoto, RoleTags;
+import 'squad_screen.dart' show AvatarButton, CountryFilterButton, CountrySheet, PhaseTags, PillChip, RoleTags;
 import 'theme.dart';
 import 'widgets.dart';
 import 'ball_loader.dart';
-import 'native_dialog.dart';
+import 'confirm_dialog.dart';
 
 class TransferScreen extends StatefulWidget {
   const TransferScreen({super.key});
@@ -48,6 +48,7 @@ class _TransferScreenState extends State<TransferScreen> with SingleTickerProvid
     final price = g.clubRules.price(n);
     final ok = await _confirm(
       context,
+      icon: Icons.shopping_cart,
       title: 'Buy $n?',
       body: 'Price ${fmtMoney(price)}\nBalance after: ${fmtMoney(g.wallet.balance - price)}\n'
           'Buys left today after this: ${maxBuysPerDay - g.todayWallet.buys - 1}',
@@ -63,6 +64,7 @@ class _TransferScreenState extends State<TransferScreen> with SingleTickerProvid
     final price = g.clubRules.price(n);
     final ok = await _confirm(
       context,
+      icon: Icons.sell,
       title: 'Sell $n?',
       body: 'You receive ${fmtMoney(price)}\nBalance after: ${fmtMoney(g.wallet.balance + price)}\n'
           'Sells left today after this: ${maxSellsPerDay - g.todayWallet.sells - 1}',
@@ -86,6 +88,7 @@ class _TransferScreenState extends State<TransferScreen> with SingleTickerProvid
     final rules = g.clubRules;
     final ok = await _confirm(
       context,
+      icon: Icons.swap_horiz,
       title: 'Exchange $out?',
       body: '$out (${fmtMoney(rules.price(out))}) leaves and $inn (${fmtMoney(rules.price(inn))}) joins.\n'
           'No money changes hands.\n'
@@ -113,7 +116,6 @@ class _TransferScreenState extends State<TransferScreen> with SingleTickerProvid
   @override
   Widget build(BuildContext context) {
     final g = GameScope.of(context);
-    final p = context.pal;
     if (g.clubOrNull == null) return _Gate(g);
     final club = g.club;
     final w = g.clubWorld;
@@ -127,14 +129,16 @@ class _TransferScreenState extends State<TransferScreen> with SingleTickerProvid
             children: [
               const Text('Transfer Market', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 19)),
               Text('Your squad for online and My Club matches',
-                  style: TextStyle(fontSize: 11.5, color: p.muted, fontWeight: FontWeight.w600)),
+                  style: TextStyle(
+                      fontSize: 11.5, color: Colors.white.withValues(alpha: .8), fontWeight: FontWeight.w600)),
             ],
           ),
+          // the bar is the same deep green in both themes, so its text is white and gold in both
           bottom: TabBar(
             controller: _tabs,
-            labelColor: p.green,
-            unselectedLabelColor: p.muted,
-            indicatorColor: p.green,
+            labelColor: bandGold,
+            unselectedLabelColor: Colors.white.withValues(alpha: .8),
+            indicatorColor: bandGold,
             labelStyle: const TextStyle(fontWeight: FontWeight.w800),
             tabs: [
               Tab(text: 'My Squad (${club.squad.length})'),
@@ -142,6 +146,7 @@ class _TransferScreenState extends State<TransferScreen> with SingleTickerProvid
             ],
           ),
         ),
+        bottomNavigationBar: const AdBanner('market'),
         body: SafeArea(
           top: false,
           child: Narrow(
@@ -218,8 +223,10 @@ class _TransferScreenState extends State<TransferScreen> with SingleTickerProvid
 }
 
 Future<bool?> _confirm(BuildContext context,
-        {required String title, required String body, required String action, bool danger = false}) =>
-    confirmNative(context, title: title, message: body, confirm: action, destructive: danger);
+        {required IconData icon,
+        required String title,
+        required String body, required String action, bool danger = false}) =>
+    confirmDialog(context, icon: icon, title: title, message: body, confirm: action, destructive: danger);
 
 /// Balance, squad value, squad size and the role quotas.
 class _ClubHeader extends StatelessWidget {
@@ -334,53 +341,51 @@ class _TransferTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final w = g.clubWorld;
-    final country = countryByName(w.countryOf(name));
     final price = w.priceOf(name);
     final blocked = blocker.isNotEmpty;
     // Owned players show the sell blocker only when exchanging is blocked too.
     final note = owned && blocked && swapBlocker.isEmpty ? 'Sell: $blocker' : blocker;
     final sub = blocked ? note : w.statLine(name);
     return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(right: 8),
+      // solid, like the squad screen's cards
       decoration: BoxDecoration(
-        color: p.row,
+        color: p.panel,
         border: Border.all(color: p.line),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         children: [
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              PlayerPhoto(g, name, size: 46, world: w),
-              if (country != null) Positioned(right: -4, bottom: -2, child: CountryFlag(country, width: 18)),
-            ],
-          ),
-          const SizedBox(width: 10),
+          // the initials or the name open the player's record
+          AvatarButton(g, name, size: 44, world: w, padding: const EdgeInsets.fromLTRB(10, 10, 12, 10)),
           Expanded(
-            child: InkWell(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTap: () => showPlayerInfo(context, g, name, world: w),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 3),
-                  RoleTags(g, name, size: 10, world: w),
-                  if (w.pmap[name]?.phaseTags.isNotEmpty ?? false) ...[
-                    const SizedBox(height: 4),
-                    PhaseTags(g, name, world: w),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 3),
+                    RoleTags(g, name, size: 10, world: w),
+                    if (w.pmap[name]?.phaseTags.isNotEmpty ?? false) ...[
+                      const SizedBox(height: 4),
+                      PhaseTags(g, name, world: w),
+                    ],
+                    const SizedBox(height: 3),
+                    Text(sub,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style:
+                            TextStyle(fontSize: 10.5, color: blocked ? p.orange : p.muted, fontWeight: FontWeight.w600)),
                   ],
-                  const SizedBox(height: 3),
-                  Text(sub,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style:
-                          TextStyle(fontSize: 10.5, color: blocked ? p.orange : p.muted, fontWeight: FontWeight.w600)),
-                ],
+                ),
               ),
             ),
           ),

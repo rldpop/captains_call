@@ -21,11 +21,11 @@ final _topics = [
     'Quick Play: pick an era, the overs and a stadium, then build an XI from that era’s players '
         'on a ₹100 Cr purse. The System picks its own XI.',
     'Daily Challenge: three challenges a day, the same for every captain (sign in with Google). '
-        'Build an XI from the 2023–26 era’s players on a ₹100 Cr purse. Each win adds ₹10 Cr × your net run rate to '
-        'your purse for the next challenge, while the System’s XI costs up to ₹100 Cr, ₹130 Cr, then ₹150 Cr. '
+        'Build an XI from the 2023–26 era’s players on a purse of ₹100 Cr, ₹120 Cr, then ₹140 Cr, '
+        'while the System’s XI costs up to ₹100 Cr, ₹130 Cr, then ₹150 Cr. '
         'Each challenge opens only when you win the one before, and every captain meets the same System XIs. '
-        'You get 3 tries at each challenge: a loss, a tie or leaving a match uses one, and the third ends your '
-        'run for the day. Players who play all three make the day’s '
+        'You get 3 tries at each challenge: a loss, a tie or leaving a match uses one and takes '
+        '₹2 Cr off that challenge’s purse, and the third ends your run for the day. Players who play all three make the day’s '
         'top-10 leaderboard, ranked by wins, then average net run rate. Tournament money never reaches your club, '
         'and everything starts again at midnight, India time.',
     'Play Online: sign in with Google and play a random opponent with your club squad. '
@@ -47,6 +47,9 @@ final _topics = [
         'with no purse.',
     'Each pick asks where the player bats: tap an open slot, or Place by runs. '
         'Drag players to change the order, or tap Auto order. Tap a player’s avatar for their stats.',
+    'In Quick Play and the tournament, filter by role or by specialist: PP is the powerplay, MID the middle order '
+        'and FIN the finishers. Tap Price to list the cheapest players first.',
+    'Short of time? Auto-fill completes your XI. If your picks cost too much to finish it, the dearest are dropped.',
     'Tap Confirm XI when you are ready.',
   ]),
   const _Topic('🪙', 'The toss', [
@@ -71,7 +74,7 @@ final _topics = [
   ]),
   const _Topic('⏱️', 'Match phases', [
     'Powerplay: the first 30% of the overs (overs 1–6 of a T20). Then the middle overs, and the death: '
-        'the last 25% (overs 16–20).',
+        'the last 20% (overs 17–20).',
     'Plans work differently in each phase: yorkers are best at the death, attacking bowling in the powerplay, '
         'and rotating the strike or containing runs in the middle overs. Aggressive batting pays most at the death.',
   ]),

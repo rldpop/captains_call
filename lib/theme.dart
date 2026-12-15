@@ -142,6 +142,9 @@ ThemeData buildTheme(bool dark) {
 /// The far end of the home page's ground: the app bars' colour in both themes.
 const groundGreen = Color(0xFF0B3D24);
 
+/// The gold line, icons and pills on the popups' green title bands.
+const bandGold = Color(0xFFFBBF24);
+
 /// The page behind every screen but home: the theme's grass colour with faint mown stripes.
 class Ground extends StatelessWidget {
   final Widget child;

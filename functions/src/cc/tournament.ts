@@ -7,8 +7,8 @@
 //
 // The day's challenges are made by the first request of the day (India time), in a transaction so everyone
 // gets the same ones. That request then deletes all the earlier days' data above, to save storage. The app plays each match on the phone, as in Play vs System: tourStart checks and
-// records the XI before the toss, and tourResult reports the two innings when the match ends. Money won
-// here goes into the tournament purse only, never into the club wallet.
+// records the XI before the toss, and tourResult reports the two innings when the match ends. The
+// tournament purse is never paid into the club wallet.
 import { onCall, HttpsError, CallableRequest } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
 import { getFirestore, FieldValue, Transaction } from "firebase-admin/firestore";

@@ -6,15 +6,16 @@ import '../services/backend.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'team_name.dart';
-import '../native_dialog.dart';
+import '../confirm_dialog.dart';
 
 /// Asks, then signs out of Google. Returns true once signed out. Used by the menu and the Profile page.
 Future<bool> askSignOut(BuildContext context) async {
   final g = GameScope.of(context);
   final messenger = ScaffoldMessenger.of(context);
   final who = g.clubApi.accountEmail ?? g.clubApi.accountName;
-  final ok = await confirmNative(
+  final ok = await confirmDialog(
     context,
+    icon: Icons.logout,
     title: 'Sign out?',
     message: '${who == null ? 'You' : 'Sign out of $who? You'} can sign in again any time: '
         'your club stays with your Google account.',
@@ -35,8 +36,9 @@ Future<bool> askSignOut(BuildContext context) async {
 Future<bool> askDeleteAccount(BuildContext context) async {
   final g = GameScope.of(context);
   final messenger = ScaffoldMessenger.of(context);
-  final ok = await confirmNative(
+  final ok = await confirmDialog(
     context,
+    icon: Icons.delete_forever,
     title: 'Delete account?',
     message: 'This permanently deletes your club squad, balance, team name and tournament '
         'progress, and removes your sign-in from Captain’s Call. It cannot be undone. '

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../ads.dart';
 import '../club.dart';
 import '../controller.dart';
 import '../flags.dart';
@@ -11,7 +12,7 @@ import '../theme.dart';
 import '../tournament.dart';
 import '../widgets.dart';
 import '../ball_loader.dart';
-import '../native_dialog.dart';
+import '../confirm_dialog.dart';
 
 /// Daily Challenge: today's three challenges (the same for everyone), the player's tournament purse
 /// and how far they have got. Playing a challenge opens the usual squad -> toss -> game screens.
@@ -40,7 +41,8 @@ class TourRulesSheet extends StatelessWidget {
     ('🎯', '3 challenges a day', 'The same for every captain: the same stadiums and the same System XIs.'),
     ('🔓', 'Win to unlock the next', 'You get 3 tries at each challenge. A loss, a tie or leaving a match uses '
         'one; after the third, your run ends for the day.'),
-    ('💰', 'Start with ₹100 Cr', 'Each win adds ₹10 Cr × your net run rate. Win with NRR +2.0 and your next purse is ₹120 Cr.'),
+    ('💰', 'Your purse: ₹100, ₹120, ₹140 Cr', 'One for each challenge. Every loss takes ₹2 Cr off that challenge’s purse '
+        'when you retry.'),
     ('📈', 'The System gets richer', 'Its XI costs up to ₹100 Cr, then ₹130 Cr, then ₹150 Cr.'),
     ('🏆', 'Leaderboard', 'Play all three to get on it. Most wins first, then the best average net run rate.'),
   ];
@@ -162,6 +164,7 @@ class _TournamentScreenState extends State<TournamentScreen> {
           ),
         ],
       ),
+      bottomNavigationBar: g.clubReady ? const AdBanner('tournament') : null,
       body: SafeArea(
         child: Narrow(
           max: 560,
@@ -206,19 +209,8 @@ class _TournamentScreenState extends State<TournamentScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text('Beat three System XIs in a row, with 3 tries at each. Win to unlock the next.',
-                  style: TextStyle(color: p.muted, fontSize: 13)),
-            ),
-            TextButton(
-              onPressed: () => showTourRules(context),
-              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-              child: const Text('Rules'),
-            ),
-          ],
-        ),
+        Text('Beat three System XIs in a row, with 3 tries at each. Win to unlock the next.',
+            style: TextStyle(color: p.muted, fontSize: 13)),
         const SizedBox(height: 8),
         if (t == null)
           Padding(
@@ -348,8 +340,9 @@ class _Leaderboard extends StatelessWidget {
   }
 }
 
-void _explain(BuildContext context) => alertNative(
+void _explain(BuildContext context) => alertDialog(
       context,
+      icon: Icons.emoji_events,
       title: 'The leaderboard',
       message: 'You get on it once you have played all three challenges: won the first two, then played the third, '
           'won or lost. Each challenge counts your latest try, and if that try was a match you left, you stay off it.\n\n'
@@ -392,13 +385,9 @@ class _PurseBar extends StatelessWidget {
                 Text('₹${fmtCr(t.budget)} Cr',
                     style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: p.green)),
                 const SizedBox(height: 2),
-                if (t.results.any((r) => r.won && r.earned > 0))
+                if (t.purseCut > 0)
                   Text(
-                    [
-                      '₹100 Cr',
-                      for (final r in t.results)
-                        if (r.won && r.earned > 0) '+ ₹${fmtCr(r.earned)} Cr (match ${r.stage + 1})',
-                    ].join(' '),
+                    '₹${fmtCr(t.budget + t.purseCut)} Cr − ₹${fmtCr(t.purseCut)} Cr for losses at this challenge',
                     style: TextStyle(fontSize: 12, color: p.text),
                   ),
                 const SizedBox(height: 2),
@@ -565,7 +554,7 @@ class _ChallengeCard extends StatelessWidget {
 
   static String _resultLine(TourResult r) {
     if (r.left) return 'Left before the end: counted as a loss.';
-    if (r.won) return '${r.score} · NRR ${r.nrrText} · +${fmtMoney(r.earned)}';
+    if (r.won) return '${r.score} · NRR ${r.nrrText}';
     return '${r.score} · ${r.tied ? 'Tied' : 'Lost'}';
   }
 
