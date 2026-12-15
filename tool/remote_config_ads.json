@@ -1,0 +1,81 @@
+{
+  "parameters": {
+    "ads_enabled": {
+      "defaultValue": {
+        "value": "false"
+      },
+      "description": "Master switch for all ads.",
+      "valueType": "BOOLEAN"
+    },
+    "ads_banner_enabled": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "description": "Banner ads.",
+      "valueType": "BOOLEAN"
+    },
+    "ads_banner_screens": {
+      "defaultValue": {
+        "value": "result,tournament,online,market"
+      },
+      "description": "Pages with a banner, separated by commas.",
+      "valueType": "STRING"
+    },
+    "ads_interstitial_enabled": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "description": "Full-screen ads on leaving a finished match.",
+      "valueType": "BOOLEAN"
+    },
+    "ads_interstitial_every_matches": {
+      "defaultValue": {
+        "value": "2"
+      },
+      "description": "A full-screen ad after every this many finished matches (1 or more).",
+      "valueType": "NUMBER"
+    },
+    "ads_interstitial_min_gap_seconds": {
+      "defaultValue": {
+        "value": "180"
+      },
+      "description": "Least time between two full-screen ads (60 or more).",
+      "valueType": "NUMBER"
+    },
+    "ads_max_content_rating": {
+      "defaultValue": {
+        "value": "PG"
+      },
+      "description": "Strongest ad content allowed: G, PG or T.",
+      "valueType": "STRING"
+    },
+    "ads_banner_id_android": {
+      "defaultValue": {
+        "value": ""
+      },
+      "description": "AdMob banner unit id, Android (ca-app-pub-.../...).",
+      "valueType": "STRING"
+    },
+    "ads_interstitial_id_android": {
+      "defaultValue": {
+        "value": ""
+      },
+      "description": "AdMob interstitial unit id, Android.",
+      "valueType": "STRING"
+    },
+    "ads_banner_id_ios": {
+      "defaultValue": {
+        "value": ""
+      },
+      "description": "AdMob banner unit id, iOS.",
+      "valueType": "STRING"
+    },
+    "ads_interstitial_id_ios": {
+      "defaultValue": {
+        "value": ""
+      },
+      "description": "AdMob interstitial unit id, iOS.",
+      "valueType": "STRING"
+    }
+  }
+}

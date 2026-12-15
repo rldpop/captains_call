@@ -124,7 +124,8 @@ Play Console → **Create app**:
 |---|---|
 | Privacy policy | `https://captains-call-83638.web.app/privacy.html` |
 | App access | *All or some functionality is restricted*. Add instructions: "Play vs System needs no login. Tournament, My Club and online play need any Google account; reviewers can sign in with their own." |
-| Ads | No, the app has no ads |
+| Ads | **Yes** once ads are turned on (see `ADMOB_GUIDE.md`). *No* is right only while `ads_enabled` is false |
+| Advertising ID | Yes, the app uses it. Purposes: Advertising or marketing; Analytics |
 | Content rating | Fill in the IARC questionnaire: category Game; no violence, sex, drugs, swearing or real-money gambling; users interact online (opponents see team names, no chat); no purchases. Expect *Everyone* / *3+* |
 | Target audience | 13+ or 18+ (choosing under 13 brings the stricter Families policy) |
 | News app | No |
@@ -147,6 +148,9 @@ Play Console → **Create app**:
 | App activity → Other actions (game progress, matches) | Yes | Optional | App functionality |
 | App activity → App interactions | Yes (Firebase Analytics) | Required | Analytics |
 | Device or other IDs | Yes (Firebase Analytics app-instance id) | Required | Analytics |
+
+With ads on, the answers change: data **is shared** (with Google AdMob), and you add the rows in
+`ADMOB_GUIDE.md`, step 6.
 
 If you'd rather not declare analytics, remove `firebase-analytics` from `android/app/build.gradle.kts`.
 The game doesn't use it directly.

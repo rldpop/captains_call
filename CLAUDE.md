@@ -377,6 +377,20 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   effect, shake or confetti; the phone's own reduce-motion setting does the same) and ball speed
   (normal or fast). Stored on the phone (`lib/settings.dart`).
 
+## Ads
+
+- AdMob ads, all in `lib/ads.dart` and controlled from Firebase Remote Config (`ads_*` parameters, with the app's
+  defaults in `AdConfig.defaults`). A release build shows none until `ads_enabled` is true and the real ad unit
+  ids are set there. Debug builds always use Google's test units. Console changes reach open apps at once.
+- **Banner** (320 × 50, `AdBanner`): at the bottom of the result page, Daily Challenge, Play Online and the
+  Transfer Market (the last three only when signed in). Never on the home page, where players tap the grass, nor
+  during team selection, the toss or a match.
+- **Full-screen ad:** only on leaving a finished match (`Ads.matchLeft`), after every 2 matches and at least 3
+  minutes apart. It never waits for an ad to load. No ad shows while an online clock is running.
+- **Consent:** Google's form shows where the law asks for it, and Settings then has *Ad privacy choices*.
+- The AdMob app ID is `admobAppId` in `android/gradle.properties` (Google's test ID until replaced). It can't come
+  from Firebase. Setup steps: `ADMOB_GUIDE.md`; parameters to import: `tool/remote_config_ads.json`.
+
 ## Tech at a glance
 
 | Part | What it is |
@@ -385,6 +399,7 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
 | Backend | Firebase: Google sign-in, Firestore and Cloud Functions in TypeScript (`functions/src`) |
 | Online engine | A server-side port of the match engine in `functions/src/cc/` |
 | Game data | `assets/player_stats_*.json` (one file per era, plus the online and club set, which is the 2023–26 era) and `assets/club_catalog.json` and `assets/tournament_prices.json` (the same prices). `functions/buildOnlineDataset.js`, `functions/buildClubCatalog.js` and `functions/buildTournamentPrices.js` build the online set and the two price tables |
+| Ads | Google AdMob, configured from Firebase Remote Config (`lib/ads.dart`) |
 | Offline | Quick Play runs entirely on the phone. If Firebase isn't available, the online features are hidden |
 
 ## In the code, not yet in the game

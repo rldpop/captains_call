@@ -6,6 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// Google's test ads, on from the start: always in debug builds, and in a release build made with
+/// `--dart-define=ADS_TEST=true`, to check ads in the shrunk app. Never upload a build made with it.
+const _testAds = kDebugMode || bool.fromEnvironment('ADS_TEST');
+
 /// What Firebase Remote Config says about ads. Every `ads_` parameter can be changed in the Firebase console
 /// without an app update; see ADMOB_GUIDE.md.
 class AdConfig {
@@ -41,7 +45,7 @@ class AdConfig {
   /// Used until the console's values arrive, and for any parameter the console doesn't have. A release build
   /// has no ads until `ads_enabled` is turned on in the console.
   static const defaults = <String, Object>{
-    'ads_enabled': kDebugMode,
+    'ads_enabled': _testAds,
     'ads_banner_enabled': true,
     'ads_banner_screens': 'result,tournament,online,market',
     'ads_interstitial_enabled': true,
@@ -66,7 +70,7 @@ class AdConfig {
   };
 
   /// Reads the parameters as text, as Remote Config stores them. A bad value falls back to something safe.
-  factory AdConfig.read(String Function(String key) get, {required bool ios, bool testUnits = kDebugMode}) {
+  factory AdConfig.read(String Function(String key) get, {required bool ios, bool testUnits = _testAds}) {
     bool flag(String k) => const {'true', '1', 'yes', 'on'}.contains(get(k).trim().toLowerCase());
     int number(String k, int min) {
       final n = int.tryParse(get(k).trim()) ?? defaults[k]! as int;

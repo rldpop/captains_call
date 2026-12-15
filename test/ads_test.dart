@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:captains_call/ads.dart';
 import 'package:captains_call/controller.dart';
 import 'package:captains_call/game_screen.dart';
@@ -75,6 +78,16 @@ void main() {
     expect(c.interstitialDue(2, null, now), isTrue);
     expect(c.interstitialDue(2, now.subtract(const Duration(seconds: 179)), now), isFalse);
     expect(c.interstitialDue(2, now.subtract(const Duration(seconds: 180)), now), isTrue);
+  });
+
+  test('the Remote Config file to import has every parameter, with ads off', () {
+    final file = jsonDecode(File('tool/remote_config_ads.json').readAsStringSync()) as Map<String, dynamic>;
+    final params = file['parameters'] as Map<String, dynamic>;
+    String value(String k) => ((params[k] as Map)['defaultValue'] as Map)['value'] as String;
+    expect(params.keys.toSet(), AdConfig.defaults.keys.toSet());
+    for (final k in params.keys) {
+      expect(value(k), k == 'ads_enabled' ? 'false' : AdConfig.defaults[k].toString(), reason: k);
+    }
   });
 
   testWidgets('leaving a finished match counts for ads; leaving one in play does not', (tester) async {

@@ -44,7 +44,7 @@ FEATURES
 • Light and dark themes
 • Play vs System works offline
 
-Sign in with Google only for the tournament, your club and online play. No ads.
+Sign in with Google only for the tournament, your club and online play.
 
 ## Category
 
