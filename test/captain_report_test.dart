@@ -28,6 +28,7 @@ void main() {
     g.lockSquad();
     g.tossWinner = 0;
     await g.chooseToss(bat ? 'bat' : 'bowl');
+    g.closeTeamSheet();
     List<String>? handled;
     g.addListener(() {
       final o = g.batterOpts;

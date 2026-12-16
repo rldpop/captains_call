@@ -40,7 +40,7 @@ the ground, the phase of the innings and the matchup, then picks the plan that f
 
 ## Core loops
 
-**Match loop:** pick the XI → toss → choose the openers → each over, pick a plan (and a bowler when
+**Match loop:** pick the XI → toss → team sheets → choose the openers → each over, pick a plan (and a bowler when
 fielding; the batting side sees the bowler first) → watch the over ball by ball → after a wicket, the next
 batter comes in and either side may change its plan for the rest of the over → innings break with the
 target → the chase → result and scorecard.
@@ -140,13 +140,16 @@ the queue.
 ## The captain's calls
 
 - **Toss:** a coin flip. The winner chooses to bat or bowl.
+- **Team sheets:** after the toss, in every mode, a page shows both elevens in batting order (`lib/team_sheet.dart`),
+  one side at a time: it opens on the opponent's, and a tab or a swipe turns to *Your XI*. Each row has the role and two
+  figures of the player's record, and a tap opens all of it. The button goes on to the openers or the match.
 - **Openers:** the batting side picks two openers and who faces first.
 - **Every over:** the fielding side picks a bowler and a bowling plan first. The batting side then sees the
   bowler, never the plan, and picks a batting plan, as in real cricket. The System names its bowler as soon
   as the previous over ends; online, the bowling side locks its choice first and the batting side locks last.
 - **After a wicket:** the batting side picks the next batter. With balls left in the over, it may also change
   its batting plan for the rest of the over; then the bowling side sees the new batter and may change its
-  bowling plan. The changes stay hidden until the over is played, and the over's summary lists the plans in
+  bowling plan. A change stays hidden until both sides have chosen, and the over's summary lists the plans in
   order (for example *aggressive → defensive*). A wicket on the innings' last ball brings no one in.
 
 **Batting plans**
@@ -278,8 +281,9 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   and plan first. The batting side, which now sees the bowler, sends its plan last, and the server plays the
   over with secure randomness. After a wicket with balls left in the over, the batting side sends the next
   batter (and its plan for the rest of the over), then the bowling side, which now sees him, sends its plan,
-  and the over carries on. Both phones replay the balls with the same animations. Plans stay on the server,
-  so neither side sees the other's plan before the over is played.
+  and the over carries on. Both phones replay the balls with the same animations. A plan stays on the server
+  until both sides have chosen; `game.chunk` then carries both plans with the balls they were played with, so each
+  side sees the other's from the first ball.
 - **Decision clock:** 60 seconds to pick the XI, 30 seconds for each choice in the match (the openers, the
   bowler, the batting plan, the next batter and the plan after a new batter) and 5 seconds for the toss
   winner's bat-or-bowl call. Only the side whose turn it is has a clock; the batting side's starts once it
@@ -287,6 +291,11 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   late toss winner bats, the top two in the batting order open, the first eligible bowler bowls with Attack,
   batting is Balanced, the next in the order comes in, and after a new batter the bowling plan stays as it
   was.
+  Online the team sheets close by themselves after 15 seconds (`sheetSecs`, `SHEET_MS` on the server), and the openers'
+  30 seconds start once the player closes them, or they close.
+  The clock goes as soon as the player chooses, before the server answers (`_answer` in `lib/controller.dart`); if
+  the call fails, the choice comes back with the time it had left. Every check-in sends the match document again,
+  so one that still shows the answered choice is ignored (`_sentKey`).
 - **Connection:** phones check in about every 15 seconds. A player who can't be reached for a minute
   forfeits.
 - **Daily limit:** 20 online matches a day per player. A match counts as soon as two players are paired,
@@ -315,7 +324,10 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
 - On opening, the splash (`lib/splash_intro.dart`) shows the logo (a green C holding the stumps, on gold),
   *CAPTAIN'S CALL* and *Read the game. Make the call.* together on deep green, with no animation. It is the
   app's first frame and stays while the game data loads, for at least 1.1 seconds. The system launch screen
-  before it is plain green, so the logo never shows alone. `tool/make_icons.py` draws the app icons. The home page shows the title with a
+  before it shows a picture of the same logo and words at the same size, so the screen is never blank green and the
+  logo never shows alone. Android 12+ shows only a 192 dp circle there, so everything must fit it (`SplashLockup`).
+  After changing the splash, draw the pictures again:
+  `flutter test test/splash_intro_test.dart --dart-define=SPLASH_IMAGES=true`. `tool/make_icons.py` draws the app icons. The home page shows the title with a
   gold C (green in the light theme), with no logo.
 - A coin-flip animation for the toss, shown whoever wins.
 - During a match a strip at the top says *YOU'RE BATTING* (green, bat) or *YOU'RE BOWLING* (red, ball), with the
@@ -336,14 +348,19 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
     Eco and SR). The two batters look the same: a small bat and a lime bar mark who is on strike, and nothing else
     differs. Neither moves when the strike changes (`atCrease`). 4s and 6s are only on the scorecard page. A tap on a
     row opens the player's record. When bowling, a *Change bowler* row also says how many of his overs he has bowled.
-  - **Over card** (`OverCard`): the over's balls spread evenly on one row; with wides or no-balls they shrink just
-    enough to stay on it. The heading sums up the last over and names the plan the other side used in it (*Last over
-    14 runs*, *They bowled Attack*). On phones with room to spare, the overs before it are listed below.
-  - **Panel** (`PlayPanel`): four views of one height, so the cards above never move. Before an over, the plan cards
-    with *Play over 13* and a small *Auto* button (not online). While the over runs, the last ball in large type and
-    *Skip to the end of the over*. Online, who you are waiting for. In autoplay, *Stop autoplay*. The online clock runs
-    in the panel's heading, with a thin bar under it, and covers nothing. A tap just after the view changes is
-    ignored, so that a double tap can't press the next button.
+  - **Panel** (`PlayPanel`): one height in every view, so the cards above never move. At its top is the **over strip**
+    (`_OverStrip`), the only place that shows a ball: never add a second one, as it splits the player's focus. Between
+    overs it has the last over's balls on one row, under its runs and the plan the other side used (*Last over 14
+    runs*, *They bowled Attack*). While an over runs, the other side's plan shows there from the first ball (*They bowl
+    Attack*, `oppPlan` in `lib/controller.dart`), as both have chosen by then, and the newest ball is the big one in the row, with *FOUR*, *SIX* or
+    *OUT* right below it (dots and singles smaller and grey), the two players and how he got out. With wides or
+    no-balls the balls shrink just enough to stay on the row.
+  - Below the strip: before an over, the plan cards with *Play over 13* and a small *Auto* button (not online); while
+    it runs, *Skip to the end of the over*; online, who you are waiting for; in autoplay, *Stop autoplay* (the big ball
+    shows only for a wicket). The online clock runs in the heading over the plans, with a thin bar under it, and covers
+    nothing. A tap just after the view changes is ignored, so that a double tap can't press the next button.
+  - **Earlier overs** (`EarlierOvers`): on phones with room to spare, the overs before the one in the strip are listed
+    under the players.
 - *Skip to the end of the over* (`skipOver` in `lib/controller.dart`) shows the rest of the over at once, without
   banners or sounds. A wicket that needs the player's choice still stops it. Online it only cuts the replay on that
   phone.
@@ -366,11 +383,10 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
 - The bowler, next batter and *New batter in* popups start with the score, the over and its phase and, in a
   chase, the runs needed (`_MatchLine`). After a wicket, a red box says who is out, how and for how many
   (`_WicketBox`), and the next batter popup names the batter at the other end.
-- A four, a six, a wicket and a no-ball each show a slim pill in the gap above the over card, where it hides no
-  figures (*FOUR · name* in blue, *SIX · name* in gold, both not in autoplay, *WICKET!* and *NO BALL! FREE HIT*). A
-  wicket also scatters the stumps and shakes the screen. The phone vibrates lightly. Every banner and effect ends
-  before the next ball (`_flashFor` and `pauseAfter` in `lib/controller.dart`). The old full-screen six effect is
-  still in `lib/effects.dart` but is not played.
+- A four, a six, a wicket and a no-ball have no banner: the over strip in the panel shows them. Only news that the online
+  clock ran out gets one (`ClockNews`), over the foot of the cards. A wicket also scatters the stumps and shakes the
+  screen. The phone vibrates lightly. Every effect ends before the next ball (`_flashFor` and `pauseAfter` in
+  `lib/controller.dart`). The old full-screen six effect is still in `lib/effects.dart` but is not played.
 - Batters who reach 50, 100, 150 and so on get a milestone card with confetti. The over waits for it.
 - Player cards show an initials avatar in team colours and a country flag. Stadium cards show photos of the grounds.
 - The full scorecard is one tap away during a match: batting, extras, fall of wickets and bowling figures.
@@ -382,6 +398,9 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   R/6) + 5 for a 50 (10 for a 100), plus 20 a wicket (+5 for a top-4 batter) + (balls × R/6 − runs
   conceded). It goes to the winners' best unless a loser has 1.5 times the points. Code:
   `lib/match_awards.dart`.
+- After an online match that paid, a *Club purse* card under the result shows the amount dropping into the purse while the
+  balance counts up (`PurseCredit` in `lib/result_widgets.dart`). The app adds it to its own copy of the balance at once
+  and fetches the club again, so the home page is right straight away.
 - Under the key moments, a *Captain's report* shows a star rating out of 5 and the player's 2 best and 2 worst calls
   (one per category), and *See full report* opens a page with all of them in four groups: team selection, right
   player right time, batting plans and bowling plans. Each call gets a word, never a number of runs:

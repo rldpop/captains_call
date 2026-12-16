@@ -54,6 +54,7 @@ final _topics = [
   ]),
   const _Topic('🪙', 'The toss', [
     'A coin decides the toss. The winner chooses to bat or bowl first.',
+    'Both team sheets come next, your opponent’s first. Tap a player for the full record.',
   ]),
   const _Topic('🏏', 'Batting', [
     'Choose your two openers.',
@@ -61,13 +62,13 @@ final _topics = [
         'Rotate strike (singles, fewer wickets); Defensive (protects wickets, scores slowly); '
         'Shield tail (your set batter keeps the strike away from a tail-ender; offered only when one is in).',
     'You see who is bowling the next over before you pick your plan, as in real cricket. His plan stays '
-        'hidden until the over is played.',
+        'hidden until you have chosen yours, then shows while the over is played.',
     'When a wicket falls, pick the next batter. If balls are left in the over, you can also change your '
         'plan for the rest of it.',
   ]),
   const _Topic('🎯', 'Bowling', [
     'Before each over, pick a bowler and a plan: Attack for wickets, Yorkers or Contain runs. You choose '
-        'first: the batting side sees your bowler, never your plan.',
+        'first: the batting side sees your bowler, but your plan only once it has chosen its own.',
     'When you take a wicket with balls left in the over, you see the new batter and can change your plan '
         'for the rest of the over.',
     'A bowler can bowl at most 4 overs in a 20-over match (1 in a 5-over match), and never two overs in a row.',

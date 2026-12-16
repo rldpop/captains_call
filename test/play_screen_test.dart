@@ -26,6 +26,7 @@ void main() {
     g.lockSquad();
     g.tossWinner = 0;
     g.chooseToss(bat ? 'bat' : 'bowl');
+    g.closeTeamSheet();
     if (g.openersOpen) g.confirmOpeners();
     return g;
   }
@@ -137,7 +138,7 @@ void main() {
 
   /// How far the cards scroll under the banner: 0 when the screen shows it all.
   double scroll(WidgetTester tester) => tester
-      .state<ScrollableState>(find.ancestor(of: find.byType(OverCard), matching: find.byType(Scrollable)).first)
+      .state<ScrollableState>(find.ancestor(of: find.byType(PlayersCard), matching: find.byType(Scrollable)).first)
       .position
       .maxScrollExtent;
 
@@ -156,12 +157,12 @@ void main() {
           final g = chase(bat: bat, tail: tail);
           expect(g.shieldUseful && bat, tail);
           await show(tester, g, size: Size(360, height), top: 0, bottom: 0);
-          expect(tester.widget<OverCard>(find.byType(OverCard)).size, size);
+          expect(tester.widget<PlayersCard>(find.byType(PlayersCard)).size, size);
           expect(scroll(tester), 0);
           startOver(g);
           g.setBowlPlan('contain');
           await tester.pump(const Duration(milliseconds: 300));
-          expect(find.text('Over 13 in play'), findsOneWidget);
+          expect(find.text('Over 13  5 runs', findRichText: true), findsOneWidget);
           expect(scroll(tester), 0);
           await leave(tester, g);
         });
@@ -174,7 +175,7 @@ void main() {
       final g = chase(bat: bat);
       await show(tester, g);
       List<Rect> places() =>
-          [for (final t in [ScoreCard, PlayersCard, OverCard, PlayPanel]) tester.getRect(find.byType(t))];
+          [for (final t in [ScoreCard, PlayersCard, PlayPanel]) tester.getRect(find.byType(t))];
       final before = places();
       expect(find.text(bat ? 'Your batting plan' : 'Your bowling plan'), findsOneWidget);
 
@@ -283,7 +284,7 @@ void main() {
       for (var over = 1; over <= 4; over++) {
         await tester.tap(find.text('Play over $over'));
         await settle(tester);
-        expect(find.text('Over $over in play'), findsOneWidget);
+        expect(find.textContaining(RegExp('^Over $over  '), findRichText: true), findsWidgets);
         expect(find.text(bat ? 'Aggressive' : 'Yorkers'), findsNothing, reason: 'the plans are locked');
         expect(g.shownBalls, hasLength(1), reason: 'the first ball is on show');
         while (g.match!.pending != null) {

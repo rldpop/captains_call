@@ -36,6 +36,7 @@ void main() {
     expect(g.phase, AppPhase.toss);
     g.tossWinner = 0;
     await g.chooseToss(bat ? 'bat' : 'bowl');
+    g.closeTeamSheet();
     if (g.openersOpen) g.confirmOpeners();
     List<String>? handled; // the picker stays open until the pick is taken: answer it once
     g.addListener(() {
@@ -266,6 +267,7 @@ void main() {
     g.lockSquad();
     g.tossWinner = 0;
     await g.chooseToss(bat ? 'bat' : 'bowl');
+    g.closeTeamSheet();
     if (g.openersOpen) g.confirmOpeners();
     tester.view.physicalSize = const Size(1600, 2340);
     tester.view.devicePixelRatio = 2;

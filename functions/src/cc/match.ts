@@ -29,6 +29,8 @@ export interface LastWicket { inn: number; batter: string; how: string; runs: nu
 /** What the phones animate after a call: the over so far, and which balls are new. */
 export interface Chunk {
   seq: number; over: number; bowler: string; all: BallEv[]; start: number;
+  /** The plans the new balls were played with: both sides had chosen by then, so each may see the other's. */
+  batPlan: string; bowlPlan: string;
   overDone: boolean; label: string; summary: string;
 }
 export interface Game {
@@ -199,7 +201,8 @@ export function runOver(w: World, g: Game): void {
       break;
     }
   }
-  const chunkBase = { seq: ++g.seq, over: ctx.overIdx + 1, bowler: ctx.bowler, all: ctx.events.map((e) => ({ ...e })), start: startIdx };
+  const chunkBase = { seq: ++g.seq, over: ctx.overIdx + 1, bowler: ctx.bowler, all: ctx.events.map((e) => ({ ...e })), start: startIdx,
+    batPlan: ctx.batPlan, bowlPlan: ctx.bowlPlan };
   if (needBatter) {
     g.chunk = { ...chunkBase, overDone: false, label: `Over ${ctx.overIdx + 1} · ${ctx.bowler}`, summary: "" };
     return; // wait for the batting side to pick the next batter
@@ -207,7 +210,7 @@ export function runOver(w: World, g: Game): void {
   finishOver(g, chunkBase);
 }
 
-function finishOver(g: Game, base: { seq: number; over: number; bowler: string; all: BallEv[]; start: number }): void {
+function finishOver(g: Game, base: Omit<Chunk, "overDone" | "label" | "summary">): void {
   const s = g.inn, ctx = g.ctx!;
   if (ctx.legalThis === 6) { const t = s.striker; s.striker = s.non; s.non = t; }
   s.lastBowler = ctx.bowler;
@@ -272,7 +275,10 @@ export type Plans = Pick<Ctx, "batPlan" | "bowlPlan" | "batPlans" | "bowlPlans">
 export const plansOf = (ctx: Ctx): Plans =>
   ({ batPlan: ctx.batPlan, bowlPlan: ctx.bowlPlan, batPlans: ctx.batPlans, bowlPlans: ctx.bowlPlans });
 
-/** The game as both phones may read it: an over waiting at a wicket shows the bowler but no plans. */
+/**
+ * The game as both phones may read it: an over waiting at a wicket shows the bowler but no plans, as a side may
+ * already have changed its own. `chunk` has the plans of the balls already played.
+ */
 export function publicGame(g: Game): Game {
   return g.ctx ? { ...g, ctx: { ...g.ctx, batPlan: "", bowlPlan: "", batPlans: [], bowlPlans: [] } } : g;
 }

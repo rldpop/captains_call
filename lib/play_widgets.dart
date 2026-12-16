@@ -1,5 +1,5 @@
-// The match screen while an innings is on: the score card, the players at the crease, the balls of the over, and
-// the panel where you pick a plan and then watch the ball. game_screen.dart puts them together.
+// The match screen while an innings is on: the score card, the players at the crease, and the panel with the balls of
+// the over, where you pick a plan and then watch each ball. game_screen.dart puts them together.
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -571,11 +571,11 @@ class PlayersCard extends StatelessWidget {
                   ),
                   if (figure.isNotEmpty) ...[
                     const SizedBox(width: 8),
-                    Text(figure, style: _fig(size.pick(31, 31, 35), p.text, size.pick(29.4, 29.4, 33.6))),
+                    Text(figure, style: _fig(size.pick(26, 26, 30), p.text, size.pick(25, 25, 29))),
                     SizedBox(
                       width: 38,
                       child: Padding(
-                        padding: const EdgeInsets.only(left: 5, top: 7),
+                        padding: const EdgeInsets.only(left: 5, top: 5),
                         child: _fit(Text(count, semanticsLabel: countSpoken, style: _t(size.text(14), p.muted))),
                       ),
                     ),
@@ -633,86 +633,128 @@ String planNames(String plans) {
   ].join(' → ');
 }
 
-/// The balls of the over in play, or of the last one with the plan the other side used in it. On a phone with room
-/// to spare the overs before it follow, in place of empty grass.
-class OverCard extends StatelessWidget {
+/// The overs before the one in the panel's strip, newest first: only on a phone with room to spare, in place of empty
+/// grass.
+class EarlierOvers extends StatelessWidget {
   final GameController g;
   final PlaySize size;
 
-  /// How many earlier overs to list; [earlierThatFit] says how many there is room for.
-  final int earlier;
-  const OverCard(this.g, this.size, {super.key, this.earlier = 0});
+  /// How many of them to list; [thatFit] says how many there is room for.
+  final int count;
+  const EarlierOvers(this.g, this.size, {super.key, required this.count});
 
-  static const _rule = 15.0, _row = 36.0; // the line above the earlier overs with its margins, and each of them
+  static const _gap = 6.0, _frame = _gap + 10, _row = 36.0; // the space above the card, with its edges; each over
 
-  static double earlierHeight(int n) => n == 0 ? 0 : _rule + n * _row;
-  static int earlierThatFit(double room) => math.max(0, ((room - _rule) / _row).floor());
+  static double heightOf(int n) => n == 0 ? 0 : _frame + n * _row;
+  static int thatFit(double room) => math.max(0, ((room - _frame) / _row).floor());
 
   /// How many earlier overs there are to list.
-  static int earlierOvers(GameController g) => math.max(0, g.match!.inn.overHistory.length - (g.midOver ? 0 : 1));
+  static int available(GameController g) => math.max(0, g.match!.inn.overHistory.length - (g.midOver ? 0 : 1));
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
     final past = g.match!.inn.overHistory.reversed.skip(g.midOver ? 0 : 1);
-    // The flash floats over the card's top edge instead of taking a row, so the balls below never jump when it
-    // comes and goes.
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Container(
-          decoration: _card(p),
-          padding: EdgeInsets.symmetric(horizontal: 12, vertical: size.pick(7, 10, 10)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(height: size.pick(18, 18, 20) * largeText(context), child: _header(context)),
-              const SizedBox(height: 8),
-              _balls(),
-              if (earlier > 0) ...[
-                const SizedBox(height: 12),
-                Container(height: 1, color: p.line),
-                const SizedBox(height: 2),
-                for (final o in past.take(earlier)) _earlier(p, o),
-              ],
-            ],
-          ),
+    if (count == 0) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.only(top: _gap),
+      padding: const EdgeInsets.only(left: 12, right: 12, bottom: 8),
+      decoration: _card(p),
+      child: Column(children: [for (final o in past.take(count)) _earlier(p, o)]),
+    );
+  }
+
+  Widget _earlier(Pal p, OverRecord o) => Container(
+        height: _row,
+        padding: const EdgeInsets.only(top: 8),
+        child: Row(
+          children: [
+            SizedBox(width: size.pick(52, 52, 58), child: _fit(Text('Over ${o.over}', style: _t(size.text(13), p.muted)))),
+            Expanded(
+              child: _fit(Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final e in o.events)
+                    Padding(padding: EdgeInsets.only(right: size.pick(5, 5, 8)), child: BallDot(e, size: _row - 8)),
+                ],
+              )),
+            ),
+            const SizedBox(width: 8),
+            Text('${o.runs}', style: _t(size.text(15), p.text, _w7)),
+            SizedBox(width: 34, child: _fit(Text(o.runs == 1 ? ' run' : ' runs', style: _t(size.text(13), p.muted)))),
+          ],
         ),
-        Positioned(
-          left: 10,
-          right: 10,
-          top: -3, // the middle of the gap above the card
-          child: IgnorePointer(
-            child: FractionalTranslation(translation: const Offset(0, -.5), child: _Flash(g)),
+      );
+}
+
+/// The over at the top of the panel, and the one place that shows a ball: its runs so far or, between overs, those of
+/// the last one with the plan the other side used. Under that its balls on one row. While an over runs ([below] is the
+/// room it gets under the row) the newest ball is the big one, with what came of it right below.
+class _OverStrip extends StatelessWidget {
+  final GameController g;
+  final PlaySize size;
+  final int over;
+  final double? below;
+  const _OverStrip(this.g, this.size, {super.key, required this.over, this.below});
+
+  static double headerHeight(BuildContext context, PlaySize size) => size.pick(18, 18, 20) * largeText(context);
+  static double _small(PlaySize size) => size.pick(34, 38, 44);
+  static const _top = 8.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final balls = g.shownBalls;
+    final room = _small(size) + (below ?? 0);
+    final big = below == null || balls.isEmpty ? null : math.min(size.pick(100.0, 100.0, 116.0), room * .46);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(height: headerHeight(context, size), child: _header(context)),
+        SizedBox(
+          height: _top + room,
+          child: Column(
+            children: [
+              SizedBox(height: below == null ? _top : size.pick(8, 12, 14)),
+              _balls(context, big),
+              if (big != null) Expanded(child: _what(context, balls)),
+            ],
           ),
         ),
       ],
     );
   }
 
-  /// "Last over  14 runs, 1 wkt", and what the other side did: "They bowled Attack".
+  /// "Last over  14 runs, 1 wkt", and what the other side did: "They bowled Attack". While the over runs, "Over 13  5
+  /// runs" and "They bowl Attack": both sides have chosen by then. Your own plan stands in while theirs isn't known.
   Widget _header(BuildContext context) {
     final p = context.pal;
     final balls = g.shownBalls;
     final small = _t(size.text(13), p.muted, _w5, 1.2);
-    if (balls.isEmpty) return _fit(Text('No balls bowled yet', style: small));
+    final last = g.match!.inn.overHistory.lastOrNull;
+    final live = g.midOver || below != null;
+    if (balls.isEmpty && !live) return _fit(Text('No balls bowled yet', style: small));
     final runs = balls.fold(0, (a, e) => a + e.runs), wickets = balls.where((e) => e.wicket).length;
-    final when = TextSpan(text: g.midOver ? 'This over  ' : 'Last over  ', style: small);
+    final when = TextSpan(text: live ? 'Over $over  ' : 'Last over  ', style: small);
     final what = TextSpan(
         text: '$runs run${runs == 1 ? '' : 's'}${wickets == 0 ? '' : ', $wickets wkt${wickets == 1 ? '' : 's'}'}',
         style: _t(size.text(15), p.text, _w7, 1.2));
-    final last = g.match!.inn.overHistory.lastOrNull;
-    if (g.midOver || last == null) {
+    final known = live && !g.autoOn && !g.match!.inn.freeHit ? g.oppPlan : null;
+    if (known == null && (live || last == null)) {
+      final pending = g.match!.pending;
+      final plan = g.userBowling ? pending?.bowlPlan ?? g.selBowlPlan : pending?.batPlan ?? g.batPlanNow;
       return _Ends(
         left: Text.rich(TextSpan(children: [when, what])),
         right: g.match!.inn.freeHit
             ? Text('FREE HIT', style: _t(size.text(13), p.fhLine, _w8, 1.2))
-            : const SizedBox.shrink(),
+            : live && !g.autoOn
+                ? Text('You: ${planNames(plan)}', style: small)
+                : const SizedBox.shrink(),
       );
     }
-    final they = TextSpan(text: g.userBowling ? 'They batted ' : 'They bowled ', style: small);
+    final verb = known != null ? (g.userBowling ? 'bat' : 'bowl') : (g.userBowling ? 'batted' : 'bowled');
+    final they = TextSpan(text: 'They $verb ', style: small);
     final plan = TextSpan(
-        text: planNames(g.userBowling ? last.batPlan : last.bowlPlan), style: _t(size.text(14), p.text, _w7, 1.2));
+        text: planNames(known ?? (g.userBowling ? last!.batPlan : last!.bowlPlan)), style: _t(size.text(14), p.text, _w7, 1.2));
     return LayoutBuilder(builder: (context, c) {
       // plans changed after a wicket make it long: it first does without "They bowled", then without "Last over"
       final versions = [
@@ -740,50 +782,101 @@ class OverCard extends StatelessWidget {
     return w;
   }
 
-  /// Six balls spread across the card, on one row always: with wides or no-balls they shrink just enough to stay
-  /// on it. An over not finished keeps a dashed slot for each ball still to come.
-  Widget _balls() {
-    final legal = g.shownBalls.where((e) => e.legal).length;
-    final open = g.midOver || g.shownBalls.isEmpty ? math.max(0, 6 - legal) : 0;
-    final count = g.shownBalls.length + open;
-    final big = size.pick(34.0, 38.0, 44.0);
-    return SizedBox(
-      height: big,
+  /// Six balls spread across the panel, on one row always: with wides or no-balls they shrink just enough to stay on
+  /// it. An over not finished keeps a dashed slot for each ball still to come. [big] is the size of the newest one.
+  Widget _balls(BuildContext context, double? big) {
+    final shown = g.shownBalls;
+    final legal = shown.where((e) => e.legal).length;
+    final open = g.midOver || shown.isEmpty ? math.max(0, 6 - legal) : 0;
+    final count = shown.length + open;
+    final small = _small(size);
+    // the newest ball grows as the one before it shrinks; everything else changes at once
+    final time = big == null || AppSettings.calm(context) ? Duration.zero : const Duration(milliseconds: 180);
+    return AnimatedContainer(
+      duration: time,
+      curve: Curves.easeOut,
+      height: big ?? small,
       child: LayoutBuilder(builder: (context, c) {
-        final d = math.min(big, (c.maxWidth - 6 * (count - 1)) / count);
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            for (final e in g.shownBalls) BallDot(e, size: d),
-            for (var i = 0; i < open; i++)
-              SizedBox.square(dimension: d, child: CustomPaint(painter: _DashedRing(context.pal.ballLine))),
-          ],
+        const gap = 5.0;
+        var newest = 0.0, d = small;
+        if (big == null) {
+          d = math.min(small, (c.maxWidth - gap * (count - 1)) / count);
+        } else {
+          // a long over first takes from the big ball, so that the others stay readable
+          newest = math.max(56.0, math.min(big, c.maxWidth - (count - 1) * (24 + gap)));
+          if (count > 1) d = math.min(small, (c.maxWidth - newest - gap * (count - 1)) / (count - 1));
+        }
+        return FittedBox(
+          fit: BoxFit.scaleDown,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: c.maxWidth),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                for (final (i, e) in shown.indexed)
+                  TweenAnimationBuilder<double>(
+                    key: ValueKey(i),
+                    tween: Tween(begin: d, end: big != null && i == shown.length - 1 ? newest : d),
+                    duration: time,
+                    curve: Curves.easeOut,
+                    builder: (_, v, __) => BallDot(e, size: v),
+                  ),
+                for (var i = 0; i < open; i++)
+                  SizedBox.square(dimension: d, child: CustomPaint(painter: _DashedRing(context.pal.ballLine))),
+              ],
+            ),
+          ),
         );
       }),
     );
   }
 
-  Widget _earlier(Pal p, OverRecord o) => Container(
-        height: _row,
-        padding: const EdgeInsets.only(top: 8),
-        child: Row(
+  /// What came of the newest ball: a four, a six and a wicket in large type, the rest smaller and quieter.
+  Widget _what(BuildContext context, List<BallEvent> balls) {
+    final p = context.pal, e = balls.last;
+    final facing = '${g.bowlerNow ?? ''} to ${e.batter}';
+    final (what, who, note) = switch (e.outcome) {
+      'wicket' => ('OUT', _score(e.batter), e.how),
+      'wide' => ('Wide', facing, 'Extra run'),
+      'noBall' => ('No ball', facing, 'Extra run, free hit next'),
+      _ => (
+          switch (e.runs) { 0 => 'No run', 1 => '1 run', 4 => 'FOUR', 6 => 'SIX', final n => '$n runs' },
+          facing,
+          e.freeHit ? 'Free hit' : '',
+        ),
+    };
+    final event = e.wicket || e.runs == 4 || e.runs == 6;
+    final line = size.text(46);
+    return Semantics(
+      liveRegion: true,
+      label: [what, who, if (note.isNotEmpty) note].join('. '),
+      excludeSemantics: true,
+      child: _fit(
+        Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(width: size.pick(52, 52, 58), child: _fit(Text('Over ${o.over}', style: _t(size.text(13), p.muted)))),
-            Expanded(
-              child: _fit(Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final e in o.events)
-                    Padding(padding: EdgeInsets.only(right: size.pick(5, 5, 8)), child: BallDot(e, size: _row - 8)),
-                ],
-              )),
+            SizedBox(
+              height: line * largeText(context),
+              child: Center(
+                child: Text(what,
+                    style: _fig(size.text(event ? 46 : 32), e.wicket ? p.red : (event ? p.text : p.muted), line)),
+              ),
             ),
-            const SizedBox(width: 8),
-            Text('${o.runs}', style: _t(size.text(15), p.text, _w7)),
-            SizedBox(width: 34, child: _fit(Text(o.runs == 1 ? ' run' : ' runs', style: _t(size.text(13), p.muted)))),
+            Text(who, style: _t(size.text(15), p.text, _w7, 1.35)),
+            Text(note, style: _t(size.text(14), p.muted, _w5, 1.3)), // an empty line keeps the others in place
           ],
         ),
-      );
+        Alignment.center,
+      ),
+    );
+  }
+
+  /// "SA Yadav 47 (31)"
+  String _score(String batter) {
+    final b = g.match!.inn.batStats[batter];
+    return b == null ? batter : '$batter ${b.runs} (${b.balls})';
+  }
 }
 
 /// A ball of the over still to be bowled: an empty dashed ring.
@@ -807,64 +900,34 @@ class _DashedRing extends CustomPainter {
   bool shouldRepaint(_DashedRing old) => old.color != color;
 }
 
-/// The banner of the ball just bowled: a slim pill in its colours, in the gap between two cards so that it hides no
-/// figures. A message that the clock ran out ('info') has more to say and is as wide as the card.
-class _Flash extends StatelessWidget {
+/// News that the online clock ran out and what was picked, over the foot of the cards. The balls themselves show only in
+/// the panel.
+class ClockNews extends StatelessWidget {
   final GameController g;
-  const _Flash(this.g);
+  const ClockNews(this.g, {super.key});
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final calm = AppSettings.calm(context);
-    final k = g.flashKind;
-    final (bg, fg, line) = switch (k) {
-      'six' => (p.sixBg, p.sixFg, p.sixLine),
-      'four' || 'info' => (p.fourBg, p.fourFg, p.fourLine),
-      'wkt' => (p.wktBg, p.wktFg, p.wktLine),
-      _ => (p.fhBg, p.fhFg, p.fhLine),
-    };
-    final text = g.flashText;
-    Widget? flash;
-    if (text != null && k != 'info') {
-      flash = Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-          decoration: BoxDecoration(color: bg, border: Border.all(color: line), borderRadius: BorderRadius.circular(99)),
-          child: _fit(
-            Text(text, style: _t(13, fg, _w7, 1.2)),
-            Alignment.center,
-          ),
-        ),
-      );
-    } else if (text != null) {
-      flash = Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        decoration: BoxDecoration(
-          color: bg,
-          border: Border.all(color: line),
-          borderRadius: BorderRadius.circular(10),
-          boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 12, offset: Offset(0, 4))],
-        ),
-        child: Text(text,
-            textAlign: TextAlign.center, style: TextStyle(fontWeight: _w8, fontSize: 15, color: fg)),
-      );
-    }
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 180),
-      // FOUR and SIX fade up a few pixels; the others pop in; reduced animations just fade
-      transitionBuilder: (child, a) => FadeTransition(
-        opacity: a,
-        child: calm
-            ? child
-            : RegExp(r'\|(four|six)$').hasMatch('${(child.key as ValueKey?)?.value}')
-                ? SlideTransition(position: Tween(begin: const Offset(0, .35), end: Offset.zero).animate(a), child: child)
-                : ScaleTransition(scale: Tween(begin: .85, end: 1.0).animate(a), child: child),
+    final text = g.flashKind == 'info' ? g.flashText : null;
+    return IgnorePointer(
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 180),
+        child: text == null
+            ? const SizedBox.shrink()
+            : Container(
+                key: ValueKey(text),
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                  color: p.fourBg,
+                  border: Border.all(color: p.fourLine),
+                  borderRadius: BorderRadius.circular(10),
+                  boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 12, offset: Offset(0, 4))],
+                ),
+                child: Text(text, textAlign: TextAlign.center, style: _t(15, p.fourFg, _w8)),
+              ),
       ),
-      child: flash == null
-          ? const SizedBox.shrink(key: ValueKey('none'))
-          : KeyedSubtree(key: ValueKey('$text|$k'), child: flash),
     );
   }
 }
@@ -1123,6 +1186,12 @@ class _PlayPanelState extends State<PlayPanel> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (g.gameMsg.isNotEmpty) _notice(p),
+            _OverStrip(g, size, key: const ValueKey('over'), over: _over, below: _bigBall ? _below(context) : null),
+            if (!_bigBall) ...[
+              SizedBox(height: size.pick(9, 13, 13)),
+              Container(height: 1, color: p.line),
+              SizedBox(height: size.pick(9, 11, 11)),
+            ],
             ...switch (_view) {
               _View.plans => _plans(context),
               _View.live => _live(context),
@@ -1141,6 +1210,12 @@ class _PlayPanelState extends State<PlayPanel> {
   /// The plan cards with the space above and below them, which the other views fill with their own content.
   double _middle(BuildContext context) =>
       2 * _gap + PlanCards.height(context, size, bowling: g.userBowling, fiveCards: widget.fiveCards);
+
+  /// The newest ball is large while you watch an over. Autoplay is too fast for that and shows only a wicket so.
+  bool get _bigBall => _view == _View.live || (_view == _View.auto && g.match!.waitBat);
+
+  /// The room that the big ball and its words take from the views below the strip: all of it but the button.
+  double _below(BuildContext context) => size.pick(19, 25, 25) + 18 * largeText(context) + _middle(context);
 
   Widget _heading(BuildContext context, String text, {Widget? right, Color? color}) => SizedBox(
         height: 18 * largeText(context),
@@ -1302,16 +1377,9 @@ class _PlayPanelState extends State<PlayPanel> {
   }
 
   // ---- watching ----
-  List<Widget> _live(BuildContext context) {
-    final p = context.pal, over = g.match!.pending;
-    final plan = g.userBowling ? over?.bowlPlan ?? g.selBowlPlan : over?.batPlan ?? g.batPlanNow;
-    return [
-      _heading(context, 'Over $_over in play',
-          right: Text('You: ${planNames(plan)}', style: _t(size.text(13), p.muted, _w5, 1.2))),
-      _BallNow(g, size, height: _middle(context)),
-      _wide(p, 'Skip to the end of the over', g.canSkip ? g.skipOver : null, icon: Icons.skip_next_rounded),
-    ];
-  }
+  List<Widget> _live(BuildContext context) => [
+        _wide(context.pal, 'Skip to the end of the over', g.canSkip ? g.skipOver : null, icon: Icons.skip_next_rounded),
+      ];
 
   // ---- waiting for the opponent ----
   List<Widget> _waiting(BuildContext context) {
@@ -1331,13 +1399,11 @@ class _PlayPanelState extends State<PlayPanel> {
 
   // ---- autoplay ----
   List<Widget> _auto(BuildContext context) => [
-        _heading(context, 'Autoplay',
-            right: Text('Over $_over of ${g.match!.maxOvers}',
-                style: _t(size.text(13), context.pal.muted, _w5, 1.2))),
         // it pauses at a wicket, long enough to read who is out
-        if (g.match!.waitBat)
-          _BallNow(g, size, height: _middle(context))
-        else
+        if (!_bigBall) ...[
+          _heading(context, 'Autoplay',
+              right: Text('Over $_over of ${g.match!.maxOvers}',
+                  style: _t(size.text(13), context.pal.muted, _w5, 1.2))),
           SizedBox(
             height: _middle(context),
             child: _Bouncing(
@@ -1346,81 +1412,9 @@ class _PlayPanelState extends State<PlayPanel> {
               size: size,
             ),
           ),
+        ],
         _wide(context.pal, 'Stop autoplay', g.toggleAuto, icon: Icons.stop_rounded),
       ];
-}
-
-/// The ball just bowled, large: what came of it, who bowled it to whom, and where the over stands.
-class _BallNow extends StatelessWidget {
-  final GameController g;
-  final PlaySize size;
-  final double height;
-  const _BallNow(this.g, this.size, {required this.height});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final balls = g.shownBalls;
-    if (balls.isEmpty) return SizedBox(height: height);
-    final e = balls.last, legal = balls.where((x) => x.legal).length;
-    final facing = '${g.bowlerNow ?? ''} to ${e.batter}';
-    final (what, who, where) = switch (e.outcome) {
-      'wicket' => ('OUT', _score(e.batter), e.how),
-      'wide' => ('Wide', facing, 'Extra run, ball ${legal + 1} again'),
-      'noBall' => ('No ball', facing, 'Extra run, free hit next'),
-      _ => (
-          switch (e.runs) { 0 => 'No run', 1 => '1 run', 4 => 'FOUR', 6 => 'SIX', final n => '$n runs' },
-          facing,
-          'Ball $legal of 6${e.freeHit ? ', free hit' : ''}',
-        ),
-    };
-    final ball = BallDot(e, size: math.min(height * .7, size.pick(92, 92, 104)));
-    return Semantics(
-      liveRegion: true,
-      label: '$what. $who. $where',
-      excludeSemantics: true,
-      child: SizedBox(
-        height: height,
-        child: Row(
-          children: [
-            const SizedBox(width: 6),
-            if (AppSettings.calm(context))
-              ball
-            else
-              // each ball lands with a small pop
-              TweenAnimationBuilder<double>(
-                key: ValueKey((g.match!.inn.overHistory.length, balls.length)),
-                tween: Tween(begin: .78, end: 1),
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOutBack,
-                builder: (_, v, child) => Transform.scale(scale: v, child: child),
-                child: ball,
-              ),
-            const SizedBox(width: 18),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Flexible(child: _fit(Text(what, style: _fig(size.text(40), p.text, size.text(40))))),
-                  const SizedBox(height: 3),
-                  _fit(Text(who, style: _t(size.text(15), p.text, _w7))),
-                  const SizedBox(height: 2),
-                  _fit(Text(where, style: _t(size.text(14), p.muted))),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// "SA Yadav 47 (31)"
-  String _score(String batter) {
-    final b = g.match!.inn.batStats[batter];
-    return b == null ? batter : '$batter ${b.runs} (${b.balls})';
-  }
 }
 
 /// A bouncing ball with a few words beside it, where the large ball of an over would be.

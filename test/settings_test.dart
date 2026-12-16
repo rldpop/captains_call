@@ -51,6 +51,7 @@ void main() {
     g.lockSquad();
     g.tossWinner = 0;
     await g.chooseToss('bat');
+    g.closeTeamSheet();
     var effects = 0, lastFx = g.fxSeq;
     g.addListener(() {
       final o = g.batterOpts;

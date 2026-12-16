@@ -5,7 +5,8 @@
 // Each over: ccOver from the bowling side (bowler + plan), then ccOver from the batting side, which sees the
 // bowler (never the plan) and locks last; that plays the over. When a wicket stops it: ccBatter (next batter,
 // and the batting plan may change), then ccReplan from the bowling side, which sees the new batter and may
-// change its plan; the over then carries on. Plans stay secret until the over is played.
+// change its plan; the over then carries on. A plan stays secret until both sides have chosen: `game.chunk` then
+// carries both with the balls they were played with.
 // Play with a friend: ccCreate makes a room under a 5-character code and ccJoin joins it by that code;
 // both then carry on from ccLineup. Friend matches pay no club rewards, and a room nobody joins closes
 // after ROOM_OPEN_MS.
@@ -174,6 +175,7 @@ const TOSS_MS = 5_000; // toss winner's bat/bowl call (after the coin has landed
 export const OFFLINE_MS = 60_000; // no ping for this long = lost connection -> forfeit
 const GRACE_MS = 5_000; // network + clock differences
 const BALL_ANIM_MS = 900; // per ball replayed on the phones before the controls come back
+const SHEET_MS = 15_000; // both phones show the team sheets before the openers (GameController.sheetSecs)
 const TOSS_REVEAL_MS = 4_500; // GameController.tossRevealMs
 const deadline = (animMs = 0) => Date.now() + DECISION_MS + GRACE_MS + animMs;
 function animMsOf(g: Game): number {
@@ -237,7 +239,7 @@ function startGame(
   const g = newGame({ A: m.players.A.name, B: m.players.B.name }, m.xi, m.config.overs, m.config.ground, firstBat);
   tx.update(ref, {
     status: "live", tossChoice: choice, game: clean(g), awaiting: { type: "openers", side: firstBat },
-    waiting: { bat: false, bowl: false }, deadlineMs: deadline(), // the toss screen has already been shown
+    waiting: { bat: false, bowl: false }, deadlineMs: deadline(SHEET_MS), // the toss screen has already been shown
   });
 }
 

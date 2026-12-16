@@ -131,6 +131,7 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
     g.tossWinner = 0;
     await g.chooseToss('bat');
+    g.closeTeamSheet();
     for (var i = 0; i < 4000 && !g.match!.done; i++) {
       if (g.openersOpen) g.confirmOpeners();
       final o = g.batterOpts;

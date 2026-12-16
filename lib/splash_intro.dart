@@ -5,77 +5,97 @@ import 'package:flutter/services.dart';
 
 import 'theme.dart';
 
-/// The app's first frame: the logo, "CAPTAIN'S CALL" and the caption together on deep green, with no
-/// animation. main() shows it while the game data loads, for at least [minTime], then swaps in the app.
+/// The app's first frame: [SplashLockup] on deep green, with no animation. main() shows it while the game data
+/// loads, for at least [minTime], then swaps in the app.
 ///
-/// The system launch screens before it are plain green, so the logo never shows without the words.
+/// The system launch screens before it show a picture of the same lockup at the same size, so the logo and the words
+/// are there from the moment the app is opened and nothing changes when Flutter takes over.
 class SplashScreen extends StatelessWidget {
   const SplashScreen({super.key});
 
   static const green = Color(0xFF0B3D24);
   static const gold = Color(0xFFFBBF24);
-  static const logoSize = 140.0;
   static const minTime = Duration(milliseconds: 1100);
 
   @override
   Widget build(BuildContext context) {
     // it runs before MaterialApp exists, so it sets its own text direction
-    return Directionality(
+    return const Directionality(
       textDirection: TextDirection.ltr,
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.light,
-        child: ColoredBox(
-          color: green,
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox.square(
-                    dimension: logoSize,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        boxShadow: const [
-                          BoxShadow(color: Color(0x5A000000), blurRadius: 24, offset: Offset(0, 10)),
-                        ],
-                        borderRadius: BorderRadius.circular(logoSize * .225),
-                      ),
-                      child: const CustomPaint(painter: AppLogoPainter()),
-                    ),
-                  ),
-                  const SizedBox(height: 42),
-                  // one line on any phone: shrinks rather than wraps on a narrow screen
-                  const FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text.rich(
-                      TextSpan(children: [
-                        TextSpan(text: 'C', style: TextStyle(color: gold)),
-                        TextSpan(text: 'APTAIN’S CALL'),
-                      ]),
-                      style: TextStyle(
-                        fontFamily: textFont, // it shows before the app's theme is there
-                        fontSize: 30,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 2,
-                        height: 1,
-                        color: Colors.white,
-                      ),
-                      maxLines: 1,
-                      semanticsLabel: 'Captain’s Call',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Read the game. Make the call.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontFamily: textFont, fontSize: 14, fontWeight: FontWeight.w500, color: Color(0xFFCFE6D6)),
-                  ),
-                ],
+        child: ColoredBox(color: green, child: Center(child: SplashLockup())),
+      ),
+    );
+  }
+}
+
+/// The logo, "CAPTAIN'S CALL" and the caption on a transparent square of [side].
+///
+/// Android 12 and later allow only an icon on their launch screen: 288 dp, of which a centred circle 192 dp across
+/// ([safeCircle]) is sure to show. So everything fits that circle, with the words across its wide middle. After any
+/// change here, draw the launch screens' pictures again:
+///
+///     flutter test test/splash_intro_test.dart --dart-define=SPLASH_IMAGES=true
+class SplashLockup extends StatelessWidget {
+  const SplashLockup({super.key});
+
+  static const side = 288.0;
+  static const safeCircle = 192.0;
+  static const logoSize = 84.0;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox.square(
+      dimension: side,
+      child: Column(
+        children: [
+          const SizedBox(height: 57),
+          SizedBox.square(
+            dimension: logoSize,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                boxShadow: const [BoxShadow(color: Color(0x5A000000), blurRadius: 14, offset: Offset(0, 5))],
+                borderRadius: BorderRadius.circular(logoSize * .225),
               ),
+              child: const CustomPaint(painter: AppLogoPainter()),
             ),
           ),
-        ),
+          const SizedBox(height: 16),
+          // the pictures can't follow the phone's text size, so neither does this
+          const Text.rich(
+            TextSpan(children: [
+              TextSpan(text: 'C', style: TextStyle(color: SplashScreen.gold)),
+              TextSpan(text: 'APTAIN’S CALL'),
+            ]),
+            style: TextStyle(
+              fontFamily: textFont, // it shows before the app's theme is there
+              fontSize: 20,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 1.2,
+              height: 1,
+              color: Colors.white,
+            ),
+            maxLines: 1,
+            softWrap: false,
+            textScaler: TextScaler.noScaling,
+            semanticsLabel: 'Captain’s Call',
+          ),
+          const SizedBox(height: 7),
+          const Text(
+            'Read the game. Make the call.',
+            style: TextStyle(
+              fontFamily: textFont,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w500,
+              height: 1,
+              color: Color(0xFFCFE6D6),
+            ),
+            maxLines: 1,
+            softWrap: false,
+            textScaler: TextScaler.noScaling,
+          ),
+        ],
       ),
     );
   }

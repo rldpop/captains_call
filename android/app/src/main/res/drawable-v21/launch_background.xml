@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launch screen (Android 11 and older): plain deep green; the logo and the words show together
-     on the first Flutter frame (lib/splash_intro.dart) -->
+<!-- Launch screen (Android 11 and older): the logo and the words on deep green, the same as the first
+     Flutter frame (lib/splash_intro.dart, which says how to draw @drawable/splash_lockup again) -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/ic_launcher_background" />
+    <item>
+        <bitmap android:gravity="center" android:src="@drawable/splash_lockup" />
+    </item>
 </layer-list>

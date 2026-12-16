@@ -1,7 +1,7 @@
 // End-to-end check of the online turn order against the local emulators. Each over the bowling side names its
 // bowler and plan first; the batting side sees the bowler (never the plan) and locks last. After a wicket with
 // balls left in the over, the batting side sends in the next batter (and may change its plan), then the bowling
-// side sees him and may change its plan. Plans stay secret until the over is played. When time runs out the
+// side sees him and may change its plan. A plan stays secret until both sides have chosen. When time runs out the
 // server chooses for whichever side's turn it is.
 // Run from the project root (uses a demo- project, so nothing real is touched):
 //   npm --prefix functions run build
@@ -173,6 +173,8 @@ async function newMatch() {
       assert.deepEqual([ctx.batPlan, ctx.bowlPlan, ctx.batPlans, ctx.bowlPlans], ["", "", [], []]);
       assert.equal(mw.game.chunk.overDone, false);
       assert.equal(mw.game.chunk.summary, "");
+      assert.deepEqual([mw.game.chunk.batPlan, mw.game.chunk.bowlPlan], ["aggressive", "attacking"],
+        "both had chosen: each side sees the plans of the balls just played");
       const next = remaining(mw.game.inn)[0];
       // Only the batting side sends in the batter, and no one re-plans before he is in.
       assert.equal((await call(users[f], "ccBatter", { matchId: id, batter: next })).status, "FAILED_PRECONDITION");

@@ -138,6 +138,9 @@ class GameController extends ChangeNotifier {
   DateTime? _turnEnds;
   Timer? _turnT, _oppT;
   String _turnKey = '', _oppKey = '';
+  /// The decision I have just answered ([_turnKey] then), until the server moves on from it: no clock runs for it
+  /// and its controls stay off.
+  String _sentKey = '';
   int _seenTimeoutAt = -1; // -1 until the first update, so an old timeout isn't announced
 
   // ---- online connection (pings / forfeit) ----
@@ -152,7 +155,7 @@ class GameController extends ChangeNotifier {
   bool get forfeitNoGame => forfeitMsg.isNotEmpty && match == null;
   int get _serverNow => DateTime.now().millisecondsSinceEpoch + _clockOffset;
   String? syncMsg; // non-null while waiting on the opponent / server
-  bool _sending = false, _animating = false, _tossShown = false;
+  bool _sending = false, _animating = false;
   int _seenSeq = -1, _seenInnings = 0;
   StreamSubscription<dynamic>? _sub;
   Future<void> _queue = Future<void>.value();
@@ -234,7 +237,55 @@ class GameController extends ChangeNotifier {
 
   // ---- toss ----
   int tossWinner = 0; // 0 = you, 1 = opponent / System
-  String tossNote = '';
+  String tossNote = ''; // "You won the toss and chose to bat first"
+  String _tossText(int winner, String choice, String opp) =>
+      '${winner == 0 ? 'You' : opp} won the toss and chose to $choice first';
+
+  // ---- team sheets ----
+  /// Both elevens are up, after the toss and before the first ball, until [closeTeamSheet].
+  bool teamSheetOpen = false;
+
+  /// Online the sheets close by themselves after this long (SHEET_MS on the server): seconds left, null vs System.
+  int? teamSheetLeft;
+  static const sheetSecs = 15;
+  Timer? _sheetT;
+
+  void _openTeamSheet() {
+    _sheetT?.cancel();
+    teamSheetOpen = true;
+    teamSheetLeft = null;
+    if (!isOnline) return;
+    final ends = DateTime.now().add(const Duration(seconds: sheetSecs));
+    teamSheetLeft = sheetSecs;
+    _sheetT = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      final left = (ends.difference(DateTime.now()).inMilliseconds / 1000).ceil();
+      if (left <= 0) {
+        closeTeamSheet();
+      } else if (left != teamSheetLeft) {
+        teamSheetLeft = left;
+        _n();
+      }
+    });
+  }
+
+  void _dropTeamSheet() {
+    _sheetT?.cancel();
+    _sheetT = null;
+    teamSheetOpen = false;
+    teamSheetLeft = null;
+  }
+
+  /// On to the match. Online, if the openers are yours to choose, their clock starts now at the latest.
+  void closeTeamSheet() {
+    if (!teamSheetOpen) return;
+    _dropTeamSheet();
+    final full = DateTime.now().add(Duration(seconds: turnTotal));
+    if (_turnEnds?.isAfter(full) ?? false) _runTurn(full);
+    _n();
+  }
+
+  /// My clock is really running down, not still waiting for the team sheets to close.
+  bool get turnRunning => turnLeft != null && turnLeft! < turnTotal;
   // Coin-flip toss screen support.
   DateTime? tossStartedAt;
   String? aiTossChoice; // vs System: what the System chose when it wins the toss
@@ -245,12 +296,10 @@ class GameController extends ChangeNotifier {
   String get oppLabel => isOnline ? (oppName.isEmpty ? 'Opponent' : oppName) : aiName;
 
   // ---- game ----
-  String? tossPopupTitle, tossPopupMsg;
   /// Set when the first innings ends: the innings-break card is up until [dismissInningsBreak].
   InningsBreak? inningsBreak;
   bool openersOpen = false;
   List<String> openerChosen = [];
-  bool _openerPending = false;
   MatchState? match;
   List<String> eligible = [];
   String? selBowler;
@@ -258,6 +307,9 @@ class GameController extends ChangeNotifier {
   /// before you pick a plan, as in real cricket. The System names him as soon as the previous over ends;
   /// online he shows once the opponent has locked their choice. The bowling plan stays hidden.
   String? oppBowler;
+  /// The other side's plan for the over in play, shown from its first ball, when both sides have chosen. After a
+  /// wicket it stays the one the balls so far were bowled with until both have chosen again.
+  String? oppPlan;
   /// Online, while an over waits at a wicket: its bowler (the server shows him, never the plans).
   String? midOverBowler;
   /// After a wicket, with balls left in the over: the new batter, shown to the bowling side, which may
@@ -397,8 +449,16 @@ class GameController extends ChangeNotifier {
   /// These are the only players the user may pick.
   List<String> squadPool = [];
 
-  /// Set when the last online match paid a club reward, e.g. " Win reward: +₹50 L …".
-  String rewardMsg = '';
+  /// What the last online match paid into the club purse, ₹ Cr, and the balance before it; null when it paid nothing.
+  ({double from, double amount})? clubReward;
+
+  /// The server has paid [amount] into the purse. It is added here at once, so that every page shows it, then the
+  /// club is fetched again for the server's own figure.
+  void _creditClub(double amount) {
+    clubReward = (from: wallet.balance, amount: amount);
+    wallet.balance += amount;
+    _clubCall('clubGet', {}); // if it fails, the sum above stands until the club is next loaded
+  }
 
   ClubRules get clubRules => ClubRules(clubWorld);
 
@@ -781,7 +841,9 @@ class GameController extends ChangeNotifier {
     _stopTurnTimers();
     _stopPresence();
     forfeitMsg = '';
-    rewardMsg = '';
+    clubReward = null;
+    oppPlan = null;
+    _dropTeamSheet();
     _seenTimeoutAt = -1;
     _resetMilestones();
     matchId = id;
@@ -795,7 +857,6 @@ class GameController extends ChangeNotifier {
     syncMsg = null;
     _sending = false;
     _animating = false;
-    _tossShown = false;
     _seenSeq = -1;
     _seenInnings = 0;
     _queue = Future<void>.value();
@@ -838,16 +899,31 @@ class GameController extends ChangeNotifier {
     _startPresence();
   }
 
-  /// Runs a server call while the controls are disabled; errors show in the message line.
-  Future<void> _call(Future<void> Function() f) async {
+  /// Sends my answer to the decision on the clock. The clock stops at once, and the controls stay off until the
+  /// server's next step arrives. If the call fails, the error shows in the message line and the choice comes back
+  /// with the time it had left; [reopen] puts its popup back.
+  Future<void> _answer(Future<void> Function() f, {VoidCallback? reopen}) async {
+    final gen = _gen, key = _turnKey, ends = _turnEnds;
+    _pauseTurn();
+    _sentKey = key;
     _sending = true;
     _n();
+    var err = '';
     try {
       await f();
     } catch (e) {
-      gameMsg = _err(e);
+      err = _err(e);
     }
+    if (gen != _gen) return; // left the match meanwhile
     _sending = false;
+    if (err.isNotEmpty) {
+      gameMsg = err;
+      if (_sentKey == key && _turnKey == key) {
+        _sentKey = '';
+        reopen?.call();
+        if (ends != null) _runTurn(ends);
+      }
+    }
     _n();
   }
 
@@ -866,6 +942,7 @@ class GameController extends ChangeNotifier {
     final forfeited = _applyPresence(d, status, other);
     final lk = _mp(d['locked']);
     if (status == 'abandoned') {
+      _dropTeamSheet();
       _stopTurnTimers();
       syncMsg = null;
       onlineStatus = 'Your opponent left the match.';
@@ -888,6 +965,10 @@ class GameController extends ChangeNotifier {
           : (locked
               ? 'XI locked. Waiting for $oppName…'
               : (lk[other] == true ? '$oppName has locked their XI.' : 'Playing against $oppName — pick your XI.'));
+      if (!locked && _sentKey.isNotEmpty && _sentKey == 'lineup|${_i(d['deadlineMs'])}') {
+        locked = true; // sent, but this update is from before the server had it
+        onlineStatus = 'Locking your XI…';
+      }
       _noteTimeout(d);
       _syncTurnTimers(status == 'lineup' ? 'lineup' : '', status == 'lineup' && !locked, _i(d['deadlineMs']),
           total: xiSecs);
@@ -898,6 +979,7 @@ class GameController extends ChangeNotifier {
     selected = [_strs(xi[mySide]), _strs(xi[other])];
     locked = true;
     if (status == 'toss') {
+      if (_sentKey != 'toss|${_i(d['deadlineMs'])}') _sentKey = '';
       final mine = _mp(d['awaiting'])['side'] == mySide;
       tossWinner = mine ? 0 : 1;
       onlineStatus = mine ? '' : '$oppName won the toss and is choosing…';
@@ -913,12 +995,28 @@ class GameController extends ChangeNotifier {
   }
 
   Future<void> _applyLive(Map<String, dynamic> d, int gen) async {
+    final turnKey = '${_mp(d['awaiting'])['type'] ?? ''}|${_i(d['deadlineMs'])}';
+    // Phones check in every 15 seconds, and each time the match arrives again. One from before the server had my
+    // answer must not bring the choice and its clock back.
+    if (match != null && _sentKey.isNotEmpty && _sentKey == turnKey) {
+      _n();
+      return;
+    }
     if (phase == AppPhase.toss && tossStartedAt != null) {
       final rem = tossRevealMs - DateTime.now().difference(tossStartedAt!).inMilliseconds;
       if (rem > 0) {
         await _wait(rem);
         if (gen != _gen) return;
       }
+    }
+    _sentKey = '';
+    if (_turnKey != turnKey) {
+      // The match has moved on, perhaps because the server picked for me: my clock and popups don't outlive it.
+      _pauseTurn();
+      _turnKey = '';
+      batterOpts = null;
+      replanBatter = null;
+      openersOpen = false;
     }
     final gm = _mp(d['game']);
     final cfg = _mp(d['config']);
@@ -932,16 +1030,14 @@ class GameController extends ChangeNotifier {
     phase = AppPhase.game;
 
     if (first) {
-      if (!_tossShown) {
-        _tossShown = true;
-        if (d['tossWinner'] != mySide) {
-          tossPopupTitle = '$oppName won the toss';
-          tossPopupMsg = '$oppName chose to ${d['tossChoice']} first.';
-        }
+      if (!ms.done && ms.innings == 1 && ms.inn.legal == 0 && ms.inn.balls.isEmpty && ms.inn.overHistory.isEmpty) {
+        tossNote = _tossText(d['tossWinner'] == mySide ? 0 : 1, (d['tossChoice'] ?? 'bat').toString(), oppName);
+        _openTeamSheet();
       }
       // at the start of the second innings the last balls are still the first innings' ones
       if (chunk.isNotEmpty && (ms.inn.overHistory.isNotEmpty || _mp(gm['ctx']).isNotEmpty)) {
         shownBalls = (chunk['all'] as List? ?? []).map(_ev).toList();
+        oppPlan = _oppPlanIn(chunk, bowling: ms.batTeam != 0);
       }
     } else if (seq > _seenSeq && chunk.isNotEmpty) {
       await _animate(chunk, gen); // replay the over on the old scoreboard, then show the new one
@@ -970,11 +1066,12 @@ class GameController extends ChangeNotifier {
     replanBatter = null;
     oppBowler = null;
     if (ms.done) {
+      _dropTeamSheet();
       openersOpen = false;
       _playResult(ms);
       final paid = _i(_mp(d['clubRewards'])[mySide]); // lakhs, paid by the server
-      rewardMsg = paid > 0 ? ' Club reward: +${fmtMoney(paid / 100)} added to your balance.' : '';
-      gameMsg = 'Match completed.$rewardMsg';
+      if (paid > 0 && clubReward == null) _creditClub(paid / 100);
+      gameMsg = 'Match completed.';
     } else if (type == 'openers') {
       if (mine) {
         if (!openersOpen) {
@@ -1031,7 +1128,12 @@ class GameController extends ChangeNotifier {
     final myTurn = !ms.done &&
         (((type == 'openers' || type == 'batter' || type == 'replan') && mine) ||
             (type == 'over' && (aw['side'] == null ? wt[userBowling ? 'bowl' : 'bat'] != true : mine)));
-    _syncTurnTimers(ms.done ? '' : type, myTurn, _i(d['deadlineMs']));
+    // The server adds time for the team sheets to the openers' deadline. One that doesn't yet leaves none over.
+    final spare = teamSheetOpen && type == 'openers'
+        ? (_i(d['deadlineMs']) - _serverNow - (turnSecs + 5) * 1000).clamp(0, sheetSecs * 1000)
+        : 0;
+    _syncTurnTimers(ms.done ? '' : type, myTurn, _i(d['deadlineMs']),
+        startAt: DateTime.now().add(Duration(milliseconds: spare)));
     _n();
   }
 
@@ -1040,9 +1142,24 @@ class GameController extends ChangeNotifier {
     _turnT?.cancel();
     _oppT?.cancel();
     _turnT = _oppT = null;
-    _turnKey = _oppKey = _turnType = '';
+    _turnKey = _oppKey = _turnType = _sentKey = '';
     _turnEnds = null;
     turnLeft = null;
+  }
+
+  /// Takes my clock off the screen. [_turnKey] stays, so the same decision can't start it again.
+  void _pauseTurn() {
+    _turnT?.cancel();
+    _turnT = null;
+    _turnEnds = null;
+    turnLeft = null;
+  }
+
+  void _runTurn(DateTime ends) {
+    _turnT?.cancel();
+    _turnEnds = ends;
+    _turnT = Timer.periodic(const Duration(milliseconds: 250), (_) => _tickTurn());
+    _tickTurn();
   }
 
   /// Called after every server update (for play: once any over animation has finished).
@@ -1066,11 +1183,8 @@ class GameController extends ChangeNotifier {
         _turnT = Timer.periodic(const Duration(milliseconds: 250), (_) => _tickTurn());
       }
     } else {
-      _turnT?.cancel();
-      _turnT = null;
+      _pauseTurn();
       _turnKey = '';
-      _turnEnds = null;
-      turnLeft = null;
     }
     if (_oppKey != key) {
       _oppT?.cancel();
@@ -1086,10 +1200,7 @@ class GameController extends ChangeNotifier {
     final ms = ends.difference(DateTime.now()).inMilliseconds;
     final left = (ms / 1000).ceil().clamp(0, turnTotal).toInt();
     if (ms <= 0) {
-      _turnT?.cancel();
-      _turnT = null;
-      _turnEnds = null;
-      turnLeft = null;
+      _pauseTurn();
       _autoPick();
       _n();
     } else if (left != turnLeft) {
@@ -1272,6 +1383,13 @@ class GameController extends ChangeNotifier {
     return true;
   }
 
+  /// The other side's plan for the balls in [chunk]: the server sends both once both sides have chosen. Null from
+  /// a server that doesn't send them yet.
+  String? _oppPlanIn(Map<String, dynamic> chunk, {required bool bowling}) {
+    final v = (chunk[bowling ? 'batPlan' : 'bowlPlan'] ?? '').toString();
+    return v.isEmpty ? null : v;
+  }
+
   /// Replays the balls the server just played, using the same flashes as vs System.
   Future<void> _animate(Map<String, dynamic> chunk, int gen) async {
     _animating = true;
@@ -1280,6 +1398,7 @@ class GameController extends ChangeNotifier {
     final start = _i(chunk['start']);
     final bowler = (chunk['bowler'] ?? '').toString();
     midOverBowler = bowler; // the one who bowls it, whoever was selected here
+    oppPlan = _oppPlanIn(chunk, bowling: userBowling);
     shownBalls = all.take(start).toList();
     gameMsg = '';
     // Running batter totals for milestone detection (the scoreboard still shows pre-over stats here).
@@ -1542,6 +1661,7 @@ class GameController extends ChangeNotifier {
     _endTour();
     _sub?.cancel();
     _sub = null;
+    _dropTeamSheet();
     _stopTurnTimers();
     _stopPresence();
     forfeitMsg = '';
@@ -1571,9 +1691,7 @@ class GameController extends ChangeNotifier {
     oppBowler = null;
     midOverBowler = null;
     openersOpen = false;
-    tossPopupTitle = null;
     _resetMilestones();
-    _openerPending = false;
     match = null;
     inningsBreak = null;
     _resultPlayed = false;
@@ -1918,9 +2036,14 @@ class GameController extends ChangeNotifier {
   Future<void> _lockOnline() async {
     onlineStatus = 'Locking your XI…';
     _n();
+    final ends = _turnEnds;
+    _pauseTurn();
+    _sentKey = _turnKey;
     try {
       await Backend.ccLineup(matchId!, selected[0]);
     } catch (e) {
+      _sentKey = '';
+      if (ends != null) _runTurn(ends);
       locked = false;
       onlineStatus = '';
       sqMsg = _err(e);
@@ -1942,7 +2065,8 @@ class GameController extends ChangeNotifier {
 
   Future<void> chooseToss(String choice) async {
     if (isOnline) {
-      await _call(() => Backend.ccToss(matchId!, choice));
+      if (busy) return;
+      await _answer(() => Backend.ccToss(matchId!, choice));
       return;
     }
     _startMatch(choice);
@@ -1966,7 +2090,7 @@ class GameController extends ChangeNotifier {
       pitch: 'balanced',
       firstBat: firstBat,
     );
-    tossNote = '${teams[tossWinner]} won the toss and chose to $choice first.';
+    tossNote = _tossText(tossWinner, choice, aiName);
     shownBalls = [];
     gameMsg = '';
     selBatPlan = 'balanced';
@@ -1975,8 +2099,8 @@ class GameController extends ChangeNotifier {
     autoOn = false;
     phase = AppPhase.game;
     _refreshBowler();
-    tossPopupTitle = null; // the toss result is already shown on the coin-flip screen
-    _offerOpeners();
+    _offerOpeners(); // their picker waits under the team sheets
+    _openTeamSheet();
     _n();
   }
 
@@ -1985,26 +2109,12 @@ class GameController extends ChangeNotifier {
     _n();
   }
 
-  // ---- toss popup / openers ----
-  void dismissToss() {
-    tossPopupTitle = null;
-    tossPopupMsg = null;
-    if (_openerPending) {
-      _openerPending = false;
-      _offerOpeners();
-    }
-    _n();
-  }
-
+  // ---- openers ----
   void _offerOpeners() {
     final m = match;
     if (m == null || m.done || m.batTeam != 0) return;
     final s = m.inn;
     if (s.legal > 0 || s.balls.isNotEmpty || m.pending != null) return;
-    if (tossPopupTitle != null) {
-      _openerPending = true;
-      return;
-    }
     openerChosen = [s.bat[0], s.bat[1]];
     openersOpen = true;
   }
@@ -2031,7 +2141,7 @@ class GameController extends ChangeNotifier {
     if (m == null || openerChosen.length != 2) return;
     if (isOnline) {
       openersOpen = false;
-      _call(() => Backend.ccOpeners(matchId!, openerChosen[0], openerChosen[1]));
+      _answer(() => Backend.ccOpeners(matchId!, openerChosen[0], openerChosen[1]), reopen: () => openersOpen = true);
       return;
     }
     final s = m.inn;
@@ -2062,7 +2172,7 @@ class GameController extends ChangeNotifier {
   /// An over is under way: its balls are being shown or, online, it waits at a wicket.
   bool get midOver => overInPlay || midOverBowler != null;
 
-  bool get busy => overInPlay || syncMsg != null || _sending;
+  bool get busy => overInPlay || syncMsg != null || _sending || _sentKey.isNotEmpty;
 
   String bowlerLabel(String p) {
     final st = match!.inn.bowlStats[p];
@@ -2189,9 +2299,9 @@ class GameController extends ChangeNotifier {
           _n();
           return;
         }
-        await _call(() => Backend.ccOver(matchId!, selBowlPlan, bowler: selBowler));
+        await _answer(() => Backend.ccOver(matchId!, selBowlPlan, bowler: selBowler));
       } else {
-        await _call(() => Backend.ccOver(matchId!, batPlanNow));
+        await _answer(() => Backend.ccOver(matchId!, batPlanNow));
       }
       return;
     }
@@ -2233,6 +2343,7 @@ class GameController extends ChangeNotifier {
       overIdx: s.legal ~/ 6,
     );
     m.pending = ctx;
+    oppPlan = userBowling ? batPlan : bowlPlan;
     gameMsg = '';
     _n();
     await _runOver(ctx);
@@ -2364,6 +2475,7 @@ class GameController extends ChangeNotifier {
         if (ballsLeft) {
           await _replanAfterWicket(ctx, p);
           if (gen != _gen) return;
+          oppPlan = userBowling ? ctx.batPlan : ctx.bowlPlan; // both have chosen for the rest of the over
         }
         gameMsg = '';
         _n();
@@ -2399,9 +2511,10 @@ class GameController extends ChangeNotifier {
   /// Sends in the next batter, with the batting approach now selected when the picker offered one.
   void chooseBatter(String name) {
     if (isOnline) {
+      final opts = batterOpts;
       batterOpts = null;
       final plan = planAfterWicket ? selBatPlan : null;
-      _call(() => Backend.ccBatter(matchId!, name, plan: plan));
+      _answer(() => Backend.ccBatter(matchId!, name, plan: plan), reopen: () => batterOpts = opts);
       return;
     }
     final c = _batterC;
@@ -2410,10 +2523,11 @@ class GameController extends ChangeNotifier {
 
   /// The bowling side has seen the new batter: the over carries on with the bowling plan now selected.
   void confirmReplan() {
-    if (replanBatter == null) return;
+    final nb = replanBatter;
+    if (nb == null) return;
     replanBatter = null;
     if (isOnline) {
-      _call(() => Backend.ccReplan(matchId!, selBowlPlan));
+      _answer(() => Backend.ccReplan(matchId!, selBowlPlan), reopen: () => replanBatter = nb);
       return;
     }
     final c = _replanC;

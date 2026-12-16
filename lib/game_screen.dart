@@ -17,6 +17,7 @@ import 'online_widgets.dart';
 import 'play_widgets.dart';
 import 'result_widgets.dart';
 import 'scorecard_screen.dart';
+import 'team_sheet.dart';
 import 'squad_screen.dart' show PlayerPhoto;
 import 'screens/tournament_screen.dart';
 import 'screens/settings_screen.dart';
@@ -63,7 +64,7 @@ class GameScreen extends StatelessWidget {
         if (didPop) return;
         m.done ? _leave(g) : confirmLeaveMatch(context, g);
       },
-      child: GroundScaffold(
+      child: g.teamSheetOpen && !m.done ? TeamSheetScreen(g) : GroundScaffold(
         body: Stack(
           fit: StackFit.expand,
           children: [
@@ -93,7 +94,6 @@ class GameScreen extends StatelessWidget {
               if (g.openersOpen) _OpenerPicker(g),
               if (g.batterOpts != null) _BatterPicker(g),
               if (g.replanBatter != null) _ReplanPicker(g),
-              if (g.tossPopupTitle != null) _TossPopup(g),
               // over the openers picker, which waits underneath until the card is closed
               if (g.inningsBreak != null && !m.done) _InningsBreakCard(g, g.inningsBreak!),
             ],
@@ -110,8 +110,8 @@ class GameScreen extends StatelessWidget {
   }
 }
 
-/// A match in play: the role banner, then the score, the players and the over, and the panel at the bottom
-/// (play_widgets.dart). It all fits from 360 × 740 up; on a shorter phone the cards scroll under the banner.
+/// A match in play: the role banner, then the score and the players, and the panel at the bottom with the
+/// over and the plans (play_widgets.dart). It all fits from 360 × 740 up; on a shorter phone the cards scroll under the banner.
 class _MatchInPlay extends StatefulWidget {
   final GameController g;
   final VoidCallback onLeave;
@@ -123,7 +123,7 @@ class _MatchInPlay extends StatefulWidget {
 class _MatchInPlayState extends State<_MatchInPlay> {
   final _cards = GlobalKey();
   bool _fiveCards = false;
-  int _room = 0; // how many earlier overs fit under the last one
+  int _room = 0; // how many earlier overs fit under the players
   int _listed = 0; // how many of them are shown
 
   /// Decides from the height the cards have without the earlier overs, so listing them can't change the answer.
@@ -131,7 +131,7 @@ class _MatchInPlayState extends State<_MatchInPlay> {
     if (!mounted) return;
     final box = _cards.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
-    final room = OverCard.earlierThatFit(view - box.size.height + OverCard.earlierHeight(_listed));
+    final room = EarlierOvers.thatFit(view - box.size.height + EarlierOvers.heightOf(_listed));
     if (room != _room) setState(() => _room = room);
   }
 
@@ -149,9 +149,9 @@ class _MatchInPlayState extends State<_MatchInPlay> {
           _RoleBanner(g, onLeave: widget.onLeave),
           Expanded(
             child: LayoutBuilder(builder: (context, c) {
-              _listed = math.min(_room, OverCard.earlierOvers(g));
+              _listed = math.min(_room, EarlierOvers.available(g));
               WidgetsBinding.instance.addPostFrameCallback((_) => _measure(c.maxHeight));
-              return SingleChildScrollView(
+              final cards = SingleChildScrollView(
                 child: Padding(
                   key: _cards,
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
@@ -161,11 +161,14 @@ class _MatchInPlayState extends State<_MatchInPlay> {
                       ScoreCard(g, size),
                       gap,
                       PlayersCard(g, size, onChangeBowler: () => _pickBowler(context, g)),
-                      gap,
-                      OverCard(g, size, earlier: _listed),
+                      EarlierOvers(g, size, count: _listed),
                     ],
                   ),
                 ),
+              );
+              return Stack(
+                fit: StackFit.expand,
+                children: [cards, Positioned(left: 12, right: 12, bottom: 8, child: ClockNews(g))],
               );
             }),
           ),
@@ -476,6 +479,10 @@ class _ResultPanel extends StatelessWidget {
             ],
           ),
         ),
+        if (g.clubReward case final r?) ...[
+          const SizedBox(height: 10),
+          PurseCredit(from: r.from, amount: r.amount, won: won),
+        ],
         if (g.tourMode && g.tourMsg.isNotEmpty) ...[
           const SizedBox(height: 10),
           _TourNote(g.tourMsg),
@@ -1290,39 +1297,3 @@ class _BreakLine extends StatelessWidget {
     );
   }
 }
-
-class _TossPopup extends StatelessWidget {
-  final GameController g;
-  const _TossPopup(this.g);
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    return Positioned.fill(
-      child: Container(
-        color: Colors.black.withValues(alpha: .6),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.all(20),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
-          child: Panel(
-            padding: const EdgeInsets.all(18),
-            borderColor: p.green,
-            color: p.panel,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(g.tossPopupTitle ?? '', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 6),
-                Text(g.tossPopupMsg ?? '', style: TextStyle(color: p.muted)),
-                const SizedBox(height: 14),
-                PBtn('OK', g.dismissToss),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-

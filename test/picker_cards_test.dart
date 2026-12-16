@@ -50,6 +50,7 @@ void main() {
     g.lockSquad();
     g.tossWinner = 0;
     await g.chooseToss(bat ? 'bat' : 'bowl');
+    g.closeTeamSheet();
     await tester.pumpWidget(RepaintBoundary(
       key: key,
       child: GameScope(

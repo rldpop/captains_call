@@ -15,7 +15,7 @@ one bail, centred on the C's centre. Each platform gets it the way it masks icon
   In the app   assets/icon/app_icon_1024.png and app_icon_256.png: rounded squares (the lobby shows
                the 256)
 
-The system launch screens are plain green with no logo; lib/splash_intro.dart draws the splash.
+The pictures on the system launch screens come from lib/splash_intro.dart, which says how to draw them again.
 
 Needs Pillow.
 """

@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Android 12+ system splash screen: plain green with no icon; the logo and the words show together
-         on the first Flutter frame (lib/splash_intro.dart) -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Android 12+ system splash screen: its icon is a picture of the logo with the words, the same as the
+         first Flutter frame (lib/splash_intro.dart). Android 13+ leaves the icon out when the app isn't opened
+         from the launcher, unless icon_preferred asks for it. -->
     <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">@drawable/launch_background</item>
         <item name="android:windowSplashScreenBackground">@color/ic_launcher_background</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_lockup</item>
+        <item name="android:windowSplashScreenBehavior" tools:targetApi="33">icon_preferred</item>
     </style>
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">@color/ic_launcher_background</item>

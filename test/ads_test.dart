@@ -107,6 +107,7 @@ void main() {
       g.lockSquad();
       g.tossWinner = 0;
       await g.chooseToss('bat');
+      g.closeTeamSheet();
       await tester.pumpWidget(GameScope(
         controller: g,
         // the root page: the match screen while a match is on

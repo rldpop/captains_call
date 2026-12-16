@@ -2,16 +2,20 @@
 // side sees the bowler (never the plan) and locks last; after a wicket the batting side sends in the next
 // batter and may change its approach, then the bowling side sees him and may change its plan.
 // The server's match documents are built here by hand, and Backend.fakeCall answers the callables.
+import 'dart:async';
+
 import 'package:captains_call/controller.dart';
 import 'package:captains_call/game_screen.dart';
 import 'package:captains_call/services/backend.dart';
 import 'package:captains_call/theme.dart';
+import 'package:captains_call/result_widgets.dart';
 import 'package:captains_call/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'club_world.dart';
+import 'fake_club_server.dart';
 
 void main() {
   final worlds = loadEraWorlds();
@@ -399,5 +403,113 @@ void main() {
     expect(g.syncMsg, 'Choice locked. Waiting for your opponent…');
     expect(g.turnLeft, isNull);
     await leave(tester, g);
+  });
+
+  testWidgets('online: your clock goes as soon as you choose, and a check-in can not bring it back', (tester) async {
+    final g = await online(tester, 'B');
+    final over = doc(awaiting: {'type': 'over', 'side': 'B'});
+    await g.applyServerDoc(over);
+    await show(tester, g);
+    expect(g.turnLeft, GameController.turnSecs);
+    final reply = Completer<Map<String, dynamic>>();
+    Backend.fakeCall = (name, data) {
+      calls.add((name, data));
+      return reply.future;
+    };
+    final sent = g.playOver();
+    expect(g.turnLeft, isNull, reason: 'before the server has answered');
+    await tester.pump();
+    expect(find.byIcon(Icons.timer_outlined), findsNothing);
+    await g.applyServerDoc({...over, 'seen': {'A': 1}}); // a phone checked in; the match itself has not moved
+    expect(g.turnLeft, isNull);
+    expect(g.busy, isTrue);
+    reply.complete({});
+    await sent;
+    expect(g.busy, isTrue, reason: 'the next step has not arrived yet');
+    await g.playOver();
+    expect(calls, hasLength(1), reason: 'one choice, one call');
+    await tester.pump(const Duration(seconds: GameController.turnSecs + 1));
+    expect(calls.where((c) => c.$1 == 'ccOver'), hasLength(1), reason: 'nor is it made again when the time would be up');
+    await g.applyServerDoc(doc(awaiting: {'type': 'over', 'side': 'A', 'bowler': xiB[7]}));
+    expect(g.syncMsg, contains('is choosing a batting approach'));
+    expect(g.turnLeft, isNull);
+    await leave(tester, g);
+  });
+
+  testWidgets('online: the next batter popup stays shut after the choice, and comes back if the call fails',
+      (tester) async {
+    final g = await online(tester, 'A');
+    final wicket = doc(awaiting: {'type': 'batter', 'side': 'A'}, ctx: stopped(xiB[7], 3), wickets: 2);
+    await g.applyServerDoc(wicket);
+    expect(g.batterOpts, isNotNull);
+    Backend.fakeCall = (name, data) async => throw 'No connection';
+    g.chooseBatter(xiA[4]);
+    expect(g.batterOpts, isNull);
+    expect(g.turnLeft, isNull);
+    await tester.pump();
+    expect(g.batterOpts, isNotNull, reason: 'the call failed: choose again');
+    expect(g.turnLeft, isNotNull);
+    expect(g.gameMsg, 'No connection');
+    Backend.fakeCall = (name, data) async => {};
+    g.chooseBatter(xiA[4]);
+    await tester.pump();
+    await g.applyServerDoc({...wicket, 'seen': {'B': 1}});
+    expect(g.batterOpts, isNull);
+    expect(g.turnLeft, isNull);
+    await leave(tester, g);
+  });
+
+  testWidgets('online: the other side\'s plan shows from the first ball of the over', (tester) async {
+    final g = await online(tester, 'A');
+    await g.applyServerDoc(doc(awaiting: {'type': 'over', 'side': 'A', 'bowler': xiB[7]}));
+    await show(tester, g);
+    expect(g.oppPlan, isNull, reason: 'you have not chosen yet');
+    final next = fourBallsLater();
+    final game = next['game'] as Map<String, dynamic>;
+    game['chunk'] = {...game['chunk'] as Map, 'batPlan': 'balanced', 'bowlPlan': 'yorker'};
+    final replay = g.applyServerDoc(next);
+    await tester.pump();
+    expect(find.text('They bowl Yorkers', findRichText: true), findsOneWidget);
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 700));
+    }
+    await replay;
+    await leave(tester, g);
+  });
+
+  testWidgets('online: the match reward goes into the purse at once, and only once', (tester) async {
+    final g = await online(tester, 'A');
+    final server = FakeClubServer(clubWorld)
+      ..isSignedIn = true
+      ..balanceL = 250;
+    g
+      ..clubApi = server
+      ..onlineAvailable = true;
+    await g.loadClub();
+    await g.applyServerDoc(doc(awaiting: {'type': 'over', 'side': 'B'}));
+    final last = doc(awaiting: {'type': 'done'});
+    final done = <String, dynamic>{
+      ...last,
+      'status': 'finished',
+      'deadlineMs': null,
+      'clubRewards': {'A': 100, 'B': 30},
+      'game': {...last['game'] as Map, 'done': true, 'seq': 5, 'finished': [], 'resultTitle': 'Home XI won by 8 runs'},
+    };
+    server.balanceL = 350; // the server has paid it
+    await g.applyServerDoc(done);
+    expect(g.wallet.balance, 3.5);
+    expect(g.clubReward, (from: 2.5, amount: 1.0));
+    await tester.pump();
+    await g.applyServerDoc({...done, 'left': {'B': true}});
+    expect(g.wallet.balance, 3.5);
+    await show(tester, g);
+    expect(find.byType(PurseCredit), findsOneWidget);
+    expect(find.text('₹2.5 Cr'), findsOneWidget, reason: 'it counts up from the old balance');
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('₹3.5 Cr'), findsOneWidget);
+    expect(find.text('+₹1 Cr'), findsOneWidget);
+    await leave(tester, g);
+    expect(g.wallet.balance, 3.5, reason: 'the home page shows it without opening the market');
   });
 }

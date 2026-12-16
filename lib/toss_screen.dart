@@ -141,7 +141,7 @@ class _Result extends StatelessWidget {
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Choose what to do first.', style: TextStyle(color: p.muted)),
+          Text(g.isOnline && g.busy ? 'Sending your choice…' : 'Choose what to do first.', style: TextStyle(color: p.muted)),
           if (g.isOnline && g.turnLeft != null) ...[
             const SizedBox(height: 10),
             TurnTimer(g, what: 'bat or bowl — you bat first if time runs out'),
@@ -149,9 +149,9 @@ class _Result extends StatelessWidget {
           const SizedBox(height: 14),
           Row(
             children: [
-              Expanded(child: PBtn('Bat first', () => g.chooseToss('bat'))),
+              Expanded(child: PBtn('Bat first', g.busy ? null : () => g.chooseToss('bat'))),
               const SizedBox(width: 10),
-              Expanded(child: PBtn('Bowl first', () => g.chooseToss('bowl'), secondary: true)),
+              Expanded(child: PBtn('Bowl first', g.busy ? null : () => g.chooseToss('bowl'), secondary: true)),
             ],
           ),
         ],
