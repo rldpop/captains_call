@@ -4,7 +4,8 @@ import 'captain_report.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// The result panel's captain's report: the 2 best and 2 worst calls, and a link to the full report.
+/// The result panel's captain's report: the star rating, the 2 best and 2 worst calls, and a link to the
+/// full report.
 class CaptainReportCard extends StatelessWidget {
   final CaptainReport report;
   const CaptainReportCard(this.report, {super.key});
@@ -16,10 +17,16 @@ class CaptainReportCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SmallLabel("Captain's report"),
-        const SizedBox(height: 8),
+        Row(
+          children: [
+            const Expanded(child: SmallLabel("Captain's report")),
+            const SizedBox(width: 8),
+            CaptainStars(report.stars),
+          ],
+        ),
+        const SizedBox(height: 10),
         if (top.isEmpty)
-          Text('No call stood out either way: the match went to par.',
+          Text('A steady match: no big calls, good or bad.',
               style: TextStyle(fontSize: 13, height: 1.35, color: p.muted))
         else
           for (final v in top) VerdictRow(v, showTag: false),
@@ -39,11 +46,38 @@ class CaptainReportCard extends StatelessWidget {
   }
 }
 
-/// The colour of a right call (lime) or a wrong one (orange).
-Color verdictColor(Pal p, bool good) => good ? p.lime : p.orange;
+/// The captain's rating for the match, out of 5 stars.
+class CaptainStars extends StatelessWidget {
+  final int stars;
+  final double size;
+  const CaptainStars(this.stars, {super.key, this.size = 17});
 
-/// One right or wrong call: a tick or warning badge, the call, and its runs against par in a pill. On the
-/// full report ([showTag]) it also gets a tinted row with a coloured edge and the overs it covers.
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Semantics(
+      label: "Captain's rating: $stars out of 5 stars",
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 1; i <= 5; i++)
+            Icon(i <= stars ? Icons.star_rounded : Icons.star_outline_rounded,
+                size: size, color: i <= stars ? p.sixLine : p.muted),
+        ],
+      ),
+    );
+  }
+}
+
+/// The colour of a call's word: lime when it was right, orange for a missed trick, red for a big mistake.
+Color gradeColor(Pal p, Grade g) => switch (g) {
+      Grade.masterstroke || Grade.good => p.lime,
+      Grade.missed => p.orange,
+      Grade.mistake => p.red,
+    };
+
+/// One right or wrong call: a badge, the word for how big it was ([Grade]), then the call. On the full
+/// report ([showTag]) it also gets a tinted row with a coloured edge and the overs it covers.
 class VerdictRow extends StatelessWidget {
   final Verdict v;
   final bool showTag;
@@ -52,8 +86,7 @@ class VerdictRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final c = verdictColor(p, v.good);
-    final runs = v.impact.round();
+    final c = gradeColor(p, v.grade);
     final row = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -62,13 +95,22 @@ class VerdictRow extends StatelessWidget {
           height: 24,
           margin: const EdgeInsets.only(top: 1),
           decoration: BoxDecoration(color: c.withValues(alpha: .16), shape: BoxShape.circle),
-          child: Icon(v.good ? Icons.check_rounded : Icons.priority_high_rounded, size: 16, color: c),
+          child: Icon(
+              switch (v.grade) {
+                Grade.masterstroke => Icons.star_rounded,
+                Grade.good => Icons.check_rounded,
+                Grade.missed => Icons.priority_high_rounded,
+                Grade.mistake => Icons.close_rounded,
+              },
+              size: 16,
+              color: c),
         ),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Text(v.grade.label, style: TextStyle(fontSize: 13, height: 1.35, fontWeight: FontWeight.w800, color: c)),
               Text(v.text, style: TextStyle(fontSize: 13, height: 1.35, color: p.text)),
               if (showTag) ...[
                 const SizedBox(height: 3),
@@ -77,18 +119,10 @@ class VerdictRow extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          decoration: BoxDecoration(color: c.withValues(alpha: .16), borderRadius: BorderRadius.circular(20)),
-          child: Text('${v.good ? '+' : '−'}$runs',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: c)),
-        ),
       ],
     );
     return Semantics(
-      label: '${v.good ? 'Right call' : 'Wrong call'}: ${v.text}'
-          '${showTag ? ' ${v.tag}.' : ''} ${v.good ? 'Gained' : 'Lost'} $runs ${runs == 1 ? 'run' : 'runs'} against par.',
+      label: '${v.grade.label}: ${v.text}${showTag ? ' ${v.tag}.' : ''}',
       excludeSemantics: true,
       child: showTag
           ? Container(
@@ -105,27 +139,28 @@ class VerdictRow extends StatelessWidget {
   }
 }
 
-/// One of the report's summary numbers: right calls, wrong calls and net runs against par.
+/// One of the report's summary tiles: the good calls, the mistakes or the star rating.
 class _StatTile extends StatelessWidget {
-  final String value, label;
-  final Color color;
-  const _StatTile(this.value, this.label, this.color);
+  final Widget value;
+  final String label;
+  const _StatTile(this.value, this.label);
+
+  static Widget number(int n, Color c) =>
+      Text('$n', style: TextStyle(fontSize: 22, height: 1.2, fontWeight: FontWeight.w900, color: c));
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    return Expanded(
-      child: Panel(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-        child: Column(
-          children: [
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(value, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: color)),
-            ),
-            Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: p.muted)),
-          ],
-        ),
+    return Panel(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+      child: Column(
+        children: [
+          SizedBox(height: 28, child: FittedBox(fit: BoxFit.scaleDown, child: value)),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: p.muted)),
+          ),
+        ],
       ),
     );
   }
@@ -149,7 +184,6 @@ class CaptainReportScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final good = report.all.where((v) => v.good).length, bad = report.all.length - good;
-    final net = report.all.fold<double>(0, (t, v) => t + (v.good ? v.impact : -v.impact)).round();
     return GroundScaffold(
       body: SafeArea(
         child: Narrow(
@@ -172,18 +206,21 @@ class CaptainReportScreen extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        _StatTile('$good', good == 1 ? 'right call' : 'right calls', p.lime),
+                        Expanded(
+                            flex: 3,
+                            child: _StatTile(_StatTile.number(good, p.lime), good == 1 ? 'good call' : 'good calls')),
                         const SizedBox(width: 8),
-                        _StatTile('$bad', bad == 1 ? 'wrong call' : 'wrong calls', p.orange),
+                        Expanded(
+                            flex: 3, child: _StatTile(_StatTile.number(bad, p.orange), bad == 1 ? 'mistake' : 'mistakes')),
                         const SizedBox(width: 8),
-                        _StatTile(net == 0 ? '0' : '${net > 0 ? '+' : '−'}${net.abs()}', 'net runs vs par',
-                            net > 0 ? p.lime : (net < 0 ? p.red : p.muted)),
+                        Expanded(
+                            flex: 4, child: _StatTile(CaptainStars(report.stars, size: 20), "captain's rating")),
                       ],
                     ),
                     const SizedBox(height: 10),
                     Text(
-                        'Each call is measured in runs against par: the ground\'s average score spread over the '
-                        'powerplay, middle overs and death, with a wicket worth about 7 runs.',
+                        'We compare each call with what usually happens at this ground in that part of the innings. '
+                        'A Masterstroke or a Big mistake is worth ${CaptainReport.bigRuns(report.overs)} runs or more.',
                         style: TextStyle(fontSize: 12, height: 1.35, color: p.muted)),
                     const SizedBox(height: 12),
                     for (final c in VerdictCat.values) ...[

@@ -3,6 +3,12 @@
 A T20 cricket strategy game for phones. Written on 9 December 2026 from the current code. The in-app
 *How to play* page (`lib/screens/how_to_play_screen.dart`) gives players the same rules.
 
+## Working rules for Claude
+
+- **Ask before starting an Android emulator**, every time: this PC is slow and the emulator slows it further. Say
+  what you want to check, and wait for a yes. Prefer `flutter test` or a connected phone where they can answer the
+  question. Shut the emulator down as soon as the check is done.
+
 ## The pitch
 
 You are the captain. You don't bat or bowl. You pick the XI, set the batting order and make the call every
@@ -354,16 +360,27 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   R/6) + 5 for a 50 (10 for a 100), plus 20 a wicket (+5 for a top-4 batter) + (balls × R/6 − runs
   conceded). It goes to the winners' best unless a loser has 1.5 times the points. Code:
   `lib/match_awards.dart`.
-- Under the key moments, a *Captain's report* lists the player's 2 best and 2 worst calls (one per
-  category), and *See full report* opens a page with all of them in four groups: team selection, the right
-  player in the right phase, batting plans and bowling plans. Each call is measured in runs against par
-  (the ground's average score spread over the phases, a wicket worth about 7 runs). A plan counts as right
-  only when it suits the phase and paid off, and as wrong only when it doesn't suit the phase and cost runs.
-  A wrong call needs a real cost: *no powerplay hitter* or *no death hitter* shows only when the side scored
-  under par in that phase, in runs and with the wickets counted. A bowler who bowled at least half his overs
-  in his best phase isn't blamed for the rest going elsewhere (the quota and the no-two-in-a-row rule force
-  that). Each player appears in at most one right call and one wrong call, the biggest. It is worked out on the phone and stored nowhere. Code: `lib/captain_report.dart`,
-  `lib/captain_report_screen.dart`.
+- Under the key moments, a *Captain's report* shows a star rating out of 5 and the player's 2 best and 2 worst calls
+  (one per category), and *See full report* opens a page with all of them in four groups: team selection, right
+  player right time, batting plans and bowling plans. Each call gets a word, never a number of runs:
+  *Masterstroke*, *Good call*, *Missed trick* or *Big mistake* (`Grade`). Messages use cricket wording and say what
+  to do instead (*Rotate strike was too slow for the death overs: 14/1 in 2 overs. Go Aggressive there.*).
+  - **Measuring a call:** in runs against what an over of that phase usually brings in this game, with a wicket
+    worth about 7 runs. The engine scores about 16% under the grounds' real averages, so the usual over comes from
+    simulated matches (`_runsPerOver`, `_wkPerOver`): measure it again if the engine's scoring changes. A
+    Masterstroke or a Big mistake is worth 20 runs or more (10 in a 5-over match).
+  - **Plans:** right only when the plan suits the phase and paid off; wrong only when it works at 70% or less there
+    and cost runs. So Aggressive in the middle overs (85%) is never wrong for its phase. Batting slowly in an easy
+    chase (6.5 an over or less) isn't wrong, nor is hitting out with the tail in at the end of the first innings.
+  - **Powerplay hitters and finishers:** a powerplay hitter has a strike rate of 130 or more and an average of 25 or
+    more in the powerplay; a finisher has 150 and 20 at the death; both over at least 30 balls there (`minSr`,
+    `minAvg`), the same in every era. *Slow start* and *Weak finish* show only when the side scored under the usual
+    in that phase, in runs and with the wickets counted, and had no such player (for the powerplay, in the top 3).
+    A chase that got there has no weak finish. The PP and FIN chips in team selection use another rule (`phaseTags`).
+  - A bowler who bowled at least half his overs in his best phase isn't blamed for the rest going elsewhere (the
+    quota and the no-two-in-a-row rule force that). Each player appears in at most one right call and one wrong
+    call, the biggest. It is worked out on the phone and stored nowhere. Code: `lib/captain_report.dart`,
+    `lib/captain_report_screen.dart`.
 - The player record popup (`showPlayerInfo` in `lib/widgets.dart`, opened from an avatar or name in team
   selection, matches, the market and the tournament) has the green title band with the avatar, role, country,
   matches and price. Batting, bowling or both follow by role: a tile per phase (strike rate and average, or
