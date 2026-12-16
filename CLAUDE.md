@@ -299,6 +299,13 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
 
 ## Presentation
 
+- **Colours and font** (`lib/theme.dart`): made for long play. The dark theme is a deep green, the light theme a soft
+  chalk green, both a plain page with no stripes; only the home page (and the share card) keeps the vivid striped
+  grass. Strong colour is for what matters: lime for "now", and solid balls for a four (blue), a six (gold) and a wicket
+  (red). The match screen's batting and bowling tints are colours of their own (`batFill`, `bowlFill` and so on), so
+  text stays readable on them: keep it at 4.5:1 contrast or more. The font is Reddit Sans, with Reddit Sans Condensed
+  for the match screen's large figures (`assets/fonts`, open licence). Text painted by hand, button text styles and the
+  splash must name it (`textFont`, `figureFont`).
 - The home page has a batter on the grass below the cards. Tapping the grass plays the shot that sends the
   ball that way: straight, cover and on drives, flick, leg glance, cut, late cut and pull. He is drawn in
   code (`lib/home_batter.dart`), with a random kit colour and shirt number each launch, and stays still when

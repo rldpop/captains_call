@@ -81,7 +81,7 @@ class PBtn extends StatelessWidget {
             borderRadius: BorderRadius.circular(10),
             side: secondary ? BorderSide(color: p.line) : BorderSide.none,
           ),
-          textStyle: TextStyle(fontWeight: FontWeight.w700, fontSize: fontSize),
+          textStyle: TextStyle(fontFamily: textFont, fontWeight: FontWeight.w700, fontSize: fontSize),
         ),
         child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
@@ -186,7 +186,7 @@ class BallDot extends StatelessWidget {
               width: size * .2, height: size * .2, decoration: BoxDecoration(color: p.muted, shape: BoxShape.circle))
           : Text(e.desc,
               textScaler: TextScaler.noScaling, // it has to stay inside the ball
-              style: TextStyle(fontSize: size * .42, fontWeight: FontWeight.w800, color: fg)),
+              style: TextStyle(fontFamily: figureFont, fontSize: size * .47, fontWeight: FontWeight.w800, color: fg)),
     );
     if (!e.freeHit) return dot;
     final badge = size < 60 ? 1.0 : 2.0; // the large ball of the over in play
@@ -383,10 +383,12 @@ class StrategyCards extends StatelessWidget {
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                                     decoration: BoxDecoration(color: p.lime, borderRadius: BorderRadius.circular(4)),
-                                    child: Text('BEST NOW',
-                                        maxLines: 1,
-                                        style: TextStyle(
-                                            fontSize: 8.5, fontWeight: FontWeight.w900, letterSpacing: .4, color: p.bg)),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text('BEST NOW',
+                                          maxLines: 1,
+                                          style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: p.onLime)),
+                                    ),
                                   ),
                                 ),
                               ),

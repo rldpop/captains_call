@@ -569,7 +569,7 @@ class _FriendSheetState extends State<_FriendSheet> {
               children: [
                 Row(
                   children: [
-                    _CardIcon(Icons.key_outlined, bg: p.fourBg, fg: p.blue),
+                    _CardIcon(Icons.key_outlined, bg: p.blue.withValues(alpha: .15), fg: p.blue),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -805,7 +805,7 @@ class _IconBtn extends StatelessWidget {
             borderRadius: BorderRadius.circular(10),
             side: secondary ? BorderSide(color: p.line) : BorderSide.none,
           ),
-          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+          textStyle: const TextStyle(fontFamily: textFont, fontWeight: FontWeight.w700, fontSize: 14),
         ),
       ),
     );

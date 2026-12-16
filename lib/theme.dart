@@ -9,6 +9,13 @@ class Pal extends ThemeExtension<Pal> {
   final Color fourBg, fourFg, fourLine, sixBg, sixFg, sixLine, wktBg, wktFg, wktLine, ballBg, ballLine;
   /// The free hit: its flash, ball ring and pill ([fhLine]), and the solid FH badge ([fhBadge]).
   final Color fhBg, fhFg, fhLine, fhBadge;
+  /// Text on [lime].
+  final Color onLime;
+  /// The match screen's tints for the side you're on, batting and bowling: the banner, the plan you picked and your
+  /// players' rows. Solid colours of their own, so that the balls can be as strong as they like.
+  final Color batFill, batSel, batRow, bowlFill, bowlSel, bowlRow;
+  /// The top of the page, which shades into [bg].
+  final Color groundTop;
 
   const Pal({
     required this.bg,
@@ -40,70 +47,96 @@ class Pal extends ThemeExtension<Pal> {
     required this.fhFg,
     required this.fhLine,
     required this.fhBadge,
+    required this.onLime,
+    required this.batFill,
+    required this.batSel,
+    required this.batRow,
+    required this.bowlFill,
+    required this.bowlSel,
+    required this.bowlRow,
+    required this.groundTop,
   });
 
+  /// Deep green: calm enough for a long match, with strong colour kept for what matters.
   static const dark = Pal(
-    bg: Color(0xFF14653A),
-    panel: Color(0xFF0D4427),
-    panel2: Color(0xFF1A5A38),
-    line: Color(0xFF3F7A5B),
-    text: Color(0xFFFFFFFF),
-    muted: Color(0xFFBFD6C8),
-    green: Color(0xFF5BE49B),
-    lime: Color(0xFFC4F07A),
-    orange: Color(0xFFFFBD69),
-    red: Color(0xFFFF7185),
+    bg: Color(0xFF0D2618),
+    panel: Color(0xFF163523),
+    panel2: Color(0xFF21432F),
+    line: Color(0xFF3B5F48),
+    text: Color(0xFFEDF6F0),
+    muted: Color(0xFFBED2C5),
+    green: Color(0xFF5EE295),
+    lime: Color(0xFFD3EE75),
+    orange: Color(0xFFF0AE6A),
+    red: Color(0xFFFE8F93),
     blue: Color(0xFF79B8FF),
-    field: Color(0xFF0F4A2C),
+    field: Color(0xFF112F1E),
     row: Color(0x3D061E12),
-    onGreen: Color(0xFF062017),
-    fourBg: Color(0xFF0F3D5E),
-    fourFg: Color(0xFFCFE9FF),
-    fourLine: Color(0xFF3AA0FF),
-    sixBg: Color(0xFF5A3A00),
-    sixFg: Color(0xFFFFF0B8),
-    sixLine: Color(0xFFFFC83D),
-    wktBg: Color(0xFF612A3A),
-    wktFg: Color(0xFFFFDCE2),
-    wktLine: Color(0xFFDD4444),
-    ballBg: Color(0xFF1C5A3A),
-    ballLine: Color(0xFF4A8064),
+    onGreen: Color(0xFF06170E),
+    fourBg: Color(0xFF2E72D9),
+    fourFg: Color(0xFFFFFFFF),
+    fourLine: Color(0xFF2E72D9),
+    sixBg: Color(0xFFF1B83C),
+    sixFg: Color(0xFF221804),
+    sixLine: Color(0xFFF1B83C),
+    wktBg: Color(0xFFD63A4A),
+    wktFg: Color(0xFFFFFFFF),
+    wktLine: Color(0xFFD63A4A),
+    ballBg: Color(0xFF1F3E2C),
+    ballLine: Color(0xFF466A53),
     fhBg: Color(0xFF2C1240),
     fhFg: Color(0xFFF0D6FF),
     fhLine: Color(0xFFD28CFF),
     fhBadge: Color(0xFF7A1FA2),
+    onLime: Color(0xFF171D06),
+    batFill: Color(0xFF1D5435),
+    batSel: Color(0xFF1A4F32),
+    batRow: Color(0xFF1B412B),
+    bowlFill: Color(0xFF561C27),
+    bowlSel: Color(0xFF52222A),
+    bowlRow: Color(0xFF3E2629),
+    groundTop: Color(0xFF112F1E),
   );
 
+  /// Soft chalk green.
   static const light = Pal(
-    bg: Color(0xFFE7F1EA),
-    panel: Color(0xFFFFFFFF),
-    panel2: Color(0xFFEAF3ED),
-    line: Color(0xFFCFE0D4),
-    text: Color(0xFF0F2A1C),
-    muted: Color(0xFF45604F),
-    green: Color(0xFF14653A),
-    lime: Color(0xFF3F7D0A),
-    orange: Color(0xFFB45F06),
-    red: Color(0xFFD1364D),
+    bg: Color(0xFFDEE7DE),
+    panel: Color(0xFFF6FAF6),
+    panel2: Color(0xFFE9F1EA),
+    line: Color(0xFFC8D3C9),
+    text: Color(0xFF172018),
+    muted: Color(0xFF4C564D),
+    green: Color(0xFF06683A),
+    lime: Color(0xFF3B6919),
+    orange: Color(0xFFA95616),
+    red: Color(0xFFBC2539),
     blue: Color(0xFF1F63C9),
-    field: Color(0xFFF4F9F5),
-    row: Color(0xFFF6FAF7),
+    field: Color(0xFFEEF4EF),
+    row: Color(0xFFEDF3EE),
     onGreen: Color(0xFFFFFFFF),
-    fourBg: Color(0xFFE5EEFC),
-    fourFg: Color(0xFF0B3F8F),
-    fourLine: Color(0xFF8DB4EC),
-    sixBg: Color(0xFFFFF3DC),
-    sixFg: Color(0xFF8A4B00),
-    sixLine: Color(0xFFF0B24A),
-    wktBg: Color(0xFFFDE9EC),
-    wktFg: Color(0xFFA3182E),
-    wktLine: Color(0xFFE59AA6),
-    ballBg: Color(0xFFEDF4EF),
-    ballLine: Color(0xFFC3D8CA),
+    fourBg: Color(0xFF2A66C8),
+    fourFg: Color(0xFFFFFFFF),
+    fourLine: Color(0xFF2A66C8),
+    sixBg: Color(0xFFF2B531),
+    sixFg: Color(0xFF231802),
+    sixLine: Color(0xFFD99A12),
+    wktBg: Color(0xFFCB2C40),
+    wktFg: Color(0xFFFFFFFF),
+    wktLine: Color(0xFFCB2C40),
+    ballBg: Color(0xFFF0F5F1),
+    ballLine: Color(0xFFB2BCB2),
     fhBg: Color(0xFFF6EAFD),
     fhFg: Color(0xFF5E1785),
     fhLine: Color(0xFFA855D6),
     fhBadge: Color(0xFF7A1FA2),
+    onLime: Color(0xFFFFFFFF),
+    batFill: Color(0xFFBDDECA),
+    batSel: Color(0xFFC8E7D4),
+    batRow: Color(0xFFE6F1EA),
+    bowlFill: Color(0xFFFBDEE0),
+    bowlSel: Color(0xFFFDDCDF),
+    bowlRow: Color(0xFFFCEFF0),
+    groundTop: Color(0xFFE4ECE5),
   );
 
   @override
@@ -117,8 +150,15 @@ extension PalX on BuildContext {
   Pal get pal => Theme.of(this).extension<Pal>()!;
 }
 
+/// The app's font, and its narrower cut for the match screen's large figures (assets/fonts). Text painted by hand and
+/// button text styles have to name it; all other text has it from the theme.
+const textFont = 'RedditSans', figureFont = 'RedditSansCondensed';
+
 ThemeData buildTheme(bool dark) {
   final p = dark ? Pal.dark : Pal.light;
+  final text = Typography.material2021().black.apply(fontFamily: textFont, bodyColor: p.text, displayColor: p.text);
+  // Reddit Sans is lighter than Roboto and needs no extra space between its letters
+  TextStyle body(TextStyle? t) => t!.copyWith(fontWeight: FontWeight.w500, letterSpacing: 0);
   return ThemeData(
     useMaterial3: true,
     brightness: dark ? Brightness.dark : Brightness.light,
@@ -132,9 +172,15 @@ ThemeData buildTheme(bool dark) {
       backgroundColor: groundGreen,
       foregroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
+      titleTextStyle: TextStyle(fontFamily: textFont, fontSize: 20, fontWeight: FontWeight.w700, color: Colors.white),
       systemOverlayStyle: SystemUiOverlayStyle.light,
     ),
-    textTheme: Typography.material2021().black.apply(bodyColor: p.text, displayColor: p.text),
+    fontFamily: textFont,
+    textTheme: text.copyWith(
+      bodyLarge: body(text.bodyLarge),
+      bodyMedium: body(text.bodyMedium),
+      bodySmall: body(text.bodySmall),
+    ),
     extensions: [p],
   );
 }
@@ -145,53 +191,28 @@ const groundGreen = Color(0xFF0B3D24);
 /// The gold line, icons and pills on the popups' green title bands.
 const bandGold = Color(0xFFFBBF24);
 
-/// The page behind every screen but home: the theme's grass colour with faint mown stripes.
+/// The page behind every screen but home: one quiet colour, a little lighter at the top.
 class Ground extends StatelessWidget {
   final Widget child;
   const Ground({super.key, required this.child});
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final dark = p.bg.computeLuminance() < .5;
-    return CustomPaint(
-      painter: dark
-          // the home page's outfield: deep green at the top, lighter toward the viewer, 6% white stripes
-          ? const _StripePainter([groundGreen, Color(0xFF14653A), Color(0xFF1B7A45)], Color(0x0FFFFFFF))
-          : _StripePainter([p.bg, p.bg, p.bg], groundGreen.withValues(alpha: .035)),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [p.groundTop, p.bg],
+          stops: const [0, .4],
+        ),
+      ),
       child: child,
     );
   }
 }
 
-class _StripePainter extends CustomPainter {
-  final List<Color> grass;
-  final Color stripe;
-  const _StripePainter(this.grass, this.stripe);
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: grass,
-          stops: const [0, .55, 1],
-        ).createShader(rect),
-    );
-    final paint = Paint()..color = stripe;
-    const band = 36.0;
-    for (var x = band; x < size.width; x += band * 2) {
-      canvas.drawRect(Rect.fromLTWH(x, 0, band, size.height), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_StripePainter old) => old.grass != grass || old.stripe != stripe;
-}
-
-/// A [Scaffold] on the striped [Ground].
+/// A [Scaffold] on the [Ground].
 class GroundScaffold extends StatelessWidget {
   final PreferredSizeWidget? appBar;
   final Widget? body, floatingActionButton, bottomNavigationBar, drawer;

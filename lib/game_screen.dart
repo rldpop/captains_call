@@ -234,7 +234,7 @@ class _MatchActions extends StatelessWidget {
             label: const Text('Scorecard'),
             style: TextButton.styleFrom(
               foregroundColor: p.text,
-              textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              textStyle: const TextStyle(fontFamily: textFont, fontSize: 13, fontWeight: FontWeight.w700),
               iconColor: p.text,
               minimumSize: const Size(0, 36),
               padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -285,7 +285,7 @@ class _RoleBanner extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(12, 2, 12, 0),
       padding: const EdgeInsets.only(left: 12),
       decoration: BoxDecoration(
-        color: bowling ? p.wktBg : onPanel(p, p.green, .22),
+        color: bowling ? p.bowlFill : p.batFill,
         borderRadius: const BorderRadius.vertical(top: cardRadius),
         border: Border(top: side, left: side, right: side),
       ),
@@ -311,7 +311,7 @@ class _RoleBanner extends StatelessWidget {
                           child: Text(
                             bowling ? "YOU'RE BOWLING" : "YOU'RE BATTING",
                             maxLines: 1,
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: .6, color: role),
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: .5, color: role),
                           ),
                         ),
                       ),
@@ -962,9 +962,9 @@ class _WicketBox extends StatelessWidget {
       margin: const EdgeInsets.only(top: 6),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-          color: p.wktBg, border: Border.all(color: p.wktLine), borderRadius: BorderRadius.circular(10)),
+          color: p.bowlFill, border: Border.all(color: p.red.withValues(alpha: .55)), borderRadius: BorderRadius.circular(10)),
       child: DefaultTextStyle.merge(
-        style: TextStyle(fontSize: 12, color: p.wktFg),
+        style: TextStyle(fontSize: 12, color: p.text),
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

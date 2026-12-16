@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'theme.dart';
+
 /// The app's first frame: the logo, "CAPTAIN'S CALL" and the caption together on deep green, with no
 /// animation. main() shows it while the game data loads, for at least [minTime], then swaps in the app.
 ///
@@ -52,6 +54,7 @@ class SplashScreen extends StatelessWidget {
                         TextSpan(text: 'APTAIN’S CALL'),
                       ]),
                       style: TextStyle(
+                        fontFamily: textFont, // it shows before the app's theme is there
                         fontSize: 30,
                         fontWeight: FontWeight.w900,
                         letterSpacing: 2,
@@ -66,7 +69,7 @@ class SplashScreen extends StatelessWidget {
                   const Text(
                     'Read the game. Make the call.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Color(0xFFCFE6D6)),
+                    style: TextStyle(fontFamily: textFont, fontSize: 14, fontWeight: FontWeight.w500, color: Color(0xFFCFE6D6)),
                   ),
                 ],
               ),

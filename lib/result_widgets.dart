@@ -16,7 +16,7 @@ class PotmCard extends StatelessWidget {
     final p = context.pal;
     // Gold on a solid card: a see-through gold fill turns khaki over the dark green.
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final gold = dark ? p.sixLine : p.sixFg;
+    final gold = dark ? p.sixLine : p.orange;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),

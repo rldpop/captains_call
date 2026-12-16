@@ -51,18 +51,22 @@ enum PlaySize {
 /// to 1.3. Past that the text in them shrinks to fit.
 double largeText(BuildContext context) => (MediaQuery.textScalerOf(context).scale(16) / 16).clamp(1.0, 1.3);
 
-const _w4 = FontWeight.w400, _w7 = FontWeight.w700, _w8 = FontWeight.w800, _w9 = FontWeight.w900;
+// three weights only: labels, names and buttons, figures
+const _w5 = FontWeight.w500, _w7 = FontWeight.w700, _w8 = FontWeight.w800;
 
 /// Figures keep their width, so nothing shifts as the numbers change.
-TextStyle _t(double size, Color color, [FontWeight weight = _w4, double? height]) => TextStyle(
+TextStyle _t(double size, Color color, [FontWeight weight = _w5, double? height]) => TextStyle(
     fontSize: size,
     color: color,
     fontWeight: weight,
     height: height,
+    fontFamily: textFont,
+    letterSpacing: 0,
     fontFeatures: const [FontFeature.tabularFigures()]);
 
-/// [c] at [alpha] over the panel colour: a solid tint, so the ground's stripes never show through.
-Color onPanel(Pal p, Color c, double alpha) => Color.alphaBlend(c.withValues(alpha: alpha), p.panel);
+/// A large figure, in the narrower font. [height] is its line's height in pixels.
+TextStyle _fig(double size, Color color, double height) =>
+    _t(size, color, _w8, height / size).copyWith(fontFamily: figureFont, letterSpacing: -.3);
 
 /// The corners of the match screen's cards.
 const cardRadius = Radius.circular(14);
@@ -148,7 +152,7 @@ class ScoreCard extends StatelessWidget {
               left: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _ScoreFigure(runs: s.runs, wickets: s.wickets, size: size.pick(40, 40, 46), fast: g.autoOn),
+                  _ScoreFigure(runs: s.runs, wickets: s.wickets, size: size.pick(44, 44, 50), fast: g.autoOn),
                   const SizedBox(height: 3),
                   Text('${fmtOvers(s.legal)} overs · RR $rate', style: small),
                 ],
@@ -160,7 +164,7 @@ class ScoreCard extends StatelessWidget {
                         // a long team name shrinks by itself, not the score with it
                         ConstrainedBox(
                           constraints: BoxConstraints(maxWidth: c.maxWidth * .6),
-                          child: _fit(Text(m.teams[m.batTeam], style: _t(size.text(17), p.text, _w8))),
+                          child: _fit(Text(m.teams[m.batTeam], style: _t(size.text(17), p.text, _w7))),
                         ),
                         const SizedBox(height: 2),
                         Text('First innings', style: small),
@@ -182,7 +186,7 @@ class ScoreCard extends StatelessWidget {
   List<Widget> _chase(Pal p, MatchState m, TextStyle small) {
     final target = m.inn.target!, left = m.maxOvers * 6 - m.inn.legal;
     final need = math.max(0, target - m.inn.runs);
-    final word = _t(size.text(15), p.lime, _w7), figure = _t(size.pick(26, 26, 29), p.lime, _w9);
+    final word = _t(size.text(15), p.lime, _w7), figure = _fig(size.pick(29, 29, 32), p.lime, size.pick(37, 37, 41));
     final rate = left > 0 && need > 0 ? ' · RRR ${(need * 6 / left).toStringAsFixed(2)}' : '';
     return [
       Text.rich(
@@ -364,7 +368,7 @@ class _ScoreFigureState extends State<_ScoreFigure> with TickerProviderStateMixi
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final style = _t(widget.size, p.text, _w9, 1).copyWith(letterSpacing: -1);
+    final style = _fig(widget.size, p.text, widget.size - 4);
     return Semantics(
       label: '${widget.runs} for ${widget.wickets}',
       excludeSemantics: true,
@@ -427,7 +431,6 @@ class PlayersCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final s = g.match!.inn;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: _card(p),
@@ -435,12 +438,12 @@ class PlayersCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final (i, n) in atCrease(s).indexed) ...[
-            if (i > 0) Container(height: 1, color: p.line.withValues(alpha: dark ? .8 : 1)),
-            _batter(context, s, n, g.userBowling ? null : onPanel(p, p.green, dark ? .13 : .06)),
+            if (i > 0) Container(height: 1, color: p.line),
+            _batter(context, s, n, g.userBowling ? null : p.batRow),
           ],
           Container(height: 1, color: p.line),
           _bowler(context, s),
-          if (g.userBowling) _change(p, s, dark ? p.wktBg : onPanel(p, p.red, .22)),
+          if (g.userBowling) _change(p, s, p.bowlFill),
         ],
       ),
     );
@@ -460,7 +463,7 @@ class PlayersCard extends StatelessWidget {
       name: n,
       known: pl != null,
       mark: b.out
-          ? Text('OUT', style: _t(size.text(13), p.red, _w9))
+          ? Text('OUT', style: _t(size.text(13), p.red, _w8))
           : (strike ? Icon(Icons.sports_cricket, size: 18, color: p.lime, semanticLabel: 'on strike') : null),
       record: _record(p, [('SR', _figure(r?.sr, 0)), ('Avg', _figure(r?.avg, 0))], phase),
       figure: '${b.runs}',
@@ -474,7 +477,7 @@ class PlayersCard extends StatelessWidget {
   Widget _bowler(BuildContext context, Innings s) {
     final p = context.pal;
     final mine = g.userBowling, n = g.bowlerNow;
-    final fill = mine ? onPanel(p, p.red, .10) : null;
+    final fill = mine ? p.bowlRow : null;
     if (n == null) {
       return _row(
         context,
@@ -514,7 +517,7 @@ class PlayersCard extends StatelessWidget {
     return TextSpan(children: [
       for (final (i, (label, value)) in figures.indexed) ...[
         TextSpan(text: '${i > 0 ? '   ' : ''}$label ', style: small),
-        TextSpan(text: value, style: _t(size.text(14), p.text, _w8)),
+        TextSpan(text: value, style: _t(size.text(14), p.text, _w7)),
       ],
       TextSpan(text: '  $when', style: small),
     ]);
@@ -558,7 +561,7 @@ class PlayersCard extends StatelessWidget {
                         _fit(Row(mainAxisSize: MainAxisSize.min, children: [
                           Text(name,
                               style: _t(size.text(17), figure.isEmpty ? p.muted : p.text,
-                                  figure.isEmpty ? _w7 : _w8, 1.15)),
+                                  figure.isEmpty ? _w7 : _w7, 1.15)),
                           if (mark != null) ...[const SizedBox(width: 7), mark],
                         ])),
                         const SizedBox(height: 2),
@@ -568,7 +571,7 @@ class PlayersCard extends StatelessWidget {
                   ),
                   if (figure.isNotEmpty) ...[
                     const SizedBox(width: 8),
-                    Text(figure, style: _t(size.pick(28, 28, 32), p.text, _w9, 1.05)),
+                    Text(figure, style: _fig(size.pick(31, 31, 35), p.text, size.pick(29.4, 29.4, 33.6))),
                     SizedBox(
                       width: 38,
                       child: Padding(
@@ -603,7 +606,7 @@ class PlayersCard extends StatelessWidget {
             left: Text('$done of $cap over${cap == 1 ? '' : 's'} bowled', style: _t(size.text(14), p.text)),
             right: open
                 ? Row(children: [
-                    Text('Change bowler', style: _t(size.text(15), p.text, _w8)),
+                    Text('Change bowler', style: _t(size.text(15), p.text, _w7)),
                     const SizedBox(width: 2),
                     Icon(Icons.expand_more, size: 22, color: p.text),
                   ])
@@ -691,25 +694,25 @@ class OverCard extends StatelessWidget {
   Widget _header(BuildContext context) {
     final p = context.pal;
     final balls = g.shownBalls;
-    final small = _t(size.text(13), p.muted, _w4, 1.2);
+    final small = _t(size.text(13), p.muted, _w5, 1.2);
     if (balls.isEmpty) return _fit(Text('No balls bowled yet', style: small));
     final runs = balls.fold(0, (a, e) => a + e.runs), wickets = balls.where((e) => e.wicket).length;
     final when = TextSpan(text: g.midOver ? 'This over  ' : 'Last over  ', style: small);
     final what = TextSpan(
         text: '$runs run${runs == 1 ? '' : 's'}${wickets == 0 ? '' : ', $wickets wkt${wickets == 1 ? '' : 's'}'}',
-        style: _t(size.text(15), p.text, _w8, 1.2));
+        style: _t(size.text(15), p.text, _w7, 1.2));
     final last = g.match!.inn.overHistory.lastOrNull;
     if (g.midOver || last == null) {
       return _Ends(
         left: Text.rich(TextSpan(children: [when, what])),
         right: g.match!.inn.freeHit
-            ? Text('FREE HIT', style: _t(size.text(13), p.fhLine, _w9, 1.2))
+            ? Text('FREE HIT', style: _t(size.text(13), p.fhLine, _w8, 1.2))
             : const SizedBox.shrink(),
       );
     }
     final they = TextSpan(text: g.userBowling ? 'They batted ' : 'They bowled ', style: small);
     final plan = TextSpan(
-        text: planNames(g.userBowling ? last.batPlan : last.bowlPlan), style: _t(size.text(14), p.text, _w8, 1.2));
+        text: planNames(g.userBowling ? last.batPlan : last.bowlPlan), style: _t(size.text(14), p.text, _w7, 1.2));
     return LayoutBuilder(builder: (context, c) {
       // plans changed after a wicket make it long: it first does without "They bowled", then without "Last over"
       final versions = [
@@ -753,7 +756,7 @@ class OverCard extends StatelessWidget {
           children: [
             for (final e in g.shownBalls) BallDot(e, size: d),
             for (var i = 0; i < open; i++)
-              SizedBox.square(dimension: d, child: CustomPaint(painter: _DashedRing(context.pal.line))),
+              SizedBox.square(dimension: d, child: CustomPaint(painter: _DashedRing(context.pal.ballLine))),
           ],
         );
       }),
@@ -776,7 +779,7 @@ class OverCard extends StatelessWidget {
               )),
             ),
             const SizedBox(width: 8),
-            Text('${o.runs}', style: _t(size.text(15), p.text, _w8)),
+            Text('${o.runs}', style: _t(size.text(15), p.text, _w7)),
             SizedBox(width: 34, child: _fit(Text(o.runs == 1 ? ' run' : ' runs', style: _t(size.text(13), p.muted)))),
           ],
         ),
@@ -829,7 +832,7 @@ class _Flash extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
           decoration: BoxDecoration(color: bg, border: Border.all(color: line), borderRadius: BorderRadius.circular(99)),
           child: _fit(
-            Text(text, style: TextStyle(fontWeight: _w8, fontSize: 13, height: 1.2, letterSpacing: .3, color: fg)),
+            Text(text, style: _t(13, fg, _w7, 1.2)),
             Alignment.center,
           ),
         ),
@@ -845,7 +848,7 @@ class _Flash extends StatelessWidget {
           boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 12, offset: Offset(0, 4))],
         ),
         child: Text(text,
-            textAlign: TextAlign.center, style: TextStyle(fontWeight: _w9, fontSize: 15, color: fg)),
+            textAlign: TextAlign.center, style: TextStyle(fontWeight: _w8, fontSize: 15, color: fg)),
       );
     }
     return AnimatedSwitcher(
@@ -901,6 +904,7 @@ class PlanCards extends StatelessWidget {
               : (bowling ? bowlPlanEffects : batPlanEffects)[k]!,
           icon: (bowling ? bowlPlanIcons : batPlanIcons)[k]!,
           accent: bowling ? p.red : p.green,
+          tint: bowling ? p.bowlSel : p.batSel,
           size: size,
           height: _card(size, bowling) * largeText(context),
           upright: bowling,
@@ -932,6 +936,9 @@ class _PlanCard extends StatelessWidget {
   final String name, effect;
   final IconData icon;
   final Color accent;
+
+  /// The card's colour when it is picked.
+  final Color tint;
   final PlaySize size;
   final double height;
 
@@ -944,6 +951,7 @@ class _PlanCard extends StatelessWidget {
     required this.effect,
     required this.icon,
     required this.accent,
+    required this.tint,
     required this.size,
     required this.height,
     required this.upright,
@@ -958,9 +966,9 @@ class _PlanCard extends StatelessWidget {
     final align = upright ? Alignment.center : Alignment.centerLeft;
     final mark = Icon(icon, size: 24, color: selected ? accent : p.text.withValues(alpha: .85));
     final words = [
-      _fit(Text(name, style: _t(size.text(15), p.text, _w8, 1.15)), align),
+      _fit(Text(name, style: _t(size.text(15), p.text, _w7, 1.15)), align),
       const SizedBox(height: 1),
-      _fit(Text(effect, style: _t(size.text(12), p.muted, FontWeight.w500, 1.2)), align),
+      _fit(Text(effect, style: _t(size.text(12), p.muted, _w5, 1.2)), align),
     ];
     return Stack(
       clipBehavior: Clip.none,
@@ -970,7 +978,7 @@ class _PlanCard extends StatelessWidget {
             button: true,
             selected: selected,
             child: Material(
-              color: selected ? onPanel(p, accent, .24) : p.panel2,
+              color: selected ? tint : p.panel2,
               clipBehavior: Clip.antiAlias,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -1024,7 +1032,7 @@ class _PlanCard extends StatelessWidget {
                   decoration: BoxDecoration(color: p.lime, borderRadius: BorderRadius.circular(5)),
                   // it has to stay in the gap over the card
                   child: Text('BEST NOW',
-                      textScaler: TextScaler.noScaling, style: _t(11, p.bg, _w9, size.short ? 1 : 1.1)),
+                      textScaler: TextScaler.noScaling, style: _t(11, p.onLime, _w8, size.short ? 1 : 1.1)),
                 ),
               ),
             ),
@@ -1137,7 +1145,7 @@ class _PlayPanelState extends State<PlayPanel> {
   Widget _heading(BuildContext context, String text, {Widget? right, Color? color}) => SizedBox(
         height: 18 * largeText(context),
         child: _Ends(
-          left: Text(text, style: _t(size.text(14), color ?? context.pal.text, _w8, 1.2)),
+          left: Text(text, style: _t(size.text(14), color ?? context.pal.text, _w7, 1.2)),
           right: right ?? const SizedBox.shrink(),
         ),
       );
@@ -1176,7 +1184,7 @@ class _PlayPanelState extends State<PlayPanel> {
             : Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(Icons.timer_outlined, size: 18, color: clock),
                 const SizedBox(width: 5),
-                Text('$left second${left == 1 ? '' : 's'}', style: _t(size.text(14), clock, _w8, 1.2)),
+                Text('$left second${left == 1 ? '' : 's'}', style: _t(size.text(14), clock, _w7, 1.2)),
               ]),
       ),
       Stack(
@@ -1233,7 +1241,7 @@ class _PlayPanelState extends State<PlayPanel> {
             borderRadius: BorderRadius.circular(12),
             side: main ? BorderSide.none : BorderSide(color: p.line),
           ),
-          textStyle: main ? _t(17, fg, _w8) : _t(size.text(15), fg, _w7),
+          textStyle: main ? _t(17, fg, _w7) : _t(size.text(15), fg, _w7),
         ),
         child: _fit(
           Row(mainAxisSize: MainAxisSize.min, children: [
@@ -1299,7 +1307,7 @@ class _PlayPanelState extends State<PlayPanel> {
     final plan = g.userBowling ? over?.bowlPlan ?? g.selBowlPlan : over?.batPlan ?? g.batPlanNow;
     return [
       _heading(context, 'Over $_over in play',
-          right: Text('You: ${planNames(plan)}', style: _t(size.text(13), p.muted, _w4, 1.2))),
+          right: Text('You: ${planNames(plan)}', style: _t(size.text(13), p.muted, _w5, 1.2))),
       _BallNow(g, size, height: _middle(context)),
       _wide(p, 'Skip to the end of the over', g.canSkip ? g.skipOver : null, icon: Icons.skip_next_rounded),
     ];
@@ -1325,7 +1333,7 @@ class _PlayPanelState extends State<PlayPanel> {
   List<Widget> _auto(BuildContext context) => [
         _heading(context, 'Autoplay',
             right: Text('Over $_over of ${g.match!.maxOvers}',
-                style: _t(size.text(13), context.pal.muted, _w4, 1.2))),
+                style: _t(size.text(13), context.pal.muted, _w5, 1.2))),
         // it pauses at a wicket, long enough to read who is out
         if (g.match!.waitBat)
           _BallNow(g, size, height: _middle(context))
@@ -1394,7 +1402,7 @@ class _BallNow extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Flexible(child: _fit(Text(what, style: _t(size.text(36), p.text, _w9, 1.1)))),
+                  Flexible(child: _fit(Text(what, style: _fig(size.text(40), p.text, size.text(40))))),
                   const SizedBox(height: 3),
                   _fit(Text(who, style: _t(size.text(15), p.text, _w7))),
                   const SizedBox(height: 2),
@@ -1438,7 +1446,7 @@ class _Bouncing extends StatelessWidget {
                 Semantics(liveRegion: true, child: Text(title, style: _t(size.text(16), p.text, _w7, 1.3))),
                 if (detail != null) ...[
                   const SizedBox(height: 5),
-                  Text(detail!, style: _t(size.text(14), p.muted, _w4, 1.3)),
+                  Text(detail!, style: _t(size.text(14), p.muted, _w5, 1.3)),
                 ],
               ],
             ),

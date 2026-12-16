@@ -38,3 +38,10 @@ flutter:
     - assets/tournament_prices.json
     - assets/sounds/
     - assets/icon/app_icon_256.png
+  fonts: # Reddit Sans, SIL Open Font License (assets/fonts/OFL.txt); each file has every weight
+    - family: RedditSans
+      fonts:
+        - asset: assets/fonts/RedditSans.ttf
+    - family: RedditSansCondensed
+      fonts:
+        - asset: assets/fonts/RedditSansCondensed.ttf

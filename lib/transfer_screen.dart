@@ -450,7 +450,7 @@ class _ActionBtn extends StatelessWidget {
           disabledBackgroundColor: p.panel2,
           disabledForegroundColor: p.muted,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+          textStyle: const TextStyle(fontFamily: textFont, fontWeight: FontWeight.w800, fontSize: 12.5),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

@@ -131,7 +131,7 @@ class _BandDialog extends StatelessWidget {
           minimumSize: const Size(0, 46),
           padding: const EdgeInsets.symmetric(horizontal: 10),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: side ?? BorderSide.none),
-          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          textStyle: const TextStyle(fontFamily: textFont, fontSize: 15, fontWeight: FontWeight.w700),
         ),
         // shrinks rather than cuts a long label
         child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1)),

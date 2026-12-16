@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'settings.dart';
+import 'theme.dart';
 
 // The batter at the foot of the home page: a right-hander seen from behind the stumps. Tap the grass and he
 // plays the shot that sends the ball that way: up for a straight drive, up and right for a cover drive,
@@ -443,7 +444,7 @@ class _BatterPainter extends CustomPainter {
 
   void _text(Canvas canvas, String s, Offset c, double size, Color color, FontWeight weight) {
     final tp = TextPainter(
-      text: TextSpan(text: s, style: TextStyle(fontSize: size, color: color, fontWeight: weight)),
+      text: TextSpan(text: s, style: TextStyle(fontFamily: textFont, fontSize: size, color: color, fontWeight: weight)),
       textDirection: TextDirection.ltr,
     )..layout();
     final x = c.dx.clamp(tp.width / 2 + 6, lay.size.width - tp.width / 2 - 6);
@@ -570,7 +571,7 @@ class _BatterPainter extends CustomPainter {
       final tp = TextPainter(
         text: TextSpan(
             text: '$_sessionNumber',
-            style: TextStyle(fontSize: 7.2 * w, fontWeight: FontWeight.w800, color: kit.number, height: 1)),
+            style: TextStyle(fontFamily: textFont, fontSize: 7.2 * w, fontWeight: FontWeight.w800, color: kit.number, height: 1)),
         textDirection: TextDirection.ltr,
       )..layout();
       canvas.save();

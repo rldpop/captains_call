@@ -7,26 +7,18 @@ import 'package:captains_call/theme.dart';
 import 'package:captains_call/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'real_fonts.dart';
 
 /// Set to a folder to save a picture of each screen there (`--dart-define=SHOTS=...`).
 const _shots = String.fromEnvironment('SHOTS');
-const _fonts = String.fromEnvironment('FONTS');
 
 void main() {
   final key = GlobalKey();
 
   setUpAll(() async {
-    if (_fonts.isEmpty) return;
-    Future<ByteData> read(String f) async => ByteData.sublistView(File('$_fonts/$f').readAsBytesSync());
-    await (FontLoader('Roboto')
-          ..addFont(read('roboto-regular.ttf'))
-          ..addFont(read('roboto-medium.ttf'))
-          ..addFont(read('roboto-bold.ttf'))
-          ..addFont(read('roboto-black.ttf')))
-        .load();
-    await (FontLoader('MaterialIcons')..addFont(read('materialicons-regular.otf'))).load();
+    if (_shots.isNotEmpty) await loadRealFonts();
   });
 
   const report = CaptainReport([
