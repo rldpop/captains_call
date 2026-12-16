@@ -75,20 +75,6 @@ const eras = [
 ];
 const defaultEra = 2;
 
-/// A finished over on one short line: "5 runs · 0 wkts · balanced v attack" (batting plan v bowling plan).
-String overSummaryLine(int runs, int wickets, String batPlan, String bowlPlan) {
-  final bowl = bowlPlan.replaceAll('attacking', 'attack').replaceAll('yorker', 'yorkers');
-  return '$runs run${runs == 1 ? '' : 's'} · $wickets wkt${wickets == 1 ? '' : 's'} · $batPlan v $bowl';
-}
-
-final _serverSummary = RegExp(r'^(\d+) runs · (\d+) wicket\(s\) · (.+) batting · (.+) bowling$');
-
-/// The server's longer over summary (`match.ts`) as [overSummaryLine]; any other text is kept as it is.
-String shortOverSummary(String s) {
-  final x = _serverSummary.firstMatch(s);
-  return x == null ? s : overSummaryLine(int.parse(x[1]!), int.parse(x[2]!), x[3]!, x[4]!);
-}
-
 class GameController extends ChangeNotifier {
   GameController({required this.eraWorlds, required this.onlineWorld, World? clubWorld, World? tourWorld})
       : clubWorld = clubWorld ?? onlineWorld,
@@ -227,7 +213,7 @@ class GameController extends ChangeNotifier {
     final key = '${match?.innings ?? 0}|${e.batter}';
     if (mark < 50 || mark <= (_msSeen[key] ?? 0)) return;
     _msSeen[key] = mark; // always record, so autoplay can't cause a late/wrong popup
-    if (autoOn) return;
+    if (autoOn || _skip) return;
     final m = Milestone(e.batter, mark, runs, balls, fours, sixes);
     _msT?.cancel();
     // after the ball's own banner; the over waits for the card ([pauseAfter])
@@ -279,9 +265,12 @@ class GameController extends ChangeNotifier {
   String? replanBatter;
   Completer<String>? _replanC;
   String selBatPlan = 'balanced', selBowlPlan = 'attacking';
+
+  /// The balls bowled so far in the over in play, or those of the last over; none before an innings' first ball.
   List<BallEvent> shownBalls = [];
-  String ballsNote = 'Ball-by-ball results will appear here.';
-  String overLabel = 'No deliveries yet', overSummary = '', gameMsg = '';
+
+  /// Something the match screen doesn't show by itself, such as an error; '' most of the time.
+  String gameMsg = '';
   String? flashText;
   String flashKind = '';
   // Fires full-screen ball effects (six ball+banners / wicket stumps). Bump seq to replay.
@@ -303,6 +292,46 @@ class GameController extends ChangeNotifier {
 
   void _n() => notifyListeners();
   Future<void> _wait(int ms) => Future<void>.delayed(Duration(milliseconds: ms));
+
+  // ---- skipping to the end of the over ----
+  bool _skip = false; // the rest of the over comes at once: no pauses, banners or sounds
+  Completer<void>? _gap;
+  Timer? _gapT;
+
+  /// The pause after a ball, which [skipOver] cuts short.
+  Future<void> _ballGap(int ms) {
+    if (_skip) return Future<void>.value();
+    final c = _gap = Completer<void>();
+    _gapT = Timer(Duration(milliseconds: ms), c.complete);
+    return c.future;
+  }
+
+  void _endGap() {
+    _gapT?.cancel();
+    final c = _gap;
+    _gap = null;
+    if (c != null && !c.isCompleted) c.complete();
+  }
+
+  /// Not in autoplay, which is fast already, nor while a picker waits for an answer.
+  bool get canSkip => overInPlay && !autoOn && !_skip && batterOpts == null && replanBatter == null;
+
+  /// Shows the rest of the over at once. A wicket that needs your next batter or a new plan still stops it, and
+  /// the balls after that come at the usual speed.
+  void skipOver() {
+    if (!canSkip) return;
+    _skip = true;
+    // whatever the last ball started ends too: its banner, the stumps and a milestone card
+    _flashT?.cancel();
+    flashText = null;
+    fxKind = '';
+    fxSeq++;
+    _msT?.cancel();
+    milestone = null;
+    msSeq++;
+    _endGap();
+    _n();
+  }
 
   // ===================== lobby =====================
   void setOvers(int v) {
@@ -794,9 +823,6 @@ class GameController extends ChangeNotifier {
     replanBatter = null;
     batterOpts = null;
     shownBalls = [];
-    ballsNote = 'Ball-by-ball results will appear here.';
-    overLabel = 'No deliveries yet';
-    overSummary = '';
     phase = AppPhase.squad;
     _n();
     _sub = Backend.ccStream(id).listen(
@@ -913,10 +939,9 @@ class GameController extends ChangeNotifier {
           tossPopupMsg = '$oppName chose to ${d['tossChoice']} first.';
         }
       }
-      if (chunk.isNotEmpty) {
+      // at the start of the second innings the last balls are still the first innings' ones
+      if (chunk.isNotEmpty && (ms.inn.overHistory.isNotEmpty || _mp(gm['ctx']).isNotEmpty)) {
         shownBalls = (chunk['all'] as List? ?? []).map(_ev).toList();
-        overLabel = (chunk['label'] ?? '').toString();
-        overSummary = shortOverSummary((chunk['summary'] ?? '').toString());
       }
     } else if (seq > _seenSeq && chunk.isNotEmpty) {
       await _animate(chunk, gen); // replay the over on the old scoreboard, then show the new one
@@ -924,9 +949,6 @@ class GameController extends ChangeNotifier {
       if (ms.innings != _seenInnings) {
         if (!ms.done && ms.finished.isNotEmpty) inningsBreak = InningsBreak.of(ms);
         shownBalls = [];
-        ballsNote = 'Second innings started.';
-        overSummary = '';
-        overLabel = 'No deliveries yet';
       }
     }
     _seenSeq = seq;
@@ -978,7 +1000,6 @@ class GameController extends ChangeNotifier {
       final nb = (aw['batter'] ?? ms.inn.striker).toString();
       if (mine) {
         replanBatter = nb;
-        gameMsg = 'New batter: $nb. Keep your bowling plan or change it.';
       } else {
         syncMsg = '$oppName is choosing a bowling plan for $nb…';
       }
@@ -995,15 +1016,17 @@ class GameController extends ChangeNotifier {
         }
       } else if (userBowling) {
         // the bowling side goes first; once it has, the batting side sees the bowler and locks last
-        if (!mine) syncMsg = 'Bowler and plan locked. $oppName is choosing a batting approach…';
+        if (!mine) {
+          syncMsg = 'Bowler and plan locked. $oppName is choosing a batting approach…';
+          final b = (aw['bowler'] ?? '').toString(); // the server's pick, if your time ran out
+          if (b.isNotEmpty) selBowler = b;
+        }
       } else if (mine) {
         oppBowler = (aw['bowler'] ?? '').toString();
-        gameMsg = '$oppName has picked ${oppBowler!} to bowl. Choose your batting approach.';
       } else {
         syncMsg = '$oppName is choosing the bowler…';
       }
     }
-    if (syncMsg != null) gameMsg = syncMsg!;
     _noteTimeout(d);
     final myTurn = !ms.done &&
         (((type == 'openers' || type == 'batter' || type == 'replan') && mine) ||
@@ -1252,15 +1275,13 @@ class GameController extends ChangeNotifier {
   /// Replays the balls the server just played, using the same flashes as vs System.
   Future<void> _animate(Map<String, dynamic> chunk, int gen) async {
     _animating = true;
+    _skip = false;
     final all = (chunk['all'] as List? ?? []).map(_ev).toList();
     final start = _i(chunk['start']);
-    final over = _i(chunk['over']);
     final bowler = (chunk['bowler'] ?? '').toString();
-    final label = (chunk['label'] ?? '').toString();
+    midOverBowler = bowler; // the one who bowls it, whoever was selected here
     shownBalls = all.take(start).toList();
-    overLabel = label;
     gameMsg = '';
-    int legal = all.take(start).where((e) => e.legal).length;
     // Running batter totals for milestone detection (the scoreboard still shows pre-over stats here).
     final stats = match?.inn.batStats;
     final rr = <String, int>{}, bb = <String, int>{}, ff = <String, int>{}, ss = <String, int>{};
@@ -1280,22 +1301,20 @@ class GameController extends ChangeNotifier {
     _n();
     for (int i = start; i < all.length; i++) {
       final e = all[i];
-      if (e.legal) legal++;
       acc(e);
       _checkMilestone(e, rr[e.batter] ?? 0, bb[e.batter] ?? 0, ff[e.batter] ?? 0, ss[e.batter] ?? 0);
       final m = match;
       if (m != null) _replayBall(m, bowler, e);
       shownBalls = all.take(i + 1).toList();
-      overSummary = '${over - 1}.$legal  $bowler to ${e.batter} — ${ballText(e)}';
       _flashFor(e);
       _n();
-      await _wait(e.wicket ? wicketMs : pauseAfter);
+      await _ballGap(e.wicket ? wicketMs : pauseAfter);
       if (gen != _gen) {
         _animating = false;
         return;
       }
     }
-    if (chunk['overDone'] == true) overSummary = shortOverSummary((chunk['summary'] ?? '').toString());
+    _skip = false;
     _animating = false;
   }
 
@@ -1352,6 +1371,7 @@ class GameController extends ChangeNotifier {
   /// The full-screen six effect (effects.dart, kind 'six') is kept but no longer played: the pill does
   /// its job without holding up the next ball.
   void _flashFor(BallEvent e) {
+    if (_skip) return;
     if (e.outcome == 'noBall') {
       _flash('NO BALL! FREE HIT next ball', 'fhf', bannerMs);
       _buzz(e);
@@ -1534,6 +1554,8 @@ class GameController extends ChangeNotifier {
     _animating = false;
     _queue = Future<void>.value();
     _gen++;
+    _skip = false;
+    _endGap();
     autoOn = false;
     _flashT?.cancel();
     flashText = null;
@@ -1560,9 +1582,6 @@ class GameController extends ChangeNotifier {
     phase = AppPhase.lobby;
     gameMsg = '';
     shownBalls = [];
-    ballsNote = 'Ball-by-ball results will appear here.';
-    overLabel = 'No deliveries yet';
-    overSummary = '';
     _n();
   }
 
@@ -1949,9 +1968,6 @@ class GameController extends ChangeNotifier {
     );
     tossNote = '${teams[tossWinner]} won the toss and chose to $choice first.';
     shownBalls = [];
-    ballsNote = 'Ball-by-ball results will appear here.';
-    overLabel = 'No deliveries yet';
-    overSummary = '';
     gameMsg = '';
     selBatPlan = 'balanced';
     selBowlPlan = 'attacking';
@@ -2039,7 +2055,14 @@ class GameController extends ChangeNotifier {
   }
 
   bool get userBowling => match != null && match!.batTeam != 0;
-  bool get busy => match?.pending != null || syncMsg != null || _sending || _animating;
+
+  /// The balls of an over are being shown, which takes the place of the plan cards.
+  bool get overInPlay => match?.pending != null || _animating;
+
+  /// An over is under way: its balls are being shown or, online, it waits at a wicket.
+  bool get midOver => overInPlay || midOverBowler != null;
+
+  bool get busy => overInPlay || syncMsg != null || _sending;
 
   String bowlerLabel(String p) {
     final st = match!.inn.bowlStats[p];
@@ -2316,14 +2339,14 @@ class GameController extends ChangeNotifier {
         if (s.wickets >= 10 || s.legal >= m.maxOvers * 6) {
           // all out, or the innings' last ball: no one else comes in
           _n();
-          await _wait(autoOn ? d : wicketMs);
+          await _ballGap(autoOn ? d : wicketMs);
           if (gen != _gen) return;
           _finishOver(ctx);
           return;
         }
         m.waitBat = true;
         _n();
-        await _wait(wicketMs);
+        await _ballGap(wicketMs);
         if (gen != _gen) return;
         final opts = s.remaining;
         if (opts.isEmpty) {
@@ -2347,7 +2370,7 @@ class GameController extends ChangeNotifier {
         continue;
       }
       _n();
-      await _wait(pauseAfter);
+      await _ballGap(pauseAfter);
       if (gen != _gen) return;
     }
   }
@@ -2357,7 +2380,7 @@ class GameController extends ChangeNotifier {
   void _offerBatter(List<String> opts, {required bool planToo}) {
     planAfterWicket = planToo;
     batterOpts = opts;
-    gameMsg = planToo ? 'Select the incoming batter to continue this over.' : 'Select the incoming batter.';
+    _skip = false; // the rest of the over is watched, or skipped again
   }
 
   Future<String> _askBatter(List<String> opts, {required bool planToo}) async {
@@ -2413,7 +2436,7 @@ class GameController extends ChangeNotifier {
     ctx.changePlan(bat: aiChoice(false).plan);
     selBowlPlan = ctx.bowlPlan;
     replanBatter = batter;
-    gameMsg = 'New batter: $batter. Keep your bowling plan or change it.';
+    _skip = false;
     final c = Completer<String>();
     _replanC = c;
     _n();
@@ -2421,21 +2444,6 @@ class GameController extends ChangeNotifier {
     _replanC = null;
     replanBatter = null;
     ctx.changePlan(bowl: plan);
-  }
-
-  String ballText(BallEvent e) {
-    if (e.wicket) return 'OUT! ${e.how}';
-    const t = {
-      'wide': 'wide',
-      'noBall': 'no ball',
-      'dot': 'no run',
-      'one': '1 run',
-      'two': '2 runs',
-      'three': '3 runs',
-      'four': 'FOUR!',
-      'six': 'SIX!',
-    };
-    return t[e.outcome] ?? e.outcome;
   }
 
   /// The vibration that goes with a ball's flash, stronger for bigger moments: heavy for a wicket, medium
@@ -2480,8 +2488,6 @@ class GameController extends ChangeNotifier {
 
   void _showBall(BallEvent e, OverCtx ctx) {
     shownBalls = List.of(ctx.events);
-    overLabel = 'Over ${ctx.overIdx + 1} · ${ctx.bowler}';
-    overSummary = '${ctx.overIdx}.${ctx.legalThis}  ${ctx.bowler} to ${e.batter} — ${ballText(e)}';
     final bx = match?.inn.batStats[e.batter];
     if (bx != null) _checkMilestone(e, bx.runs, bx.balls, bx.fours, bx.sixes);
     _flashFor(e);
@@ -2499,10 +2505,9 @@ class GameController extends ChangeNotifier {
     final batPlan = ctx.batPlans.join(' → '), bowlPlan = ctx.bowlPlans.join(' → ');
     s.overHistory.add(OverRecord(overNo, runs, wk, ctx.bowler, batPlan, bowlPlan, ctx.events.toList()));
     shownBalls = ctx.events.toList();
-    overLabel = 'Over $overNo · ${ctx.bowler}';
-    overSummary = overSummaryLine(runs, wk, batPlan, bowlPlan);
     s.freeHit = false;
     m.pending = null;
+    _skip = false;
     m.waitBat = false;
     if (s.wickets >= 10 || s.legal >= m.maxOvers * 6 || (s.target != null && s.runs >= s.target!)) {
       _finishInnings();
@@ -2522,12 +2527,9 @@ class GameController extends ChangeNotifier {
       final second = 1 - m.firstBat;
       m.innings = 2;
       m.inn = Innings(m.xi[second], m.xi[m.firstBat], 2, s.runs + 1);
-      gameMsg = 'First innings complete. Second innings begins — target ${s.runs + 1}.';
+      gameMsg = '';
       inningsBreak = InningsBreak.of(m);
       shownBalls = [];
-      ballsNote = 'Second innings started.';
-      overSummary = '';
-      overLabel = 'No deliveries yet';
       _refreshBowler();
       _offerOpeners();
       _n();
@@ -2561,17 +2563,16 @@ class GameController extends ChangeNotifier {
   }
 
   // ===================== autoplay =====================
-  void _stopAuto(String? msg) {
-    final was = autoOn;
+  void _stopAuto([String msg = '']) {
+    if (autoOn) gameMsg = msg;
     autoOn = false;
-    if (msg != null && was) gameMsg = msg;
     _n();
   }
 
   Future<void> toggleAuto() async {
     if (isOnline) return; // autoplay is for the system match only
     if (autoOn) {
-      _stopAuto('Autoplay stopped.');
+      _stopAuto();
       return;
     }
     final m = match;
@@ -2580,7 +2581,7 @@ class GameController extends ChangeNotifier {
     _autoRunning = true;
     final inn = m.inn;
     final gen = _gen;
-    gameMsg = 'Autoplay on: playing this innings automatically…';
+    gameMsg = '';
     _n();
     int fails = 0;
     try {
@@ -2608,9 +2609,7 @@ class GameController extends ChangeNotifier {
     } finally {
       _autoRunning = false;
     }
-    if (gen == _gen && autoOn) {
-      _stopAuto(match != null && match!.done ? null : 'Innings complete — autoplay stopped.');
-    }
+    if (gen == _gen && autoOn) _stopAuto();
   }
 }
 

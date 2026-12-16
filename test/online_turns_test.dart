@@ -132,9 +132,9 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   }
 
-  testWidgets('online: the score and scorecard move ball by ball while the over replays', (tester) async {
-    final g = await online(tester, 'A');
-    await g.applyServerDoc(doc(awaiting: {'type': 'over', 'side': 'B'}));
+  /// The next document once the server has played four balls of the over: a four, a wide, a single, then the
+  /// non-striker is bowled.
+  Map<String, dynamic> fourBallsLater() {
     final striker = xiA[2], non = xiA[1], bowler = xiB[7];
     Map<String, dynamic> ball(String outcome, int runs, String batter, {bool legal = true, bool wicket = false}) => {
           'outcome': outcome,
@@ -146,7 +146,6 @@ void main() {
           'freeHit': false,
           'how': wicket ? 'b $bowler' : '',
         };
-    // The server has played four balls: a four, a wide, a single, then the non-striker is bowled.
     final next = doc(awaiting: {'type': 'batter', 'side': 'A'}, ctx: stopped(bowler, 3), legal: 12, wickets: 2);
     final game = next['game'] as Map<String, dynamic>;
     game['seq'] = 5;
@@ -164,8 +163,14 @@ void main() {
       ],
     };
     (game['inn'] as Map<String, dynamic>)['runs'] = 18;
+    return next;
+  }
 
-    final replay = g.applyServerDoc(next);
+  testWidgets('online: the score and scorecard move ball by ball while the over replays', (tester) async {
+    final g = await online(tester, 'A');
+    await g.applyServerDoc(doc(awaiting: {'type': 'over', 'side': 'B'}));
+    final striker = xiA[2], non = xiA[1], bowler = xiB[7];
+    final replay = g.applyServerDoc(fourBallsLater());
     final s = g.match!.inn;
     expect((s.runs, s.legal), (16, 10), reason: 'the four shows at once');
     expect(s.batStats[striker]!.fours, 1);
@@ -183,6 +188,48 @@ void main() {
     await leave(tester, g);
   });
 
+  testWidgets('online: Skip shows the rest of the replay at once, then what the server waits for', (tester) async {
+    final g = await online(tester, 'A');
+    await g.applyServerDoc(doc(awaiting: {'type': 'over', 'side': 'B'}));
+    await show(tester, g);
+    expect(g.canSkip, isFalse, reason: 'you are waiting for their bowler');
+    final replay = g.applyServerDoc(fourBallsLater());
+    await tester.pump();
+    expect(find.text('Waiting for Rivals'), findsNothing);
+    expect(find.text(xiB[7]), findsOneWidget, reason: 'the bowler of the over on show');
+    expect(g.flashText, 'FOUR · ${xiA[2]}');
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(g.shownBalls, hasLength(1));
+
+    await tester.tap(find.text('Skip to the end of the over'));
+    await tester.pump(); // no time passes
+    await replay;
+    expect(g.shownBalls, hasLength(4));
+    expect((g.match!.inn.runs, g.match!.inn.wickets), (18, 2));
+    expect(g.flashText, isNull);
+    expect(g.batterOpts, isNotNull, reason: 'the wicket needs your next batter');
+    expect(g.turnLeft, GameController.turnSecs, reason: 'your clock runs from here');
+    await leave(tester, g);
+  });
+
+  testWidgets('online: rejoining as the second innings starts shows none of the first innings’ balls', (tester) async {
+    final g = await online(tester, 'A');
+    final d = fourBallsLater();
+    d['awaiting'] = {'type': 'openers', 'side': 'B'};
+    final game = d['game'] as Map<String, dynamic>..remove('ctx');
+    game['innings'] = 2;
+    game['inn'] = {
+      ...game['inn'] as Map<String, dynamic>,
+      'bat': xiB, 'bowl': xiA, 'num': 2, 'target': 143, 'runs': 0, 'wickets': 0, 'legal': 0, //
+      'striker': xiB[0], 'non': xiB[1], 'used': xiB.take(2).toList(),
+    };
+    await g.applyServerDoc(d);
+    await show(tester, g);
+    expect(g.shownBalls, isEmpty);
+    expect(find.text('No balls bowled yet'), findsOneWidget);
+    await leave(tester, g);
+  });
+
   testWidgets('batting online: you wait for the bowler, then see him and lock your approach last', (tester) async {
     final g = await online(tester, 'A');
     await g.applyServerDoc(doc(awaiting: {'type': 'over', 'side': 'B'}));
@@ -193,8 +240,10 @@ void main() {
     expect(g.turnLeft, isNull, reason: 'not your turn yet');
     expect(g.busy, isTrue);
     await show(tester, g);
-    expect(find.text('Waiting for Rivals to choose the bowler…'), findsOneWidget);
-    expect(find.text('Not named yet'), findsOneWidget);
+    expect(find.text('Waiting for Rivals'), findsOneWidget);
+    expect(find.text('Rivals is choosing the bowler…'), findsOneWidget);
+    expect(find.text('Bowler not named yet'), findsOneWidget);
+    expect(find.text('Your batting plan'), findsNothing, reason: 'nothing to choose yet');
     expect(find.text(xiB[6]), findsNothing);
 
     final x = xiB[7];
@@ -204,8 +253,10 @@ void main() {
     expect(g.oppBowler, x);
     expect(g.syncMsg, isNull);
     expect(g.turnLeft, GameController.turnSecs, reason: 'your 30 seconds start once you can see him');
-    expect(g.gameMsg, contains('$x to bowl'));
-    expect(find.text(x), findsNWidgets(2), reason: 'in the batting panel and on the scoreboard');
+    expect(g.gameMsg, isEmpty, reason: 'the screen says it all');
+    expect(find.text(x), findsOneWidget);
+    expect(find.text('Your batting plan'), findsOneWidget);
+    expect(find.text('${GameController.turnSecs} seconds'), findsOneWidget);
     expect(find.textContaining('Waiting for Rivals'), findsNothing);
 
     g.setBatPlan('aggressive');
@@ -294,6 +345,27 @@ void main() {
     expectCall('ccReplan', {'matchId': 'm1', 'plan': 'contain'});
     expect(g.replanBatter, isNull);
     expect(find.text('New batter in'), findsNothing);
+    await leave(tester, g);
+  });
+
+  testWidgets('bowling online: a bowler tapped after the clock has picked one doesn’t show in his place', (tester) async {
+    final g = await online(tester, 'B');
+    await g.applyServerDoc(doc(awaiting: {'type': 'over', 'side': 'B'}));
+    await show(tester, g);
+    await tester.tap(find.text('Change bowler'));
+    await tester.pumpAndSettle();
+    final locked = g.eligible.last, other = g.eligible.first;
+    await g.applyServerDoc(doc(
+        awaiting: {'type': 'over', 'side': 'A', 'bowler': locked}, waiting: {'bat': false, 'bowl': true}));
+    await tester.pump();
+    await tester.tap(find.byWidgetPredicate((w) => w is BowlCard && w.name == other));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100)); // the list closes; the ball in the panel keeps bouncing
+    }
+    expect(find.byType(BowlCard), findsNothing);
+    expect(g.bowlerNow, locked);
+    expect(find.text(locked), findsOneWidget);
+    expect(find.text(other), findsNothing);
     await leave(tester, g);
   });
 

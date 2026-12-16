@@ -33,8 +33,11 @@ class _MilestonePopupState extends State<MilestonePopup> with SingleTickerProvid
     if (widget.seq == _seen) return;
     _seen = widget.seq;
     final d = widget.data;
-    if (d == null) return;
     _m = d;
+    if (d == null) {
+      _c.stop(); // the rest of the over was skipped
+      return;
+    }
     _pieces = _makePieces(d.mark >= 100 ? 36 : 24, widget.seq);
     if (AppSettings.instance.vibrate) HapticFeedback.lightImpact();
     _calm = AppSettings.calm(context);

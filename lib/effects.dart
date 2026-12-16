@@ -10,7 +10,8 @@ const wicketFxMs = 1700;
 ///   'six'  -> the ball flies off the top of the screen, then SIX banners sweep in (1s). Not played at
 ///             present: a six shows the slim SIX pill instead (GameController._flashFor).
 ///   'wkt'  -> ball hits the stumps, stumps & bails fly apart
-/// Any other kind is ignored. Touches pass through to [child] (IgnorePointer).
+/// Any other kind plays nothing and ends one that is running (the rest of the over was skipped). Touches pass
+/// through to [child] (IgnorePointer).
 class BallEffects extends StatefulWidget {
   final int seq;
   final String kind;
@@ -32,7 +33,10 @@ class _BallEffectsState extends State<BallEffects> with SingleTickerProviderStat
     super.didUpdateWidget(old);
     if (widget.seq == _seen) return;
     _seen = widget.seq;
-    if (widget.kind != 'six' && widget.kind != 'wkt') return;
+    if (widget.kind != 'six' && widget.kind != 'wkt') {
+      _c.stop(); // the build that follows takes it off the screen
+      return;
+    }
     if (AppSettings.calm(context)) return; // Settings → Reduced animations, or the phone's own setting
     _kind = widget.kind;
     if (_kind == 'six') _drift = math.Random(_seen).nextDouble() * 2 - 1;

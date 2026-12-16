@@ -76,7 +76,8 @@ final _topics = [
     'Powerplay: the first 30% of the overs (overs 1–6 of a T20). Then the middle overs, and the death: '
         'the last 20% (overs 17–20).',
     'Plans work differently in each phase: yorkers are best at the death, attacking bowling in the powerplay, '
-        'and rotating the strike or containing runs in the middle overs. Aggressive batting pays most at the death.',
+        'and rotating the strike or containing runs in the middle overs. Aggressive batting pays most at the death. '
+        'BEST NOW marks the plan that suits the current phase best.',
   ]),
   const _Topic('🏟️', 'Stadiums', [
     'Each stadium shows its average first-innings score and a tag: Batting (high-scoring), '
@@ -88,8 +89,12 @@ final _topics = [
     'A player who loses connection for a minute forfeits the match.',
   ]),
   const _Topic('💡', 'Tips', [
-    'Against the System, Autoplay ⏩ keeps playing overs with automatic choices; tap Stop to take over again.',
-    'Tap 📋 at the top of the match screen for the full scorecard. ⋮ starts a new match (or leaves an online one).',
+    'In a match, the bars under the score are the runs of each over, and a red dot is a wicket. The bat and the lime '
+        'bar mark the batter on strike. Tap a player for their full record.',
+    'Skip shows the rest of an over at once. It still stops at a wicket when you have a choice to make.',
+    'Against the System, Auto plays the rest of the innings for you and picks every plan and bowler. It asks first, '
+        'and Stop autoplay lets you take over again.',
+    'Tap Scorecard at the top of the match screen for the full scorecard. ⋮ starts a new match (or leaves an online one).',
   ]),
 ];
 

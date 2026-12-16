@@ -69,6 +69,13 @@ void main() {
     return g;
   }
 
+  Future<void> openBowlers(WidgetTester tester) async {
+    await tester.ensureVisible(find.text('Change bowler')); // under the panel on the small phone
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Change bowler'));
+    await tester.pumpAndSettle();
+  }
+
   for (final (label, dark, size) in [
     ('dark', true, const Size(360, 740)),
     ('light', false, const Size(360, 740)),
@@ -81,8 +88,7 @@ void main() {
         ..balls = 12
         ..wickets = 1
         ..runs = 21;
-      tester.widget<OutlinedButton>(find.byType(OutlinedButton).first).onPressed!();
-      await tester.pumpAndSettle();
+      await openBowlers(tester);
       final card = find.byWidgetPredicate((w) => w is BowlCard && w.name == b);
       Finder on(String t) => find.descendant(of: card, matching: find.textContaining(t));
       for (final t in ['Powerplay', 'Middle', 'Death']) {
@@ -166,11 +172,6 @@ void main() {
   ]) {
     testWidgets('bowler picker at the death of a chase: only the death is left, and what they need ($label)',
         (tester) async {
-      if (_fonts.isEmpty) {
-        // the test font's letters are full squares, too wide for a 139/5 on the scoreboard behind the popup
-        tester.platformDispatcher.textScaleFactorTestValue = .8;
-        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      }
       final g = await start(tester, bat: true, dark: dark, size: size);
       g.confirmOpeners();
       final m = g.match!;
@@ -183,8 +184,7 @@ void main() {
       g.setBowler(g.eligible.first);
       g.notifyListeners();
       await tester.pump();
-      tester.widget<OutlinedButton>(find.byType(OutlinedButton).first).onPressed!();
-      await tester.pumpAndSettle();
+      await openBowlers(tester);
       expect(find.text('139/5 16.0 ov'), findsOneWidget);
       expect(find.text('Over 17 of 20'), findsOneWidget);
       expect(find.text('42 off 24'), findsOneWidget);

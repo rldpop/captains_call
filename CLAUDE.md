@@ -215,8 +215,8 @@ spare) or a tie. There is no Super Over.
   purse. Some randomness makes it change from match to match.
 - **Bowling:** the eligible bowler with the best economy for the phase, with a little noise. Plans: Attack
   70% of the time in the powerplay, Contain or Attack evenly in the middle overs, Yorkers 60% of the time
-  at the death. It names the bowler as soon as the previous over ends, and the player's batting panel shows
-  him with his economy and strike rate for the phase. It picks the plan when the over starts.
+  at the death. It names the bowler as soon as the previous over ends, and the match screen shows him with his
+  economy and strike rate for the phase. It picks the plan when the over starts.
 - **Batting first:** Aggressive 40% of the time in the powerplay and 60% at the death, Rotate strike 30% of
   the time in the middle overs, Balanced otherwise.
 - **Chasing:** Aggressive when it needs more than 11 an over, Rotate strike when it needs under 6.5, and
@@ -226,7 +226,8 @@ spare) or a tie. There is no Super Over.
   as it sends in the next batter; when bowling, once it has seen the player's new batter.
 - **Toss:** it bats or bowls at random.
 - **Autoplay** is available in matches against the System only. It plays the rest of the current innings
-  with the System's logic for both sides, until the innings ends or the player taps Stop.
+  with the System's logic for both sides, until the innings ends or the player taps *Stop autoplay*. The *Auto* button
+  asks before it starts.
 
 ## My Club and the Transfer Market
 
@@ -308,22 +309,38 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   before it is plain green, so the logo never shows alone. `tool/make_icons.py` draws the app icons. The home page shows the title with a
   gold C, with no logo.
 - A coin-flip animation for the toss, shown whoever wins.
-- During a match a solid strip at the top says *YOU'RE BATTING* (green, bat) or *YOU'RE BOWLING* (red,
-  ball) with the over number, the scorecard button and the match menu, and stays put while the match
-  scrolls. The scoreboard and the play panel's top edge take the same colour (`_RoleBanner` in
-  `lib/game_screen.dart`). The row with both team names shows only after the result.
-- Against the System the match screen fits without scrolling on phones from 360 × 740 up. Keep it that way: check new rows
-  against a chase while batting, the tallest case.
-- The scoreboard is a solid card (the ground doesn't show through) with the batters and the bowler in
-  square, ruled tables like a TV scorecard: R, B, 4s, 6s and SR for the two batters (the striker marked
-  `*` with a lime bar), the partnership, then O, R, W and Eco for this over's bowler (`_StatTable` in
-  `lib/game_screen.dart`). The batting side, the innings and the run rate
-  sit beside the score. It shows no par or projected score; in the chase a lime strip leads with
-  *TARGET*, then the runs needed, the balls left and the required rate.
-- The batting approach cards (in the play panel and after a wicket) show a few words on what each plan
-  does, and tag the plan that works above full strength in this phase BEST NOW (`planBestIn` in
-  `lib/widgets.dart`, from `planStrength`). The powerplay has no BEST NOW, since no batting plan is
-  above full strength there. In the play panel the label also names the phase.
+- During a match a strip at the top says *YOU'RE BATTING* (green, bat) or *YOU'RE BOWLING* (red, ball), with the
+  *Scorecard* button and the match menu, and stays put while the match scrolls. The score card's border and the top
+  edge of the panel with the plans take the same colour (`_RoleBanner` in `lib/game_screen.dart`). The row with both
+  team names shows only after the result.
+- The match screen fits without scrolling on phones from 360 × 740 up, also with a three-button bar at the bottom.
+  Keep it that way: `test/play_screen_test.dart` checks it. `PlaySize` picks one of four sizes of text and rows from the
+  phone's height. The tallest case is batting in a chase with a tail-ender in, when Shield tail adds a row of plan
+  cards.
+- What the match screen shows while an innings is on is in `lib/play_widgets.dart`:
+  - **Score card** (`ScoreCard`): the score, the overs and the run rate; beside it the batting side or, in a chase,
+    *Need 68 off 48* with the target and the required rate; a small bar for every over's runs, with a red dot for each
+    wicket; then the phase with its overs left, and the partnership. It shows no par or projected score. The over
+    number is on the *Play over 13* button.
+  - **Players card** (`PlayersCard`): a row each for the two batters and the bowler, with today's runs and balls (the
+    bowler's wickets/runs and overs) in large figures and, under the name, his record in this phase (SR and Avg, or
+    Eco and SR). The two batters look the same: a small bat and a lime bar mark who is on strike, and nothing else
+    differs. Neither moves when the strike changes (`atCrease`). 4s and 6s are only on the scorecard page. A tap on a
+    row opens the player's record. When bowling, a *Change bowler* row also says how many of his overs he has bowled.
+  - **Over card** (`OverCard`): the over's balls spread evenly on one row; with wides or no-balls they shrink just
+    enough to stay on it. The heading sums up the last over and names the plan the other side used in it (*Last over
+    14 runs*, *They bowled Attack*). On phones with room to spare, the overs before it are listed below.
+  - **Panel** (`PlayPanel`): four views of one height, so the cards above never move. Before an over, the plan cards
+    with *Play over 13* and a small *Auto* button (not online). While the over runs, the last ball in large type and
+    *Skip to the end of the over*. Online, who you are waiting for. In autoplay, *Stop autoplay*. The online clock runs
+    in the panel's heading, with a thin bar under it, and covers nothing. A tap just after the view changes is
+    ignored, so that a double tap can't press the next button.
+- *Skip to the end of the over* (`skipOver` in `lib/controller.dart`) shows the rest of the over at once, without
+  banners or sounds. A wicket that needs the player's choice still stops it. Online it only cuts the replay on that
+  phone.
+- The plan cards (in the panel, and smaller in the popups after a wicket) say in a few words what each plan does, and
+  tag the one that works above full strength in this phase BEST NOW (`planBestIn` in `lib/widgets.dart`, from
+  `planStrength`). In the powerplay no batting plan is above full strength, so none is tagged.
 - The bowler, openers, next batter and *New batter in* popups share one card (`_PhaseCard` in
   `lib/widgets.dart`, used by `BowlCard` and `BatCard`): an initials avatar, the name and the bowling style or
   batting hand, then a tile for the current phase (solid green) and each one still to come. Phases already
@@ -340,15 +357,11 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
 - The bowler, next batter and *New batter in* popups start with the score, the over and its phase and, in a
   chase, the runs needed (`_MatchLine`). After a wicket, a red box says who is out, how and for how many
   (`_WicketBox`), and the next batter popup names the batter at the other end.
-- The last-over card shows the over's balls at 36 px and spread evenly across one row; with wides
-  or no-balls they shrink just enough to stay on the row. One line under them sums up the over (*5 runs · 0 wkts ·
-  balanced v attack*), or the latest ball; it hides when the screen would otherwise scroll (`_LiveBody` in
-  `lib/game_screen.dart`).
-- Each ball flashes its result. A four or a six shows a slim pill above the over (*FOUR · name* in blue,
-  *SIX · name* in gold), not shown in autoplay. A wicket shows a WICKET! banner, scatters the stumps and
-  shakes the screen, and a no-ball shows NO BALL! FREE HIT. The phone vibrates lightly. Every banner and
-  effect ends before the next ball (`_flashFor` and `pauseAfter` in `lib/controller.dart`). The old
-  full-screen six effect is still in `lib/effects.dart` but is not played.
+- A four, a six, a wicket and a no-ball each show a slim pill in the gap above the over card, where it hides no
+  figures (*FOUR · name* in blue, *SIX · name* in gold, both not in autoplay, *WICKET!* and *NO BALL! FREE HIT*). A
+  wicket also scatters the stumps and shakes the screen. The phone vibrates lightly. Every banner and effect ends
+  before the next ball (`_flashFor` and `pauseAfter` in `lib/controller.dart`). The old full-screen six effect is
+  still in `lib/effects.dart` but is not played.
 - Batters who reach 50, 100, 150 and so on get a milestone card with confetti. The over waits for it.
 - Player cards show an initials avatar in team colours and a country flag. Stadium cards show photos of the grounds.
 - The full scorecard is one tap away during a match: batting, extras, fall of wickets and bowling figures.

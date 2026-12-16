@@ -1,0 +1,387 @@
+// The match screen while an innings is on (lib/play_widgets.dart): it fits the phones it has to, nothing moves as an
+// over starts and ends, the batters keep their places, an over can be skipped, and autoplay asks first.
+import 'package:captains_call/controller.dart';
+import 'package:captains_call/game_screen.dart';
+import 'package:captains_call/match_model.dart';
+import 'package:captains_call/play_widgets.dart';
+import 'package:captains_call/theme.dart';
+import 'package:captains_call/widgets.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'club_world.dart';
+import 'real_fonts.dart';
+
+void main() {
+  final worlds = loadEraWorlds();
+  final clubWorld = loadClubWorld();
+  setUpAll(loadRealFonts);
+
+  /// A 20-over match vs the System with the toss done and the openers in: you bat first when [bat].
+  GameController start({required bool bat}) {
+    final g = GameController(eraWorlds: worlds, onlineWorld: clubWorld, clubWorld: clubWorld)..setOvers(20);
+    g.startVsSystem();
+    g.autoFill();
+    g.lockSquad();
+    g.tossWinner = 0;
+    g.chooseToss(bat ? 'bat' : 'bowl');
+    if (g.openersOpen) g.confirmOpeners();
+    return g;
+  }
+
+  BallEvent ball(String outcome, String desc, int runs, String batter) => BallEvent(
+      outcome: outcome,
+      desc: desc,
+      runs: runs,
+      legal: true,
+      wicket: outcome == 'wicket',
+      batter: batter,
+      freeHit: false,
+      how: '');
+
+  /// Twelve overs into a chase of 172, which is the fullest the screen gets: yours when [bat], theirs when not. With
+  /// [tail] a tail-ender is in, so Shield tail is on offer too.
+  GameController chase({required bool bat, bool tail = false}) {
+    final g = start(bat: !bat);
+    final m = g.match!;
+    m.innings = 2;
+    final xi = m.xi[bat ? 0 : 1].toList();
+    if (!xi.any(g.world.isTail)) {
+      // now and then Auto-fill finds eleven who can all bat
+      xi[10] = g.world.pmap.keys.firstWhere((n) => g.world.isTail(n) && !m.xi.any((x) => x.contains(n)));
+    }
+    final s = m.inn = Innings(xi, m.xi[bat ? 1 : 0].toList(), 2, 172);
+    final out = s.bat.take(3).toList();
+    final striker = s.bat.skip(3).firstWhere((n) => !g.world.isTail(n));
+    final non = s.bat.lastWhere((n) => n != striker && g.world.isTail(n) == tail);
+    s
+      ..runs = 104
+      ..wickets = 3
+      ..legal = 72
+      ..striker = striker
+      ..non = non
+      ..used = [...out, striker, non]
+      ..fow.addAll(['16-1 (${out[0]}, 2.2 ov)', '53-2 (${out[1]}, 6.4 ov)', '76-3 (${out[2]}, 9.4 ov)']);
+    s.batStats[striker]!
+      ..runs = 47
+      ..balls = 31;
+    s.batStats[non]!
+      ..runs = 22
+      ..balls = 18;
+    final over = [
+      ball('one', '1', 1, non),
+      ball('four', '4', 4, striker),
+      ball('dot', '·', 0, striker),
+      ball('two', '2', 2, striker),
+      ball('six', '6', 6, striker),
+      ball('one', '1', 1, striker),
+    ];
+    final bowlers = s.bowl.where(g.world.canBowl).toList();
+    for (final (i, (runs, wickets)) in const [
+      (7, 0), (11, 0), (5, 1), (9, 0), (13, 0), (8, 0), (4, 1), (7, 0), (9, 0), (6, 1), (11, 0), (14, 0), //
+    ].indexed) {
+      s.overHistory.add(OverRecord(i + 1, runs, wickets, bowlers[i % 5], 'balanced', 'attacking', over));
+    }
+    g.shownBalls = over;
+    g.eligible = g.world.bestBowlers(bowlers, g.curPhase);
+    g.oppBowler = bat ? g.eligible.first : null;
+    g.setBowler(g.eligible.first);
+    return g;
+  }
+
+  /// Three balls into the next over.
+  void startOver(GameController g) {
+    final s = g.match!.inn;
+    g.match!.pending = OverCtx(
+        bowler: g.bowlerNow!,
+        batPlan: 'balanced',
+        bowlPlan: 'attacking',
+        phase: g.curPhase,
+        runsBefore: s.runs,
+        wkBefore: s.wickets,
+        overIdx: 12)
+      ..legalThis = 3;
+    g.shownBalls = g.shownBalls.take(3).toList();
+  }
+
+  Future<void> show(WidgetTester tester, GameController g,
+      {Size size = const Size(360, 740), double top = 28, double bottom = 16}) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = FakeViewPadding(top: top, bottom: bottom);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(GameScope(
+      controller: g,
+      child: MaterialApp(theme: buildTheme(true), home: const GameScreen()),
+    ));
+    await tester.pump(); // the earlier overs are listed once the room for them is known
+  }
+
+  /// Leaves the match in play.
+  Future<void> leave(WidgetTester tester, GameController g) async {
+    g.match?.pending = null;
+    await tester.pumpWidget(const SizedBox());
+    g.backToLobby();
+    await tester.pump(const Duration(seconds: 5));
+  }
+
+  /// Past the moment after the panel changes in which it takes no taps.
+  Future<void> settle(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
+  /// How far the cards scroll under the banner: 0 when the screen shows it all.
+  double scroll(WidgetTester tester) => tester
+      .state<ScrollableState>(find.ancestor(of: find.byType(OverCard), matching: find.byType(Scrollable)).first)
+      .position
+      .maxScrollExtent;
+
+  group('everything fits without scrolling', () {
+    for (final (name, bat, tail) in [('batting', true, false), ('a tail-ender in', true, true), ('bowling', false, false)]) {
+      for (final (phone, height, size) in [
+        // a 360 x 740 phone, the smallest it has to fit, with three buttons at the bottom or a gesture bar; then the
+        // least height that each size is used at
+        ('360 x 740 with buttons', 664.0, tail ? PlaySize.least : PlaySize.tight),
+        ('360 x 740', 696.0, tail ? PlaySize.tight : PlaySize.normal),
+        ('the tight size', tail ? 692.0 : 654.0, PlaySize.tight),
+        ('the normal size', tail ? 752.0 : 690.0, PlaySize.normal),
+        ('the tall size', 846.0, PlaySize.tall),
+      ]) {
+        testWidgets('$name, $phone', (tester) async {
+          final g = chase(bat: bat, tail: tail);
+          expect(g.shieldUseful && bat, tail);
+          await show(tester, g, size: Size(360, height), top: 0, bottom: 0);
+          expect(tester.widget<OverCard>(find.byType(OverCard)).size, size);
+          expect(scroll(tester), 0);
+          startOver(g);
+          g.setBowlPlan('contain');
+          await tester.pump(const Duration(milliseconds: 300));
+          expect(find.text('Over 13 in play'), findsOneWidget);
+          expect(scroll(tester), 0);
+          await leave(tester, g);
+        });
+      }
+    }
+  });
+
+  testWidgets('nothing moves when an over starts, while you wait online or in autoplay', (tester) async {
+    for (final bat in [true, false]) {
+      final g = chase(bat: bat);
+      await show(tester, g);
+      List<Rect> places() =>
+          [for (final t in [ScoreCard, PlayersCard, OverCard, PlayPanel]) tester.getRect(find.byType(t))];
+      final before = places();
+      expect(find.text(bat ? 'Your batting plan' : 'Your bowling plan'), findsOneWidget);
+
+      g.syncMsg = 'Rivals is choosing…';
+      g.notifyListeners();
+      await tester.pump();
+      expect(find.text('Rivals is choosing…'), findsOneWidget);
+      expect(places(), before);
+      g.syncMsg = null;
+
+      g.autoOn = true;
+      g.notifyListeners();
+      await tester.pump();
+      expect(find.text('Stop autoplay'), findsOneWidget);
+      expect(places(), before);
+      g.autoOn = false;
+
+      startOver(g);
+      g.notifyListeners();
+      await tester.pump();
+      expect(find.text('Skip to the end of the over'), findsOneWidget);
+      expect(places(), before);
+      await leave(tester, g);
+    }
+  });
+
+  testWidgets('the two batters look the same, and neither moves when the strike changes', (tester) async {
+    final g = chase(bat: true);
+    await show(tester, g);
+    final s = g.match!.inn;
+    final a = s.striker, b = s.non;
+    Finder row(String n) => find.ancestor(of: find.text(n), matching: find.byType(InkWell)).first;
+    Finder bat(String n) => find.descendant(of: row(n), matching: find.byIcon(Icons.sports_cricket));
+    final places = (tester.getRect(row(a)), tester.getRect(row(b)));
+    expect(places.$1.size, places.$2.size);
+    expect(tester.widget<Text>(find.text(a)).style, tester.widget<Text>(find.text(b)).style);
+    expect(find.descendant(of: row(a), matching: find.text('47')), findsOneWidget);
+    expect(find.descendant(of: row(b), matching: find.text('22')), findsOneWidget);
+    expect((bat(a).evaluate().length, bat(b).evaluate().length), (1, 0));
+
+    s.swap();
+    g.notifyListeners();
+    await tester.pump();
+    expect((tester.getRect(row(a)), tester.getRect(row(b))), places);
+    expect((bat(a).evaluate().length, bat(b).evaluate().length), (0, 1), reason: 'only the bat moves');
+    await leave(tester, g);
+  });
+
+  test('a new batter takes the place of the one who is out', () {
+    final s = Innings(['A', 'B', 'C', 'D', 'E'], ['F', 'G'], 1, null);
+    expect(atCrease(s), ['A', 'B']);
+    s.swap();
+    expect(atCrease(s), ['A', 'B']);
+    s.swap();
+    s.fow.add('12-1 (A, 1.2 ov)');
+    expect(atCrease(s), ['A', 'B'], reason: 'no one is in for him yet');
+    s.used.add(s.striker = 'C');
+    expect(atCrease(s), ['C', 'B']);
+    s.swap();
+    s.fow.add('31-2 (B, 4.1 ov)');
+    s.used.add(s.striker = 'D');
+    expect(atCrease(s), ['C', 'D']);
+    // the wickets are not known (an old match online): in the order they came in
+    s.fow.clear();
+    expect(atCrease(s), ['C', 'D']);
+  });
+
+  testWidgets('every over has its bar, and the score says what is needed', (tester) async {
+    final g = chase(bat: false);
+    await show(tester, g);
+    expect(
+        find.bySemanticsLabel('Runs in each over: 7, 11, 5 with 1 wicket, 9, 13, 8, 4 with 1 wicket, 7, 9, 6 with 1 '
+            'wicket, 11, 14'),
+        findsOneWidget);
+    expect(find.text('They need 68 off 48', findRichText: true), findsOneWidget);
+    expect(find.text('Target 172 · RRR 8.50'), findsOneWidget);
+    expect(find.text('Middle overs  4 overs left', findRichText: true), findsOneWidget);
+    expect(find.text('Partnership 28 (14)'), findsOneWidget);
+    expect(find.text('They batted Balanced', findRichText: true), findsOneWidget);
+    await leave(tester, g);
+  });
+
+  testWidgets('online, the clock runs in the panel’s heading and warns in its last seconds', (tester) async {
+    final g = chase(bat: true)
+      ..turnLeft = 18
+      ..turnTotal = 30;
+    await show(tester, g);
+    expect(find.text('18 seconds'), findsOneWidget);
+    expect(find.text('Your batting plan'), findsOneWidget);
+    expect(scroll(tester), 0, reason: 'it takes no room from the cards');
+    g.turnLeft = 1;
+    g.notifyListeners();
+    await tester.pump();
+    expect(find.text('1 second'), findsOneWidget);
+    expect(find.text('Choose now, or it’s picked for you'), findsOneWidget);
+    g.turnLeft = null;
+    await leave(tester, g);
+  });
+
+  testWidgets('Skip shows the rest of the over at once, and a double tap on it doesn’t start the next one',
+      (tester) async {
+    for (final bat in [true, false]) {
+      final g = start(bat: bat);
+      await show(tester, g);
+      final inn = g.match!.inn;
+      for (var over = 1; over <= 4; over++) {
+        await tester.tap(find.text('Play over $over'));
+        await settle(tester);
+        expect(find.text('Over $over in play'), findsOneWidget);
+        expect(find.text(bat ? 'Aggressive' : 'Yorkers'), findsNothing, reason: 'the plans are locked');
+        expect(g.shownBalls, hasLength(1), reason: 'the first ball is on show');
+        while (g.match!.pending != null) {
+          final balls = g.match!.pending!.events.length;
+          final skip = tester.getCenter(find.text('Skip to the end of the over'));
+          expect(g.canSkip, isTrue);
+          await tester.tapAt(skip);
+          await tester.pump(); // no time passes
+          expect(g.flashText, isNull, reason: 'the last ball’s banner goes too');
+          if (g.match!.pending == null) {
+            // the plans are back: the second tap of a double tap would land on Play
+            expect(find.text('Play over ${over + 1}'), findsOneWidget);
+            await tester.tapAt(skip);
+            await tester.pump();
+            expect(g.match!.pending, isNull);
+            expect(inn.overHistory, hasLength(over));
+          } else {
+            // a wicket with your choice to make stops it there
+            expect(g.batterOpts != null || g.replanBatter != null, isTrue);
+            expect(g.shownBalls.last.wicket, isTrue);
+            expect(g.canSkip, isFalse);
+            bat ? g.chooseBatter(g.batterOpts!.first) : g.confirmReplan();
+            await tester.pump();
+            // out on the over's last ball, the new batter ends it; otherwise one more ball shows, at the usual speed
+            if (g.match!.pending != null) expect(g.match!.pending!.events, hasLength(greaterThan(balls)));
+          }
+        }
+        expect(inn.overHistory, hasLength(over));
+        await settle(tester);
+      }
+      await leave(tester, g);
+    }
+  });
+
+  testWidgets('a double tap on Play starts the over and doesn’t skip it', (tester) async {
+    final g = start(bat: true);
+    await show(tester, g);
+    final play = tester.getCenter(find.text('Play over 1'));
+    await tester.tapAt(play);
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(g.canSkip, isTrue);
+    expect(tester.getRect(find.widgetWithText(FilledButton, 'Skip to the end of the over')).contains(play), isTrue,
+        reason: 'Skip is where Play was');
+    await tester.tapAt(play);
+    await tester.pump();
+    expect(g.match!.pending, isNotNull, reason: 'the over plays on');
+    expect(g.shownBalls, hasLength(1));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tapAt(play); // a tap that is meant
+    await tester.pump();
+    expect(g.shownBalls.length > 1 || g.batterOpts != null, isTrue, reason: 'the rest shows, unless he was out first ball');
+    await leave(tester, g);
+  });
+
+  testWidgets('Auto asks before it plays the innings, and Stop gives it back', (tester) async {
+    final g = start(bat: true);
+    await show(tester, g);
+    await tester.tap(find.text('Auto'));
+    await tester.pumpAndSettle();
+    expect(find.text('Autoplay this innings?'), findsOneWidget);
+    expect(g.autoOn, isFalse);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(g.autoOn, isFalse);
+    expect(g.match!.inn.balls, isEmpty);
+
+    await tester.tap(find.text('Auto'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Autoplay'));
+    await settle(tester);
+    expect(g.autoOn, isTrue);
+    expect(g.match!.inn.balls, isNotEmpty);
+    expect(find.text('Skip to the end of the over'), findsNothing, reason: 'it is fast already');
+    await tester.tap(find.text('Stop autoplay'));
+    await tester.pump();
+    expect(g.autoOn, isFalse);
+    expect(find.text('Stop autoplay'), findsNothing);
+    await leave(tester, g);
+  });
+
+  testWidgets('a tap on a player opens his record, and Change bowler the list of bowlers', (tester) async {
+    final g = chase(bat: false);
+    await show(tester, g);
+    await tester.tap(find.text(g.match!.inn.non));
+    await tester.pumpAndSettle();
+    expect(find.text('Close'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Change bowler'));
+    await tester.pumpAndSettle();
+    expect(find.text('Select the bowler'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+
+    startOver(g);
+    g.notifyListeners();
+    await tester.pump();
+    expect(find.text('Change bowler'), findsNothing, reason: 'he finishes his over');
+    await leave(tester, g);
+  });
+}

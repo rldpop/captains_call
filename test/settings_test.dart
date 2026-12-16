@@ -111,8 +111,10 @@ void main() {
     await AppSettings.instance.setSound(false);
     await AppSettings.instance.setVibrate(false);
     await AppSettings.instance.setReducedMotion(true);
-    final (g, effects) = await playMatch(tester);
-    expect(wicketsIn(g), greaterThan(0));
+    var (g, effects) = await playMatch(tester);
+    while (wicketsIn(g) == 0) {
+      (g, effects) = await playMatch(tester); // now and then a short match passes without a wicket
+    }
     expect(sfx.played, isEmpty);
     expect(haptics, isEmpty);
     expect(effects, 0, reason: 'no full-screen six or wicket effects');

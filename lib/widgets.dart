@@ -56,22 +56,6 @@ class SmallLabel extends StatelessWidget {
       );
 }
 
-class Pill extends StatelessWidget {
-  final String text;
-  final Color? color;
-  const Pill(this.text, {super.key, this.color});
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final c = color ?? p.lime;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(color: c.withOpacity(.16), borderRadius: BorderRadius.circular(99)),
-      child: Text(text, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: c)),
-    );
-  }
-}
-
 class PBtn extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
@@ -196,18 +180,25 @@ class BallDot extends StatelessWidget {
         border: Border.all(color: line, width: e.freeHit ? 2 : 1),
         boxShadow: e.runs == 6 && !e.wicket ? [BoxShadow(color: p.sixLine.withOpacity(.45), blurRadius: 10)] : null,
       ),
-      child: Text(e.desc, style: TextStyle(fontSize: size * .36, fontWeight: FontWeight.w800, color: fg)),
+      child: e.outcome == 'dot'
+          // drawn, since the text "·" is too small to see
+          ? Container(
+              width: size * .2, height: size * .2, decoration: BoxDecoration(color: p.muted, shape: BoxShape.circle))
+          : Text(e.desc,
+              textScaler: TextScaler.noScaling, // it has to stay inside the ball
+              style: TextStyle(fontSize: size * .42, fontWeight: FontWeight.w800, color: fg)),
     );
     if (!e.freeHit) return dot;
+    final badge = size < 60 ? 1.0 : 2.0; // the large ball of the over in play
     return Stack(clipBehavior: Clip.none, children: [
       dot,
       Positioned(
         top: -6,
         right: -6,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-          decoration: BoxDecoration(color: p.fhBadge, borderRadius: BorderRadius.circular(6)),
-          child: const Text('FH', style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w900)),
+          padding: EdgeInsets.symmetric(horizontal: 4 * badge, vertical: badge),
+          decoration: BoxDecoration(color: p.fhBadge, borderRadius: BorderRadius.circular(6 * badge)),
+          child: Text('FH', style: TextStyle(color: Colors.white, fontSize: 8 * badge, fontWeight: FontWeight.w900)),
         ),
       ),
     ]);
@@ -259,19 +250,27 @@ const batPlanIcons = <String, IconData>{
 /// What each batting plan does, in a few words for its card.
 const batPlanEffects = <String, String>{
   'balanced': 'Natural game',
-  'aggressive': '4s, 6s, risk',
-  'rotate': '1s and 2s',
-  'defensive': 'Save wickets',
-  'shield': 'Keep strike',
+  'aggressive': '4s, 6s, more risk',
+  'rotate': 'More 1s and 2s',
+  'defensive': 'Protects wickets',
+  'shield': 'Keeps the strike',
 };
 
 /// Whether [phase] is the plan's best: it works there above full strength ([planStrength]).
 bool planBestIn(String plan, String phase) => planStrength(plan, phase) >= 1.05;
+
 /// The bowling cards' icons, in the same style as [batPlanIcons].
 const bowlPlanIcons = <String, IconData>{
   'attacking': Icons.track_changes, // target rings
   'yorker': Icons.filter_center_focus, // a pinpoint spot at the batter's feet
   'contain': Icons.lock,
+};
+
+/// What each bowling plan does, as [batPlanEffects].
+const bowlPlanEffects = <String, String>{
+  'attacking': 'Wickets, more 4s',
+  'yorker': 'Dots, some wides',
+  'contain': 'Saves runs',
 };
 
 const bowlStrategyCards = {
@@ -291,14 +290,10 @@ class StrategyCards extends StatelessWidget {
   /// An icon for each plan, drawn in place of its emoji when given.
   final Map<String, IconData>? icons;
 
-  /// With [effects] each card also says what its plan does. With [phase] the label names the phase, and
-  /// the plan at its best in it is tagged BEST NOW ([planBestIn]).
+  /// With [effects] each card also says what its plan does. With [phase] the plan at its best in that phase is
+  /// tagged BEST NOW ([planBestIn]).
   final Map<String, String>? effects;
   final String? phase;
-
-  /// Whether the label names the [phase] ("Batting approach · Middle overs"); off where the label is
-  /// already long.
-  final bool phaseInLabel;
   const StrategyCards({
     super.key,
     required this.label,
@@ -310,7 +305,6 @@ class StrategyCards extends StatelessWidget {
     this.icons,
     this.effects,
     this.phase,
-    this.phaseInLabel = true,
   });
   @override
   Widget build(BuildContext context) {
@@ -320,7 +314,7 @@ class StrategyCards extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SmallLabel(phase == null || !phaseInLabel ? label : '$label · ${phaseLabel[phase] ?? phase}'),
+        SmallLabel(label),
         SizedBox(height: phase == null ? 4 : 10), // room for the BEST NOW tag over the card's top edge
         // Every card takes the row's full height, so a two-line name ("Rotate strike") doesn't push its
         // icon out of line: the icons share one line at the top, each name is centred in the space below.
@@ -906,31 +900,6 @@ class _PlayerRecord extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// Small round “i” button.
-class InfoButton extends StatelessWidget {
-  final VoidCallback onTap;
-  const InfoButton(this.onTap, {super.key});
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    return InkWell(
-      onTap: onTap,
-      customBorder: const CircleBorder(),
-      child: Container(
-        width: 22,
-        height: 22,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: p.blue.withOpacity(.15),
-          border: Border.all(color: p.blue.withOpacity(.6)),
-        ),
-        child: Text('i', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: p.blue)),
       ),
     );
   }

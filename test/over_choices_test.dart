@@ -2,6 +2,7 @@ import 'package:captains_call/controller.dart';
 import 'package:captains_call/game_screen.dart';
 import 'package:captains_call/match_awards.dart';
 import 'package:captains_call/milestone_popup.dart';
+import 'package:captains_call/play_widgets.dart';
 import 'package:captains_call/theme.dart';
 import 'package:captains_call/widgets.dart';
 import 'package:flutter/material.dart';
@@ -80,7 +81,7 @@ void main() {
   });
 
   testWidgets('every banner has gone before the next ball, and fours and sixes get the slim pill', (tester) async {
-    final g = await startMatch(tester, bat: true, overs: 5);
+    final g = await startMatch(tester, bat: true, overs: 20); // a short innings can pass without a boundary
     var balls = 0, checked = 0, boundaries = 0;
     final problems = <String>[]; // expect() can't run inside a listener while the tester pumps
     g.addListener(() {
@@ -104,42 +105,51 @@ void main() {
       }
     });
     final inn = g.match!.inn;
-    for (var over = 0; over < 5 && identical(g.match!.inn, inn); over++) {
+    for (var over = 0; over < 20 && identical(g.match!.inn, inn); over++) {
       final playing = g.playOver();
       await finishOver(tester, g);
       await playing;
     }
     expect(problems, isEmpty, reason: 'every banner has gone by the next ball');
     expect(checked, greaterThan(5));
-    expect(boundaries, greaterThan(0), reason: 'five overs bring a boundary');
+    expect(boundaries, greaterThan(0), reason: 'an innings brings a boundary');
     expect(g.fxKind, isNot('six'), reason: 'the full-screen six effect is not played');
     await tester.pump(const Duration(seconds: 5));
   });
 
-  test('the over summary is one short line, from the phone or the server', () {
-    expect(overSummaryLine(1, 1, 'balanced', 'attacking'), '1 run · 1 wkt · balanced v attack');
-    expect(shortOverSummary('5 runs · 0 wicket(s) · aggressive → defensive batting · yorker bowling'),
-        '5 runs · 0 wkts · aggressive → defensive v yorkers');
-    expect(shortOverSummary(''), '');
+  test('a plan reads as on its card, and one changed after a wicket in short', () {
+    expect(planNames('rotate'), 'Rotate strike');
+    expect(planNames('attacking'), 'Attack');
+    expect(planNames('rotate → aggressive → defensive'), 'Rotate → Aggressive → Defensive');
+    expect(planNames('attacking → yorker'), 'Attack → Yorkers');
   });
 
-  testWidgets('the over summary shows only where the match screen has room for it', (tester) async {
+  testWidgets('the last over says what the other side did, and earlier overs show where there is room for them',
+      (tester) async {
     final g = await startMatch(tester, bat: true, overs: 20);
     addTearDown(tester.view.reset);
     tester.view.physicalSize = const Size(400, 1400);
     tester.view.devicePixelRatio = 1;
     await tester.pumpWidget(GameScope(controller: g, child: MaterialApp(theme: buildTheme(true), home: const GameScreen())));
-    final playing = g.playOver();
-    await finishOver(tester, g);
-    await playing;
+    expect(find.text('No balls bowled yet'), findsOneWidget);
+    for (var over = 0; over < 3; over++) {
+      final playing = g.playOver();
+      await finishOver(tester, g);
+      await playing;
+    }
     await tester.pump(const Duration(seconds: 5));
-    expect(g.overSummary, contains(' v '));
+    final o = g.match!.inn.overHistory.last;
+    expect(find.textContaining(planNames(o.bowlPlan), findRichText: true), findsWidgets);
+    expect(find.textContaining('${o.runs} run', findRichText: true), findsWidgets);
     for (final (height, shown) in [(1400.0, true), (560.0, false), (1400.0, true)]) {
       tester.view.physicalSize = Size(400, height);
       await tester.pump();
       for (var i = 0; i < 4; i++) {
         await tester.pump(const Duration(milliseconds: 50)); // and it stays so: no flicker
-        expect(find.text(g.overSummary), shown ? findsOneWidget : findsNothing, reason: 'height $height');
+        for (final n in [1, 2]) {
+          expect(find.text('Over $n'), shown ? findsOneWidget : findsNothing, reason: 'height $height');
+        }
+        expect(find.text('Over 3'), findsNothing, reason: 'it is the last over, at the top');
       }
     }
     await tester.pumpWidget(const SizedBox());
@@ -209,7 +219,6 @@ void main() {
       if (seen != null) {
         final rec = inn.overHistory.lastWhere((o) => o.events.any((e) => e.wicket));
         expect(rec.bowlPlan, 'attacking → contain');
-        if (identical(g.match!.inn, inn)) expect(g.overSummary, endsWith(' v attack → contain'));
       }
     }
     expect(seen, isNotNull, reason: 'a wicket fell with balls left in an over');
@@ -345,11 +354,10 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('the batting panel shows the bowler coming on, and the scoreboard never shows the last one',
-      (tester) async {
+  testWidgets('batting, you see the bowler coming on and his record, never the last one', (tester) async {
     final g = await startMatch(tester, bat: true);
-    // The wide test font overflows the scoreboard rows and the record's stat grid on a phone-width
-    // view, so look at it on a tablet-width one (as squad_screen_test does).
+    // The wide test font overflows the record's stat grid on a phone-width view, so look at it on a
+    // tablet-width one (as squad_screen_test does).
     tester.view.physicalSize = const Size(1600, 2340);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
@@ -359,12 +367,11 @@ void main() {
     ));
 
     var named = g.oppBowler!;
-    expect(find.text('BOWLING TO YOU'), findsOneWidget);
-    expect(find.text(named), findsNWidgets(2), reason: "in the panel and on the scoreboard's BOWLING row");
-    expect(find.textContaining(RegExp(r'^(Powerplay|Overall): eco ')), findsOneWidget);
+    expect(find.text(named), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^Eco .* (in the powerplay|overall)$'), findRichText: true), findsOneWidget);
 
     // His full record is a tap away.
-    await tester.tap(find.byType(InfoButton));
+    await tester.tap(find.text(named));
     await tester.pumpAndSettle();
     expect(find.text('Close'), findsOneWidget);
     await tester.tap(find.text('Close'));
@@ -376,7 +383,7 @@ void main() {
     final last = named;
     named = g.oppBowler!;
     await tester.pump();
-    expect(find.text(named), findsNWidgets(2), reason: 'the next bowler is named straight after the over');
+    expect(find.text(named), findsOneWidget, reason: 'the next bowler is named straight after the over');
     expect(find.text(last), findsNothing, reason: 'the bowler who just bowled is not shown as bowling');
     await tester.pump(const Duration(seconds: 5));
   });
