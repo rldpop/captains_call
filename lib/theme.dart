@@ -98,21 +98,21 @@ class Pal extends ThemeExtension<Pal> {
     groundTop: Color(0xFF112F1E),
   );
 
-  /// Soft chalk green.
+  /// Fresh Outfield: light, clear greens like a mown outfield in the morning, with near-white cards.
   static const light = Pal(
-    bg: Color(0xFFDEE7DE),
-    panel: Color(0xFFF6FAF6),
-    panel2: Color(0xFFE9F1EA),
-    line: Color(0xFFC8D3C9),
-    text: Color(0xFF172018),
-    muted: Color(0xFF4C564D),
-    green: Color(0xFF06683A),
-    lime: Color(0xFF3B6919),
-    orange: Color(0xFFA95616),
+    bg: Color(0xFFCFE8CC),
+    panel: Color(0xFFF9FCF7),
+    panel2: Color(0xFFEEF6EB),
+    line: Color(0xFFC3DABF),
+    text: Color(0xFF10241A),
+    muted: Color(0xFF3C5145),
+    green: Color(0xFF0F5B38),
+    lime: Color(0xFF37700A),
+    orange: Color(0xFF994B10),
     red: Color(0xFFBC2539),
-    blue: Color(0xFF1F63C9),
-    field: Color(0xFFEEF4EF),
-    row: Color(0xFFEDF3EE),
+    blue: Color(0xFF1B5DC0),
+    field: Color(0xFFF2F9F0),
+    row: Color(0xFFEFF7EC),
     onGreen: Color(0xFFFFFFFF),
     fourBg: Color(0xFF2A66C8),
     fourFg: Color(0xFFFFFFFF),
@@ -123,20 +123,20 @@ class Pal extends ThemeExtension<Pal> {
     wktBg: Color(0xFFCB2C40),
     wktFg: Color(0xFFFFFFFF),
     wktLine: Color(0xFFCB2C40),
-    ballBg: Color(0xFFF0F5F1),
-    ballLine: Color(0xFFB2BCB2),
+    ballBg: Color(0xFFF1F8EE),
+    ballLine: Color(0xFFAEC5AB),
     fhBg: Color(0xFFF6EAFD),
     fhFg: Color(0xFF5E1785),
     fhLine: Color(0xFFA855D6),
     fhBadge: Color(0xFF7A1FA2),
     onLime: Color(0xFFFFFFFF),
-    batFill: Color(0xFFBDDECA),
-    batSel: Color(0xFFC8E7D4),
-    batRow: Color(0xFFE6F1EA),
+    batFill: Color(0xFFB3DDB7),
+    batSel: Color(0xFFCCEBCD),
+    batRow: Color(0xFFEDF6EA),
     bowlFill: Color(0xFFFBDEE0),
     bowlSel: Color(0xFFFDDCDF),
     bowlRow: Color(0xFFFCEFF0),
-    groundTop: Color(0xFFE4ECE5),
+    groundTop: Color(0xFFDDF0DA),
   );
 
   @override
@@ -150,14 +150,15 @@ extension PalX on BuildContext {
   Pal get pal => Theme.of(this).extension<Pal>()!;
 }
 
-/// The app's font, and its narrower cut for the match screen's large figures (assets/fonts). Text painted by hand and
-/// button text styles have to name it; all other text has it from the theme.
-const textFont = 'RedditSans', figureFont = 'RedditSansCondensed';
+/// The app's font, and its narrower cut for the match screen's large figures (assets/fonts): in the app itself, so that
+/// every phone shows the same one, iPhones too. Text painted by hand and button text styles have to name it; all other
+/// text has it from the theme.
+const textFont = 'Roboto', figureFont = 'RobotoCondensed';
 
 ThemeData buildTheme(bool dark) {
   final p = dark ? Pal.dark : Pal.light;
   final text = Typography.material2021().black.apply(fontFamily: textFont, bodyColor: p.text, displayColor: p.text);
-  // Reddit Sans is lighter than Roboto and needs no extra space between its letters
+  // a little heavier than usual, for small text in long play
   TextStyle body(TextStyle? t) => t!.copyWith(fontWeight: FontWeight.w500, letterSpacing: 0);
   return ThemeData(
     useMaterial3: true,

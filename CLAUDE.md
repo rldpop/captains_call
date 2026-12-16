@@ -299,13 +299,15 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
 
 ## Presentation
 
-- **Colours and font** (`lib/theme.dart`): made for long play. The dark theme is a deep green, the light theme a soft
-  chalk green, both a plain page with no stripes; only the home page (and the share card) keeps the vivid striped
-  grass. Strong colour is for what matters: lime for "now", and solid balls for a four (blue), a six (gold) and a wicket
+- **Colours and font** (`lib/theme.dart`): made for long play. The dark theme is a deep green, the light theme
+  *Fresh Outfield*, a light, clear green with near-white cards; both are a plain page with no stripes. Only the home page
+  (and the share card) has striped grass: vivid green behind frosted cards in the dark theme, and in the light theme pale
+  stripes that start below solid cards. Strong colour is for what matters: lime for "now", and solid balls for a four (blue), a six (gold) and a wicket
   (red). The match screen's batting and bowling tints are colours of their own (`batFill`, `bowlFill` and so on), so
-  text stays readable on them: keep it at 4.5:1 contrast or more. The font is Reddit Sans, with Reddit Sans Condensed
-  for the match screen's large figures (`assets/fonts`, open licence). Text painted by hand, button text styles and the
-  splash must name it (`textFont`, `figureFont`).
+  text stays readable on them: keep it at 4.5:1 contrast or more. The font is Roboto in both themes, with Roboto
+  Condensed for the match screen's large figures. Both are inside the app (`assets/fonts`, Apache licence), so iPhones
+  show them too. Roboto comes in four weights: w600 shows as Bold and w800 as Black. Text painted by hand, button text
+  styles and the splash must name the font (`textFont`, `figureFont`).
 - The home page has a batter on the grass below the cards. Tapping the grass plays the shot that sends the
   ball that way: straight, cover and on drives, flick, leg glance, cut, late cut and pull. He is drawn in
   code (`lib/home_batter.dart`), with a random kit colour and shirt number each launch, and stays still when
@@ -314,7 +316,7 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   *CAPTAIN'S CALL* and *Read the game. Make the call.* together on deep green, with no animation. It is the
   app's first frame and stays while the game data loads, for at least 1.1 seconds. The system launch screen
   before it is plain green, so the logo never shows alone. `tool/make_icons.py` draws the app icons. The home page shows the title with a
-  gold C, with no logo.
+  gold C (green in the light theme), with no logo.
 - A coin-flip animation for the toss, shown whoever wins.
 - During a match a strip at the top says *YOU'RE BATTING* (green, bat) or *YOU'RE BOWLING* (red, ball), with the
   *Scorecard* button and the match menu, and stays put while the match scrolls. The score card's border and the top

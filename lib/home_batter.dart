@@ -259,7 +259,7 @@ enum _Mode { still, taps, shot }
 
 /// The batter's patch of grass. Lays him out to fit the space it is given, stumps at the bottom.
 class HomeBatter extends StatefulWidget {
-  /// The light theme's pale ground: darker stumps and creases.
+  /// The light theme's fresh green ground: darker stumps, a firmer shadow and dark green words.
   final bool light;
 
   /// Space kept clear under the stumps (the phone's gesture bar).
@@ -434,11 +434,11 @@ class _BatterPainter extends CustomPainter {
     if (label != null) {
       final a = st._mode == _Mode.shot ? labelAlpha : 1.0;
       final at = st._mode == _Mode.shot ? st._target : lay.grip.translate(0, -2.6 * lay.s);
-      _text(canvas, label, at.translate(0, -18), 15, (light ? const Color(0xFFB27C00) : _gold).withValues(alpha: a),
+      _text(canvas, label, at.translate(0, -18), 15, (light ? groundGreen : _gold).withValues(alpha: a),
           FontWeight.w800);
     } else if (!_playedThisSession) {
       _text(canvas, 'Tap the grass to play a shot', Offset(size.width / 2, lay.grip.dy - 2.9 * lay.s),
-          12, (light ? const Color(0xFF0B3D24) : Colors.white).withValues(alpha: .6), FontWeight.w600);
+          12, light ? groundGreen.withValues(alpha: .85) : Colors.white.withValues(alpha: .6), FontWeight.w500);
     }
   }
 
@@ -485,14 +485,14 @@ class _BatterPainter extends CustomPainter {
       lay.pr(a), lay.pr(b), Paint()..color = color..strokeWidth = width..strokeCap = cap);
 
   void _ground(Canvas canvas, double w) {
-    final crease = light ? const Color(0x380B3D24) : Colors.white.withValues(alpha: .55);
+    final crease = Colors.white.withValues(alpha: light ? .9 : .55);
     _line(canvas, const _V(-1.0, 0, .32), const _V(1.4, 0, .32), crease, 1.4 * w, cap: StrokeCap.butt);
     _line(canvas, const _V(-.45, 0, -1.1), const _V(.85, 0, -1.1), crease.withValues(alpha: crease.a * .75), 1.2 * w,
         cap: StrokeCap.butt);
   }
 
   void _stumps(Canvas canvas, double w) {
-    final col = light ? const Color(0xFFB8925A) : const Color(0xFFF3E3C0);
+    final col = light ? const Color(0xFFA8742F) : const Color(0xFFF3E3C0);
     for (final x in [.09, .2, .31]) {
       _line(canvas, _V(x, 0, -1.1), _V(x, .71, -1.1), col, 2.4 * w);
     }
@@ -530,7 +530,7 @@ class _BatterPainter extends CustomPainter {
     add(99, () {
       final s = lay.pr(_V(p.pel.x + .1, 0, p.pel.z));
       canvas.drawOval(Rect.fromCenter(center: s, width: 40 * w, height: 11 * w),
-          Paint()..color = Colors.black.withValues(alpha: light ? .1 : .17));
+          Paint()..color = Colors.black.withValues(alpha: light ? .16 : .17));
     });
     // legs: shoes, trousers to the knee, pads with a knee roll and a rib
     for (final (h, k, a, tt) in [(fh, fk, p.ff, fT), (rh, bk, p.bf, bT)]) {

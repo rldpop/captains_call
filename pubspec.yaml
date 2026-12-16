@@ -38,10 +38,17 @@ flutter:
     - assets/tournament_prices.json
     - assets/sounds/
     - assets/icon/app_icon_256.png
-  fonts: # Reddit Sans, SIL Open Font License (assets/fonts/OFL.txt); each file has every weight
-    - family: RedditSans
+  fonts: # Roboto, Apache License 2.0 (assets/fonts/LICENSE.txt); the same files as in the Flutter SDK's material_fonts
+    - family: Roboto
       fonts:
-        - asset: assets/fonts/RedditSans.ttf
-    - family: RedditSansCondensed
+        - asset: assets/fonts/Roboto-Regular.ttf
+        - asset: assets/fonts/Roboto-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Roboto-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Roboto-Black.ttf
+          weight: 900
+    - family: RobotoCondensed
       fonts:
-        - asset: assets/fonts/RedditSansCondensed.ttf
+        - asset: assets/fonts/RobotoCondensed-Bold.ttf
+          weight: 700

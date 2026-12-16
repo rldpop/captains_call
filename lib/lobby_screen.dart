@@ -70,13 +70,13 @@ class _LobbyScreenState extends State<LobbyScreen> {
       // status-bar icons that read on the grass: light on the dark ground, dark on the pale one
       value: light ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
       child: Scaffold(
-        backgroundColor: light ? _PitchPainter.farPale : _PitchPainter.farGreen,
+        backgroundColor: light ? _PitchPainter.farLight : _PitchPainter.farGreen,
         drawer: AppMenu(themeCtl: widget.themeCtl),
         body: Stack(
           fit: StackFit.expand,
           children: [
             // the ground stays put while the cards scroll over it
-            RepaintBoundary(child: CustomPaint(painter: _PitchPainter(light: light, creases: false))),
+            RepaintBoundary(child: CustomPaint(painter: _PitchPainter(light: light))),
             CustomScrollView(
               slivers: [
                 SliverPadding(padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top + 12)),
@@ -114,8 +114,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
                     ),
                   ),
                 )),
-                // the batter on the grass below the cards, never under their frosted glass; on a short
-                // screen he scrolls up with them
+                // the batter on the grass below the cards, never under them; on a short screen he scrolls up
+                // with them
                 SliverFillRemaining(
                   hasScrollBody: false,
                   // at least 260 tall (a fixed height answers the sliver's size query without asking the
@@ -154,13 +154,17 @@ class _HomeHeader extends StatelessWidget {
               child: Builder(
                 builder: (context) => IconButton(
                   tooltip: 'Menu',
-                  // a 34 px frosted circle at the left of its 44 px tap area, so the title keeps clear of it
+                  // a 34 px circle at the left of its 44 px tap area, so the title keeps clear of it
                   style: IconButton.styleFrom(alignment: Alignment.centerLeft, padding: EdgeInsets.zero),
                   onPressed: () => Scaffold.of(context).openDrawer(),
                   icon: Container(
                     width: 34,
                     height: 34,
-                    decoration: BoxDecoration(shape: BoxShape.circle, color: ink.withValues(alpha: .18)),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: light ? p.panel : ink.withValues(alpha: .18),
+                      boxShadow: light ? const [BoxShadow(color: Color(0x2E10321E), blurRadius: 3, offset: Offset(0, 1))] : null,
+                    ),
                     child: CustomPaint(painter: _StumpsMenuPainter(ink)),
                   ),
                 ),
@@ -169,7 +173,7 @@ class _HomeHeader extends StatelessWidget {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: _BrandHeader(onGrass: !light),
+                child: const _BrandHeader(),
               ),
             ),
             const SizedBox(width: 44),
@@ -177,11 +181,12 @@ class _HomeHeader extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         Text(
-          'Pick your XI, make the calls and outthink your opponent',
+          'Pick your XI, make the calls\nand outthink your opponent',
           textAlign: TextAlign.center,
           style: TextStyle(
-            color: ink.withValues(alpha: .9),
-            fontWeight: FontWeight.w600,
+            fontSize: 15,
+            height: 1.4,
+            color: light ? const Color(0xFF24392E) : ink.withValues(alpha: .9),
             shadows: light ? null : const [Shadow(color: Color(0x80000000), blurRadius: 6)],
           ),
         ),
@@ -191,18 +196,15 @@ class _HomeHeader extends StatelessWidget {
 }
 
 /// The home page's background, the whole screen: a mown outfield seen from behind the bowler's arm, the
-/// stripes narrowing toward the far boundary, and the pitch down the middle with its creases at the
-/// bottom edge. The same in the light and the dark theme.
+/// stripes narrowing toward the far boundary, and the pitch down the middle (the batter draws the creases).
+/// In the light theme the stripes and the pitch start only below the cards, so the words stand on a plain page.
 class _PitchPainter extends CustomPainter {
-  /// The light theme's pale ground instead of the deep green one.
+  /// The light theme's fresh green ground instead of the deep green one.
   final bool light;
+  const _PitchPainter({this.light = false});
 
-  /// The creases at the bottom edge; off when the batter draws his own.
-  final bool creases;
-  const _PitchPainter({this.light = false, this.creases = true});
-
-  /// The far end of the light theme's pale ground.
-  static const farPale = Color(0xFFD3E6D9);
+  /// The far end of the light theme's ground.
+  static const farLight = Color(0xFFE1F2DE);
 
   /// The far end of the ground, also the page colour behind it (overscroll, the drawer's edge).
   static const farGreen = Color(0xFF0B3D24);
@@ -212,7 +214,7 @@ class _PitchPainter extends CustomPainter {
     final w = size.width, h = size.height;
     final rect = Offset.zero & size;
 
-    // the outfield: deep green, a little lighter toward the viewer
+    // the outfield: deep green, a little lighter toward the viewer; in the light theme the grass gets greener
     canvas.drawRect(
       rect,
       Paint()
@@ -220,9 +222,9 @@ class _PitchPainter extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: light
-              ? const [farPale, Color(0xFFE2EFE6), Color(0xFFEDF6F0)]
+              ? const [farLight, Color(0xFFCFE8CC), Color(0xFF98CF8C)]
               : const [farGreen, Color(0xFF14653A), Color(0xFF1B7A45)],
-          stops: [0, .55, 1],
+          stops: [0, light ? .58 : .55, 1],
         ).createShader(rect),
     );
 
@@ -230,10 +232,19 @@ class _PitchPainter extends CustomPainter {
     // above the top edge
     const bands = 11;
     final vanish = Offset(w / 2, -h * .9);
-    final stripe = Paint()..color = light ? farGreen.withValues(alpha: .045) : Colors.white.withValues(alpha: .06);
+    final stripe = Paint()..color = Colors.white.withValues(alpha: .06);
+    // the light theme's stripes, pale and dark in turn, come up out of the page below the cards
+    Paint fading(Color c) => Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [c.withValues(alpha: 0), c],
+        stops: const [.61, .81],
+      ).createShader(rect);
+    final pale = fading(Colors.white.withValues(alpha: .2)), deep = fading(const Color(0xFF2E7D3F).withValues(alpha: .08));
     double xAt(double xBottom, double y) => vanish.dx + (xBottom - vanish.dx) * (y - vanish.dy) / (h - vanish.dy);
     final bw = w * 1.6 / bands;
-    for (var i = 0; i < bands; i += 2) {
+    for (var i = 0; i < bands; i += light ? 1 : 2) {
       final x0 = -w * .3 + i * bw, x1 = x0 + bw;
       canvas.drawPath(
         Path()
@@ -242,14 +253,14 @@ class _PitchPainter extends CustomPainter {
           ..lineTo(xAt(x1, 0), 0)
           ..lineTo(xAt(x0, 0), 0)
           ..close(),
-        stripe,
+        light ? (i.isEven ? pale : deep) : stripe,
       );
     }
 
-    // the pitch: a worn strip down the middle, fading out toward the far end, with the popping crease
-    // and return creases at the bottom edge
+    // the pitch: a worn strip down the middle, fading out toward the far end
     final pw = math.min(w * .2, 110.0);
-    final far = h * .12;
+    final far = h * (light ? .61 : .12);
+    final clay = light ? const Color(0xFFEEDFB6) : const Color(0xFFD8C08A);
     final pitch = Path()
       ..moveTo(w / 2 - pw / 2, h)
       ..lineTo(w / 2 + pw / 2, h)
@@ -262,10 +273,10 @@ class _PitchPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [const Color(0xFFD8C08A).withValues(alpha: 0), const Color(0xFFD8C08A).withValues(alpha: light ? .5 : .28)],
+          colors: [clay.withValues(alpha: 0), clay.withValues(alpha: light ? .96 : .28)],
         ).createShader(Rect.fromLTRB(0, far, w, h)),
     );
-    if (creases) _creases(canvas, w, h, pw, xAt);
+    if (light) return;
 
     // a soft vignette so the edges fall away: an ellipse the shape of the screen (drawn as a circle in a
     // square, then stretched to the full height)
@@ -278,26 +289,15 @@ class _PitchPainter extends CustomPainter {
         ..shader = RadialGradient(
           center: const Alignment(0, -.1),
           radius: .78,
-          colors: [Colors.transparent, light ? farGreen.withValues(alpha: .12) : Colors.black.withValues(alpha: .42)],
+          colors: [Colors.transparent, Colors.black.withValues(alpha: .42)],
           stops: const [.6, 1],
         ).createShader(sq),
     );
     canvas.restore();
   }
 
-  void _creases(Canvas canvas, double w, double h, double pw, double Function(double, double) xAt) {
-    final crease = Paint()
-      ..color = light ? farGreen.withValues(alpha: .22) : Colors.white.withValues(alpha: .32)
-      ..strokeWidth = 1.6;
-    final cy = h * .955;
-    canvas.drawLine(Offset(xAt(w / 2 - pw * .85, cy), cy), Offset(xAt(w / 2 + pw * .85, cy), cy), crease);
-    for (final sx in [-pw * .5, pw * .5]) {
-      canvas.drawLine(Offset(xAt(w / 2 + sx, h * .93), h * .93), Offset(xAt(w / 2 + sx, h), h), crease);
-    }
-  }
-
   @override
-  bool shouldRepaint(_PitchPainter old) => old.light != light || old.creases != creases;
+  bool shouldRepaint(_PitchPainter old) => old.light != light;
 }
 
 /// The menu icon: three stumps turned on their side like the lines of ☰, the bail standing down the left.
@@ -329,20 +329,19 @@ class _StumpsMenuPainter extends CustomPainter {
   bool shouldRepaint(_StumpsMenuPainter old) => old.color != color;
 }
 
-/// The "CAPTAIN'S CALL" title with a gold C, as on the splash, over "T20 STRATEGY" between two gold
-/// rules. No logo: the player has just seen it on the launcher and the splash.
+/// The "CAPTAIN'S CALL" title with a gold C, as on the splash (green on the light theme's grass), over
+/// "T20 STRATEGY" between two gold rules. No logo: the player has just seen it on the launcher and the splash.
 class _BrandHeader extends StatelessWidget {
-  /// Drawn on the home page's grass: white and bright gold whatever the theme.
-  final bool onGrass;
-  const _BrandHeader({this.onGrass = false});
+  const _BrandHeader();
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final dark = onGrass || p.bg.computeLuminance() < .5;
-    final gold = dark ? const Color(0xFFFBBF24) : const Color(0xFFB27C00);
-    final ink = onGrass ? Colors.white : p.text;
-    final sub = onGrass ? Colors.white.withValues(alpha: .75) : p.muted;
+    final light = p.bg.computeLuminance() >= .5;
+    final rule = light ? const Color(0xFFDE9E12) : bandGold;
+    final first = light ? const Color(0xFF08834A) : bandGold;
+    final ink = light ? p.text : Colors.white;
+    final sub = light ? p.muted : Colors.white.withValues(alpha: .75);
     const title = TextStyle(fontSize: 27, fontWeight: FontWeight.w900, letterSpacing: .8, height: 1);
     return FittedBox(
       fit: BoxFit.scaleDown,
@@ -351,7 +350,7 @@ class _BrandHeader extends StatelessWidget {
         children: [
           Text.rich(
             TextSpan(children: [
-              TextSpan(text: 'C', style: title.copyWith(color: gold)),
+              TextSpan(text: 'C', style: title.copyWith(color: first)),
               TextSpan(text: 'APTAIN’S CALL', style: title.copyWith(color: ink)),
             ]),
             semanticsLabel: 'Captain’s Call',
@@ -360,18 +359,14 @@ class _BrandHeader extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(width: 18, height: 2, color: gold),
+              Container(width: 18, height: 2, color: rule),
               const SizedBox(width: 8),
-              // letterSpacing also trails the last letter, so a matching gap on the left keeps it centred
-              Padding(
-                padding: const EdgeInsets.only(left: 3),
-                child: Text(
-                  'T20 STRATEGY',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 3, color: sub),
-                ),
+              Text(
+                'T20 STRATEGY',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 2.4, color: sub),
               ),
-              const SizedBox(width: 5),
-              Container(width: 18, height: 2, color: gold),
+              const SizedBox(width: 8),
+              Container(width: 18, height: 2, color: rule),
             ],
           ),
         ],
@@ -380,9 +375,9 @@ class _BrandHeader extends StatelessWidget {
   }
 }
 
-/// A home-page row: frosted dark glass over the grass, so the stripes show through but the text stays
-/// readable. A gold icon on a tinted square, the title and subtitle, and a chevron. Greyed out when [onTap]
-/// is null.
+/// A home-page row: in the dark theme frosted dark glass over the grass, so the stripes show through but the
+/// text stays readable; in the light theme a solid near-white card. A gold icon on a square, the title and
+/// subtitle, and a chevron. Greyed out when [onTap] is null.
 class _MenuCard extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -394,71 +389,81 @@ class _MenuCard extends StatelessWidget {
     final radius = BorderRadius.circular(20);
     final p = context.pal;
     final light = p.bg.computeLuminance() >= .5;
-    return Opacity(
-      opacity: onTap == null ? .5 : 1,
-      child: ClipRRect(
+    final card = Material(
+      color: light ? p.panel : const Color(0xFF061E12).withValues(alpha: .47),
+      shape: RoundedRectangleBorder(
         borderRadius: radius,
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-          child: Material(
-            // frosted glass: dark over the deep green, white over the pale ground
-            color: light ? Colors.white.withValues(alpha: .7) : const Color(0xFF061E12).withValues(alpha: .47),
-            shape: RoundedRectangleBorder(
-              borderRadius: radius,
-              side: BorderSide(
-                  color: light ? groundGreen.withValues(alpha: .18) : Colors.white.withValues(alpha: .27), width: 1.2),
-            ),
-            child: InkWell(
-              onTap: onTap,
-              splashColor: (light ? groundGreen : Colors.white).withValues(alpha: .12),
-              highlightColor: (light ? groundGreen : Colors.white).withValues(alpha: .06),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 18, 12, 18),
-                child: Row(
+        side: light
+            ? const BorderSide(color: Color(0x1A103C22))
+            : BorderSide(color: Colors.white.withValues(alpha: .27), width: 1.2),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        splashColor: (light ? groundGreen : Colors.white).withValues(alpha: .12),
+        highlightColor: (light ? groundGreen : Colors.white).withValues(alpha: .06),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 18, 12, 18),
+          child: Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: light ? p.green : Colors.white.withValues(alpha: .14),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                // the brand's gold, bright on green in both themes
+                child: Icon(icon, size: 30, color: light ? const Color(0xFFFFCB45) : bandGold),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: light ? groundGreen.withValues(alpha: .1) : Colors.white.withValues(alpha: .14),
-                        borderRadius: BorderRadius.circular(14),
+                    Text(title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 18,
+                            height: 24 / 18,
+                            fontWeight: FontWeight.w800,
+                            color: light ? p.text : Colors.white)),
+                    if (subtitle != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(subtitle!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 13.5,
+                                height: 18 / 13.5,
+                                color: light ? p.muted : Colors.white.withValues(alpha: .85),
+                                fontWeight: FontWeight.w500)),
                       ),
-                      // the brand's gold, as in "CALL": bright on the grass, deeper on the pale ground
-                      child: Icon(icon, size: 30, color: light ? const Color(0xFFB27C00) : const Color(0xFFFBBF24)),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontSize: 18, fontWeight: FontWeight.w800, color: light ? p.text : Colors.white)),
-                          if (subtitle != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 3),
-                              child: Text(subtitle!,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                      fontSize: 12,
-                                      color: light ? p.muted : Colors.white.withValues(alpha: .8),
-                                      fontWeight: FontWeight.w600)),
-                            ),
-                        ],
-                      ),
-                    ),
-                    Icon(Icons.chevron_right,
-                        color: light ? p.muted : Colors.white.withValues(alpha: .7)),
                   ],
                 ),
               ),
-            ),
+              Icon(Icons.chevron_right, color: light ? const Color(0xFF5B7064) : Colors.white.withValues(alpha: .7)),
+            ],
           ),
         ),
       ),
+    );
+    return Opacity(
+      opacity: onTap == null ? .5 : 1,
+      child: light
+          ? DecoratedBox(
+              decoration: BoxDecoration(borderRadius: radius, boxShadow: const [
+                BoxShadow(color: Color(0x1A10321E), blurRadius: 2, offset: Offset(0, 1)),
+                BoxShadow(color: Color(0x1410321E), blurRadius: 16, offset: Offset(0, 6)),
+              ]),
+              child: card,
+            )
+          : ClipRRect(
+              borderRadius: radius,
+              child: BackdropFilter(filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10), child: card),
+            ),
     );
   }
 }
