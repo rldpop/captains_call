@@ -5,11 +5,21 @@ import '../services/backend.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-/// One topic of the guide: a heading and its points.
+/// One topic of the guide: a heading, a table if it has one, and its points.
 class _Topic {
   final String icon, title;
   final List<String> points;
-  const _Topic(this.icon, this.title, this.points);
+  final _Table? table;
+  const _Topic(this.icon, this.title, this.points, {this.table});
+}
+
+/// A small table over a topic's points: the headings, the rows, the width of each column and the bold one.
+class _Table {
+  final List<String> head;
+  final List<List<String>> rows;
+  final List<int> flex;
+  final int bold;
+  const _Table({required this.head, required this.rows, required this.flex, required this.bold});
 }
 
 final _topics = [
@@ -29,16 +39,13 @@ final _topics = [
         'top-10 leaderboard, ranked by wins, then average net run rate. Tournament money never reaches your club, '
         'and everything starts again at midnight, India time.',
     'Play Online: sign in with Google and play a random opponent with your club squad. '
-        'Up to ${Backend.maxOnlineMatchesPerDay} online matches a day.',
+        '20-over matches pay into your club purse.',
     'Play with a friend: on the Play Online page, create a room and send your friend its 5-letter code, '
         'or join their room with the code they send you. The room sets the overs and the stadium. '
         'Friend matches count toward the daily limit and pay no club rewards.',
     'My Club vs System: on the Play Online page, play your club squad against the System. '
         'There is no purse: you already own the players.',
-    'Transfer Market: buy, sell or swap club players, up to $maxBuysPerDay of each a day. '
-        'Selling pays back the full price; a swap is for a player of the same price or cheaper.',
-    'Rewards: a full 20-over online match pays ${fmtMoney(winReward)} for a win and ${fmtMoney(lossReward)} '
-        'for a loss. 5-over matches and matches with a friend pay nothing.',
+    'Transfer Market: buy, sell or swap the players of your club.',
   ]),
   const _Topic('📋', 'Picking your XI', [
     'Pick exactly 11 players, with at least one wicketkeeper and at least 5 bowling options.',
@@ -76,14 +83,91 @@ final _topics = [
   const _Topic('⏱️', 'Match phases', [
     'Powerplay: the first 30% of the overs (overs 1–6 of a T20). Then the middle overs, and the death: '
         'the last 20% (overs 17–20).',
-    'Plans work differently in each phase: yorkers are best at the death, attacking bowling in the powerplay, '
-        'and rotating the strike or containing runs in the middle overs. Aggressive batting pays most at the death. '
-        'BEST NOW marks the plan that suits the current phase best.',
+    'Plans work differently in each phase. BEST NOW marks the plan that suits the current phase best.',
   ]),
   const _Topic('🏟️', 'Stadiums', [
     'Each stadium shows its average first-innings score and a tag: Batting (high-scoring), '
         'Bowling (low-scoring) or Balanced. Pick your XI and plans to suit the ground.',
   ]),
+  const _Topic('📊', 'How to win: read the numbers', [
+    'Judge a player by his record in the phase you need him for, not only overall. Tap his icon to see it: '
+        'the coloured row is his specialist phase.',
+    'Batters: SR is how fast he scores, Avg is how hard he is to get out. Look for a high SR in the powerplay '
+        'and at the death, and a high Avg when you need to rebuild.',
+    'Bowlers: a low Eco saves runs, a low SR takes wickets.',
+    'Build the XI by phase: powerplay hitters (PP) to open, steady batters (MID) next, a finisher (FIN) or two, '
+        'and bowlers for both the new ball and the death.',
+    'Save overs for the end. Keep two overs of your best death bowler for overs 17–20.',
+  ]),
+  const _Topic(
+    '⏱️',
+    'How to win: plan by phase',
+    [
+      'A new batter is easiest to get out in his first few balls. After a wicket, Attack if you are bowling; '
+          'play Balanced or Rotate strike if you are batting.',
+      'In a chase, watch the required rate. Under about 6.5 an over, Rotate strike and keep wickets. '
+          'Over 11, go Aggressive.',
+    ],
+    table: _Table(
+      head: ['Phase', 'When you bat', 'When you bowl'],
+      flex: [30, 35, 35],
+      bold: 0,
+      rows: [
+        [
+          'Powerplay\n1–6',
+          'Aggressive with your best hitters. Balanced after an early wicket.',
+          'Attack: early wickets slow the whole innings.',
+        ],
+        [
+          'Middle\n7–16',
+          'Rotate strike to keep wickets. Aggressive once both batters are set.',
+          'Contain. Attack to break a partnership.',
+        ],
+        [
+          'Death\n17–20',
+          'Aggressive: wickets in hand are there to be spent.',
+          'Yorkers, from your best death bowlers.',
+        ],
+      ],
+    ),
+  ),
+  const _Topic('🛡️', 'Defensive or Shield tail?', [
+    'Defensive protects both batters but costs about a run an over. Use it when wickets are falling and many '
+        'overs are left. It is weakest at the death.',
+    'Shield tail is for one good batter with a tail-ender. He refuses singles on balls 1–4, then looks for one '
+        'on balls 5–6 to keep the strike.',
+    'With a tail-ender in, Shield tail usually beats Defensive: more runs for only slightly more risk.',
+    'Two tail-enders together? Shield tail isn’t offered. Rotate strike to bat out the overs.',
+    'Avoid Aggressive with your last pair, unless only a few balls are left.',
+  ]),
+  _Topic(
+    '💰',
+    'Your online purse',
+    [
+      'Your club starts with ₹0 and a squad of $squadMin worth about ${fmtMoney(allotTotal)}. You own them, so your '
+          'online XI has no purse limit.',
+      'Spend it in the Transfer Market. Players cost ₹5.5–20 Cr, so six wins buy your first.',
+      'Selling pays back the full price. A swap is for a player of the same price or cheaper, and you don’t get '
+          'the difference.',
+      'Each day: up to ${Backend.maxOnlineMatchesPerDay} online matches, and $maxBuysPerDay buys, $maxSellsPerDay sells '
+          'and $maxExchangesPerDay swaps. They reset at midnight, India time.',
+      'Keep $squadMin–$squadMax players, with at least $minBatters batters, $minBowlers bowling options and '
+          '$minKeepers keepers. A new club has $squadMin players, so swap or buy before you sell.',
+    ],
+    table: _Table(
+      head: const ['Match', 'You earn'],
+      flex: const [68, 32],
+      bold: 1,
+      rows: [
+        ['$rewardOvers overs, win', fmtMoney(winReward)],
+        ['$rewardOvers overs, loss or tie', fmtMoney(lossReward)],
+        ['$rewardOvers overs, opponent loses connection', fmtMoney(winReward)],
+        ['You lose connection', 'Nothing'],
+        ['Either player leaves the match', 'Nothing'],
+        ['5 overs, friend or System match', 'Nothing'],
+      ],
+    ),
+  ),
   const _Topic('🌐', 'Playing online', [
     'You have 1 minute to pick your XI, 30 seconds for each choice in the match, and 5 seconds to choose '
         'bat or bowl after winning the toss. When time runs out, a choice is made for you.',
@@ -126,6 +210,7 @@ class HowToPlayScreen extends StatelessWidget {
                   children: [
                     Text('${t.icon}  ${t.title}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 6),
+                    if (t.table case final table?) _TableView(table),
                     for (final s in t.points)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
@@ -142,6 +227,56 @@ class HowToPlayScreen extends StatelessWidget {
               );
             },
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TableView extends StatelessWidget {
+  final _Table table;
+  const _TableView(this.table);
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    Widget row(List<String> cells, {bool head = false, bool last = false}) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+          decoration: BoxDecoration(
+            color: head ? p.batFill : null,
+            border: last ? null : Border(bottom: BorderSide(color: p.line)),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (i, cell) in cells.indexed)
+                Expanded(
+                  flex: table.flex[i],
+                  child: Padding(
+                    padding: EdgeInsets.only(right: i < cells.length - 1 ? 8 : 0),
+                    child: Text(cell,
+                        style: TextStyle(
+                            color: p.text,
+                            fontSize: 13,
+                            height: 1.35,
+                            fontWeight: head || i == table.bold ? FontWeight.w700 : null)),
+                  ),
+                ),
+            ],
+          ),
+        );
+    // large phone text grows less here, so that no word breaks in a narrow column
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.2,
+      child: Container(
+        margin: const EdgeInsets.only(top: 4, bottom: 6),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(border: Border.all(color: p.line), borderRadius: BorderRadius.circular(8)),
+        child: Column(
+          children: [
+            row(table.head, head: true),
+            for (final (i, r) in table.rows.indexed) row(r, last: i == table.rows.length - 1),
+          ],
         ),
       ),
     );
