@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'match_finders.dart';
 import 'club_world.dart';
 import 'fake_club_server.dart';
 
@@ -199,13 +200,13 @@ void main() {
     expect(g.canSkip, isFalse, reason: 'you are waiting for their bowler');
     final replay = g.applyServerDoc(fourBallsLater());
     await tester.pump();
-    expect(find.text('Waiting for Rivals'), findsNothing);
-    expect(find.text(xiB[7]), findsOneWidget, reason: 'the bowler of the over on show');
+    expect(said('Waiting for Rivals'), findsNothing);
+    expect(plate(xiB[7]), findsOneWidget, reason: 'the bowler of the over on show');
     expect(g.flashText, 'FOUR · ${xiA[2]}');
     await tester.pump(const Duration(milliseconds: 400));
     expect(g.shownBalls, hasLength(1));
 
-    await tester.tap(find.text('Skip to the end of the over'));
+    await tester.tap(said('Skip to the end of the over'));
     await tester.pump(); // no time passes
     await replay;
     expect(g.shownBalls, hasLength(4));
@@ -244,11 +245,11 @@ void main() {
     expect(g.turnLeft, isNull, reason: 'not your turn yet');
     expect(g.busy, isTrue);
     await show(tester, g);
-    expect(find.text('Waiting for Rivals'), findsOneWidget);
+    expect(said('Waiting for Rivals'), findsOneWidget);
     expect(find.text('Rivals is choosing the bowler…'), findsOneWidget);
     expect(find.text('Bowler not named yet'), findsOneWidget);
-    expect(find.text('Your batting plan'), findsNothing, reason: 'nothing to choose yet');
-    expect(find.text(xiB[6]), findsNothing);
+    expect(said('Your batting plan'), findsNothing, reason: 'nothing to choose yet');
+    expect(plate(xiB[6]), findsNothing);
 
     final x = xiB[7];
     await g.applyServerDoc(doc(
@@ -258,10 +259,10 @@ void main() {
     expect(g.syncMsg, isNull);
     expect(g.turnLeft, GameController.turnSecs, reason: 'your 30 seconds start once you can see him');
     expect(g.gameMsg, isEmpty, reason: 'the screen says it all');
-    expect(find.text(x), findsOneWidget);
-    expect(find.text('Your batting plan'), findsOneWidget);
+    expect(plate(x), findsOneWidget);
+    expect(said('Your batting plan'), findsOneWidget);
     expect(find.text('${GameController.turnSecs} seconds'), findsOneWidget);
-    expect(find.textContaining('Waiting for Rivals'), findsNothing);
+    expect(said('Waiting for Rivals'), findsNothing);
 
     g.setBatPlan('aggressive');
     await g.playOver();
@@ -368,8 +369,8 @@ void main() {
     }
     expect(find.byType(BowlCard), findsNothing);
     expect(g.bowlerNow, locked);
-    expect(find.text(locked), findsOneWidget);
-    expect(find.text(other), findsNothing);
+    expect(plate(locked), findsOneWidget);
+    expect(plate(other), findsNothing);
     await leave(tester, g);
   });
 
@@ -469,7 +470,7 @@ void main() {
     game['chunk'] = {...game['chunk'] as Map, 'batPlan': 'balanced', 'bowlPlan': 'yorker'};
     final replay = g.applyServerDoc(next);
     await tester.pump();
-    expect(find.text('They bowl Yorkers', findRichText: true), findsOneWidget);
+    expect(said('They bowl Yorkers'), findsOneWidget);
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 700));
     }

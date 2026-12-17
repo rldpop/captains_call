@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'match_finders.dart';
 import 'club_world.dart';
 
 void main() {
@@ -369,11 +370,11 @@ void main() {
     ));
 
     var named = g.oppBowler!;
-    expect(find.text(named), findsOneWidget);
-    expect(find.textContaining(RegExp(r'^Eco .* (in the powerplay|overall)$'), findRichText: true), findsOneWidget);
+    expect(plate(named), findsOneWidget);
+    expect(find.descendant(of: plate(named), matching: find.textContaining(RegExp(r'^Eco\*?$'))), findsOneWidget);
 
     // His full record is a tap away.
-    await tester.tap(find.text(named));
+    await tester.tap(plate(named));
     await tester.pumpAndSettle();
     expect(find.text('Close'), findsOneWidget);
     await tester.tap(find.text('Close'));
@@ -385,8 +386,8 @@ void main() {
     final last = named;
     named = g.oppBowler!;
     await tester.pump();
-    expect(find.text(named), findsOneWidget, reason: 'the next bowler is named straight after the over');
-    expect(find.text(last), findsNothing, reason: 'the bowler who just bowled is not shown as bowling');
+    expect(plate(named), findsOneWidget, reason: 'the next bowler is named straight after the over');
+    expect(plate(last), findsNothing, reason: 'the bowler who just bowled is not shown as bowling');
     await tester.pump(const Duration(seconds: 5));
   });
 

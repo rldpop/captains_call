@@ -90,8 +90,8 @@ final _topics = [
     'A player who loses connection for a minute forfeits the match.',
   ]),
   const _Topic('💡', 'Tips', [
-    'In a match, the bars under the score are the runs of each over, and a red dot is a wicket. The bat and the lime '
-        'bar mark the batter on strike. Tap a player for their full record.',
+    'In a match, the bars under the score are the runs of each over, and a red dot is a wicket. The bright '
+        'tile with a bat marks the batter on strike. Tap a player for their full record.',
     'Skip shows the rest of an over at once. It still stops at a wicket when you have a choice to make.',
     'Against the System, Auto plays the rest of the innings for you and picks every plan and bowler. It asks first, '
         'and Stop autoplay lets you take over again.',

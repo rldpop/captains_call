@@ -140,7 +140,10 @@ class _MatchInPlayState extends State<_MatchInPlay> {
     final g = widget.g;
     // Shield tail may come and go at a wicket: the sizes change only once the over is done
     if (!g.midOver) _fiveCards = !g.userBowling && g.shieldUseful;
-    return LayoutBuilder(builder: (context, screen) {
+    // the cards' heights grow with the phone's text size up to 1.3, and so does the text in them
+    return MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.3,
+        child: LayoutBuilder(builder: (context, screen) {
       final size = PlaySize.of(context, screen.maxHeight, fiveCards: _fiveCards);
       final gap = SizedBox(height: size.pick(6, 6, 7));
       return Column(
@@ -175,7 +178,7 @@ class _MatchInPlayState extends State<_MatchInPlay> {
           PlayPanel(g, size, fiveCards: _fiveCards),
         ],
       );
-    });
+    }));
   }
 }
 
@@ -212,12 +215,16 @@ class _TopBar extends StatelessWidget {
 class _MatchActions extends StatelessWidget {
   final GameController g;
   final VoidCallback onLeave;
-  const _MatchActions(this.g, {required this.onLeave});
+
+  /// The buttons' colour where they sit on one of their own.
+  final Color? color;
+  const _MatchActions(this.g, {required this.onLeave, this.color});
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
     final m = g.match!;
+    final ink = color ?? p.text;
     void scorecard() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ScorecardScreen()));
     const icon = Icon(Icons.table_rows_outlined, size: 18);
     return Row(
@@ -228,7 +235,7 @@ class _MatchActions extends StatelessWidget {
             width: 44,
             height: 36,
             child: IconButton(
-                tooltip: 'Scorecard', padding: EdgeInsets.zero, color: p.text, icon: icon, onPressed: scorecard),
+                tooltip: 'Scorecard', padding: EdgeInsets.zero, color: ink, icon: icon, onPressed: scorecard),
           )
         else
           TextButton.icon(
@@ -236,9 +243,9 @@ class _MatchActions extends StatelessWidget {
             icon: icon,
             label: const Text('Scorecard'),
             style: TextButton.styleFrom(
-              foregroundColor: p.text,
+              foregroundColor: ink,
               textStyle: const TextStyle(fontFamily: textFont, fontSize: 13, fontWeight: FontWeight.w700),
-              iconColor: p.text,
+              iconColor: ink,
               minimumSize: const Size(0, 36),
               padding: const EdgeInsets.symmetric(horizontal: 8),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -250,7 +257,7 @@ class _MatchActions extends StatelessWidget {
           child: PopupMenuButton<String>(
             tooltip: 'Match menu',
             padding: EdgeInsets.zero,
-            icon: Icon(Icons.more_vert, size: 22, color: p.text),
+            icon: Icon(Icons.more_vert, size: 22, color: ink),
             color: p.panel,
             onSelected: (v) => v == 'settings'
                 ? Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen()))
@@ -270,8 +277,8 @@ class _MatchActions extends StatelessWidget {
   }
 }
 
-/// The side you're on, in a quiet strip along the top of the score card: green with a bat when you bat, red with a
-/// ball when you bowl. It stays put when the cards scroll, with the match's buttons on its right.
+/// The side you're on, in a strip of its colour along the top of the score card: green with a bat when you bat, teal with
+/// a ball when you bowl. It stays put when the cards scroll, with the match's buttons on its right.
 class _RoleBanner extends StatelessWidget {
   final GameController g;
   final VoidCallback onLeave;
@@ -281,20 +288,15 @@ class _RoleBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final m = g.match!;
-    final bowling = g.userBowling, role = bowling ? p.red : p.green;
+    final bowling = g.userBowling, side = bowling ? p.bowlSolid : p.batSolid;
     final on = (m.inn.overHistory.length + 1).clamp(1, m.maxOvers);
-    final side = ScoreCard.edge(p, g);
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 2, 12, 0),
-      padding: const EdgeInsets.only(left: 12),
-      decoration: BoxDecoration(
-        color: bowling ? p.bowlFill : p.batFill,
-        borderRadius: const BorderRadius.vertical(top: cardRadius),
-        border: Border(top: side, left: side, right: side),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 2, 12, 0),
       // the buttons' ripples draw on this, over the banner's colour
       child: Material(
-        type: MaterialType.transparency,
+        color: side,
+        clipBehavior: Clip.antiAlias,
+        borderRadius: const BorderRadius.vertical(top: cardRadius),
         child: Row(
           children: [
             Expanded(
@@ -304,8 +306,16 @@ class _RoleBanner extends StatelessWidget {
                 child: ExcludeSemantics(
                   child: Row(
                     children: [
-                      Icon(bowling ? Icons.sports_baseball : Icons.sports_cricket, size: 19, color: role),
-                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 42,
+                        child: Center(
+                          child: sideIcon(
+                              bowling: bowling,
+                              color: Colors.white,
+                              on: bowling ? side : Colors.transparent,
+                              size: 21),
+                        ),
+                      ),
                       Expanded(
                         // shrinks on a narrow phone rather than being cut off
                         child: FittedBox(
@@ -314,7 +324,12 @@ class _RoleBanner extends StatelessWidget {
                           child: Text(
                             bowling ? "YOU'RE BOWLING" : "YOU'RE BATTING",
                             maxLines: 1,
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: .5, color: role),
+                            style: const TextStyle(
+                                fontFamily: figureFont,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: .3,
+                                color: Colors.white),
                           ),
                         ),
                       ),
@@ -323,7 +338,7 @@ class _RoleBanner extends StatelessWidget {
                 ),
               ),
             ),
-            _MatchActions(g, onLeave: onLeave),
+            _MatchActions(g, onLeave: onLeave, color: Colors.white),
           ],
         ),
       ),
@@ -969,7 +984,7 @@ class _WicketBox extends StatelessWidget {
       margin: const EdgeInsets.only(top: 6),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-          color: p.bowlFill, border: Border.all(color: p.red.withValues(alpha: .55)), borderRadius: BorderRadius.circular(10)),
+          color: p.wktFill, border: Border.all(color: p.red.withValues(alpha: .55)), borderRadius: BorderRadius.circular(10)),
       child: DefaultTextStyle.merge(
         style: TextStyle(fontSize: 12, color: p.text),
         child: Row(children: [
@@ -1110,7 +1125,7 @@ class _ReplanPicker extends StatelessWidget {
             phase: g.curPhase,
             value: g.selBowlPlan,
             enabled: true,
-            accent: p.red,
+            accent: p.bowlEdge,
             onChanged: g.setBowlPlan,
           ),
           const SizedBox(height: 12),

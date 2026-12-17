@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'club_world.dart';
+import 'match_finders.dart';
 import 'real_fonts.dart';
 
 void main() {
@@ -162,7 +163,7 @@ void main() {
           startOver(g);
           g.setBowlPlan('contain');
           await tester.pump(const Duration(milliseconds: 300));
-          expect(find.text('Over 13  5 runs', findRichText: true), findsOneWidget);
+          expect(said('Over 13   5 runs'), findsOneWidget);
           expect(scroll(tester), 0);
           await leave(tester, g);
         });
@@ -177,7 +178,7 @@ void main() {
       List<Rect> places() =>
           [for (final t in [ScoreCard, PlayersCard, PlayPanel]) tester.getRect(find.byType(t))];
       final before = places();
-      expect(find.text(bat ? 'Your batting plan' : 'Your bowling plan'), findsOneWidget);
+      expect(said(bat ? 'Your batting plan' : 'Your bowling plan'), findsOneWidget);
 
       g.syncMsg = 'Rivals is choosing…';
       g.notifyListeners();
@@ -189,14 +190,14 @@ void main() {
       g.autoOn = true;
       g.notifyListeners();
       await tester.pump();
-      expect(find.text('Stop autoplay'), findsOneWidget);
+      expect(said('Stop autoplay'), findsOneWidget);
       expect(places(), before);
       g.autoOn = false;
 
       startOver(g);
       g.notifyListeners();
       await tester.pump();
-      expect(find.text('Skip to the end of the over'), findsOneWidget);
+      expect(said('Skip to the end of the over'), findsOneWidget);
       expect(places(), before);
       await leave(tester, g);
     }
@@ -207,20 +208,24 @@ void main() {
     await show(tester, g);
     final s = g.match!.inn;
     final a = s.striker, b = s.non;
-    Finder row(String n) => find.ancestor(of: find.text(n), matching: find.byType(InkWell)).first;
-    Finder bat(String n) => find.descendant(of: row(n), matching: find.byIcon(Icons.sports_cricket));
+    const row = plate;
+    // the tile with the bat, lime for the one on strike
+    Color tile(String n) => (tester.widget<Ink>(find.descendant(of: row(n), matching: find.byType(Ink)).first).decoration
+            as BoxDecoration)
+        .color!;
+    final lit = buildTheme(true).extension<Pal>()!.lime;
     final places = (tester.getRect(row(a)), tester.getRect(row(b)));
     expect(places.$1.size, places.$2.size);
-    expect(tester.widget<Text>(find.text(a)).style, tester.widget<Text>(find.text(b)).style);
+    expect(tester.widget<Text>(said(a)).style, tester.widget<Text>(said(b)).style);
     expect(find.descendant(of: row(a), matching: find.text('47')), findsOneWidget);
     expect(find.descendant(of: row(b), matching: find.text('22')), findsOneWidget);
-    expect((bat(a).evaluate().length, bat(b).evaluate().length), (1, 0));
+    expect((tile(a) == lit, tile(b) == lit), (true, false));
 
     s.swap();
     g.notifyListeners();
     await tester.pump();
     expect((tester.getRect(row(a)), tester.getRect(row(b))), places);
-    expect((bat(a).evaluate().length, bat(b).evaluate().length), (0, 1), reason: 'only the bat moves');
+    expect((tile(a) == lit, tile(b) == lit), (false, true), reason: 'only the lit tile moves');
     await leave(tester, g);
   });
 
@@ -243,6 +248,13 @@ void main() {
     expect(atCrease(s), ['C', 'D']);
   });
 
+  test('a name is in two parts on its plate', () {
+    expect(tvName('SA Yadav'), ('SA', 'YADAV'));
+    expect(tvName('PWH de Silva'), ('PWH', 'DE SILVA'));
+    expect(tvName('Parvez Hossain Emon'), ('PARVEZ HOSSAIN', 'EMON'));
+    expect(tvName('Rashid'), ('', 'RASHID'));
+  });
+
   testWidgets('every over has its bar, and the score says what is needed', (tester) async {
     final g = chase(bat: false);
     await show(tester, g);
@@ -250,11 +262,12 @@ void main() {
         find.bySemanticsLabel('Runs in each over: 7, 11, 5 with 1 wicket, 9, 13, 8, 4 with 1 wicket, 7, 9, 6 with 1 '
             'wicket, 11, 14'),
         findsOneWidget);
-    expect(find.text('They need 68 off 48', findRichText: true), findsOneWidget);
-    expect(find.text('Target 172 · RRR 8.50'), findsOneWidget);
-    expect(find.text('Middle overs  4 overs left', findRichText: true), findsOneWidget);
-    expect(find.text('Partnership 28 (14)'), findsOneWidget);
-    expect(find.text('They batted Balanced', findRichText: true), findsOneWidget);
+    for (final text in [
+      'Target 172', 'They need 68', 'off 48 balls', '8.67', '8.50', 'Middle overs', '4 overs left', //
+      'Partnership 28 (14)', 'Last over   14 runs', 'They batted Balanced'
+    ]) {
+      expect(said(text), findsOneWidget);
+    }
     await leave(tester, g);
   });
 
@@ -264,7 +277,7 @@ void main() {
       ..turnTotal = 30;
     await show(tester, g);
     expect(find.text('18 seconds'), findsOneWidget);
-    expect(find.text('Your batting plan'), findsOneWidget);
+    expect(said('Your batting plan'), findsOneWidget);
     expect(scroll(tester), 0, reason: 'it takes no room from the cards');
     g.turnLeft = 1;
     g.notifyListeners();
@@ -280,23 +293,23 @@ void main() {
     for (final bat in [true, false]) {
       final g = start(bat: bat);
       await show(tester, g);
-      final inn = g.match!.inn;
+      final inn = g.match!.inn, verb = bat ? 'Bat' : 'Bowl';
       for (var over = 1; over <= 4; over++) {
-        await tester.tap(find.text('Play over $over'));
+        await tester.tap(said('$verb over $over'));
         await settle(tester);
-        expect(find.textContaining(RegExp('^Over $over  '), findRichText: true), findsWidgets);
-        expect(find.text(bat ? 'Aggressive' : 'Yorkers'), findsNothing, reason: 'the plans are locked');
+        expect(find.textContaining(RegExp('^Over $over   '), findRichText: true), findsWidgets);
+        expect(said(bat ? 'Aggressive' : 'Yorkers'), findsNothing, reason: 'the plans are locked');
         expect(g.shownBalls, hasLength(1), reason: 'the first ball is on show');
         while (g.match!.pending != null) {
           final balls = g.match!.pending!.events.length;
-          final skip = tester.getCenter(find.text('Skip to the end of the over'));
+          final skip = tester.getCenter(said('Skip to the end of the over'));
           expect(g.canSkip, isTrue);
           await tester.tapAt(skip);
           await tester.pump(); // no time passes
           expect(g.flashText, isNull, reason: 'the last ball’s banner goes too');
           if (g.match!.pending == null) {
             // the plans are back: the second tap of a double tap would land on Play
-            expect(find.text('Play over ${over + 1}'), findsOneWidget);
+            expect(said('$verb over ${over + 1}'), findsOneWidget);
             await tester.tapAt(skip);
             await tester.pump();
             expect(g.match!.pending, isNull);
@@ -322,11 +335,11 @@ void main() {
   testWidgets('a double tap on Play starts the over and doesn’t skip it', (tester) async {
     final g = start(bat: true);
     await show(tester, g);
-    final play = tester.getCenter(find.text('Play over 1'));
+    final play = tester.getCenter(said('Bat over 1'));
     await tester.tapAt(play);
     await tester.pump(const Duration(milliseconds: 80));
     expect(g.canSkip, isTrue);
-    expect(tester.getRect(find.widgetWithText(FilledButton, 'Skip to the end of the over')).contains(play), isTrue,
+    expect(tester.getRect(find.ancestor(of: said('Skip to the end of the over'), matching: find.byType(FilledButton))).contains(play), isTrue,
         reason: 'Skip is where Play was');
     await tester.tapAt(play);
     await tester.pump();
@@ -357,18 +370,18 @@ void main() {
     await settle(tester);
     expect(g.autoOn, isTrue);
     expect(g.match!.inn.balls, isNotEmpty);
-    expect(find.text('Skip to the end of the over'), findsNothing, reason: 'it is fast already');
-    await tester.tap(find.text('Stop autoplay'));
+    expect(said('Skip to the end of the over'), findsNothing, reason: 'it is fast already');
+    await tester.tap(said('Stop autoplay'));
     await tester.pump();
     expect(g.autoOn, isFalse);
-    expect(find.text('Stop autoplay'), findsNothing);
+    expect(said('Stop autoplay'), findsNothing);
     await leave(tester, g);
   });
 
   testWidgets('a tap on a player opens his record, and Change bowler the list of bowlers', (tester) async {
     final g = chase(bat: false);
     await show(tester, g);
-    await tester.tap(find.text(g.match!.inn.non));
+    await tester.tap(plate(g.match!.inn.non));
     await tester.pumpAndSettle();
     expect(find.text('Close'), findsOneWidget);
     await tester.tap(find.text('Close'));

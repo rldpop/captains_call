@@ -11,9 +11,16 @@ class Pal extends ThemeExtension<Pal> {
   final Color fhBg, fhFg, fhLine, fhBadge;
   /// Text on [lime].
   final Color onLime;
-  /// The match screen's tints for the side you're on, batting and bowling: the banner, the plan you picked and your
-  /// players' rows. Solid colours of their own, so that the balls can be as strong as they like.
-  final Color batFill, batSel, batRow, bowlFill, bowlSel, bowlRow;
+  /// The match screen's colours for the side you're on, green for batting and teal for bowling, so that red is left for
+  /// a wicket: a solid one under white text (banner, score, over), a tint under normal text (blocks, the bowler's row),
+  /// the icon's tile of the plan you picked, and the line round that plan. [bowlMark] counts the bowler's overs.
+  final Color batSolid, batFill, batTile, batEdge, bowlSolid, bowlFill, bowlTile, bowlEdge, bowlMark;
+  /// The box that says who is out, in the popups after a wicket.
+  final Color wktFill;
+  /// The play button: its colour, its words and its arrow, on a tile of its own.
+  final Color playBg, playFg, playArrow;
+  /// Null in the light theme, where the tile and a line round the button have your side's solid colour.
+  final Color? playTile;
   /// The top of the page, which shades into [bg].
   final Color groundTop;
 
@@ -48,12 +55,20 @@ class Pal extends ThemeExtension<Pal> {
     required this.fhLine,
     required this.fhBadge,
     required this.onLime,
+    required this.batSolid,
     required this.batFill,
-    required this.batSel,
-    required this.batRow,
+    required this.batTile,
+    required this.batEdge,
+    required this.bowlSolid,
     required this.bowlFill,
-    required this.bowlSel,
-    required this.bowlRow,
+    required this.bowlTile,
+    required this.bowlEdge,
+    required this.bowlMark,
+    required this.wktFill,
+    required this.playBg,
+    required this.playFg,
+    this.playTile,
+    required this.playArrow,
     required this.groundTop,
   });
 
@@ -89,12 +104,20 @@ class Pal extends ThemeExtension<Pal> {
     fhLine: Color(0xFFD28CFF),
     fhBadge: Color(0xFF7A1FA2),
     onLime: Color(0xFF171D06),
+    batSolid: Color(0xFF1E7247),
     batFill: Color(0xFF1D5435),
-    batSel: Color(0xFF1A4F32),
-    batRow: Color(0xFF1B412B),
-    bowlFill: Color(0xFF561C27),
-    bowlSel: Color(0xFF52222A),
-    bowlRow: Color(0xFF3E2629),
+    batTile: Color(0xFF1E7247),
+    batEdge: Color(0xFF4FC783),
+    bowlSolid: Color(0xFF0F7280),
+    bowlFill: Color(0xFF0F4650),
+    bowlTile: Color(0xFF0F7280),
+    bowlEdge: Color(0xFF55BFCD),
+    bowlMark: Color(0xFF79D6E2),
+    wktFill: Color(0xFF561C27),
+    playBg: Color(0xFFF1F7F3),
+    playFg: Color(0xFF10241A),
+    playTile: Color(0xFFD2D7D4),
+    playArrow: Color(0xFF10241A),
     groundTop: Color(0xFF112F1E),
   );
 
@@ -130,12 +153,19 @@ class Pal extends ThemeExtension<Pal> {
     fhLine: Color(0xFFA855D6),
     fhBadge: Color(0xFF7A1FA2),
     onLime: Color(0xFFFFFFFF),
+    batSolid: Color(0xFF14704A),
     batFill: Color(0xFFB3DDB7),
-    batSel: Color(0xFFCCEBCD),
-    batRow: Color(0xFFEDF6EA),
-    bowlFill: Color(0xFFFBDEE0),
-    bowlSel: Color(0xFFFDDCDF),
-    bowlRow: Color(0xFFFCEFF0),
+    batTile: Color(0xFF105C3D),
+    batEdge: Color(0xFF14704A),
+    bowlSolid: Color(0xFF0B6674),
+    bowlFill: Color(0xFFC7E7EC),
+    bowlTile: Color(0xFF09545F),
+    bowlEdge: Color(0xFF0B6674),
+    bowlMark: Color(0xFF0B6674),
+    wktFill: Color(0xFFFBDEE0),
+    playBg: Color(0xFFFFFFFF),
+    playFg: Color(0xFF10241A),
+    playArrow: Color(0xFFFFFFFF),
     groundTop: Color(0xFFDDF0DA),
   );
 
