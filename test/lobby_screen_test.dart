@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'club_world.dart';
 import 'fake_club_server.dart';
+import 'match_finders.dart';
 
 void main() {
   late World clubWorld;
@@ -42,16 +43,17 @@ void main() {
   }
 
   Future<void> tapText(WidgetTester tester, String text) async {
-    await tester.ensureVisible(find.text(text));
-    await tester.tap(find.text(text));
+    await tester.ensureVisible(said(text));
+    await tester.tap(said(text));
     await tester.pumpAndSettle();
   }
 
   testWidgets('Home offers only Quick Play and Play Online', (tester) async {
     await pumpHome(tester);
-    expect(find.text('Quick Play'), findsOneWidget);
-    expect(find.text('Play Online'), findsOneWidget);
-    expect(find.text('Sign in · My Club · Transfer Market'), findsOneWidget);
+    expect(said('Quick Play'), findsOneWidget);
+    expect(said('Play Online'), findsOneWidget);
+    expect(find.text('My Club · Transfer Market'), findsOneWidget);
+    expect(find.text('Sign in'), findsOneWidget);
     expect(find.text('Transfer Market'), findsNothing);
     expect(find.text('OVERS PER INNINGS'), findsNothing);
     expect(find.text('ERA'), findsNothing);
@@ -97,7 +99,8 @@ void main() {
     expect(find.byType(OnlineLobbyScreen), findsNothing);
     g.backToLobby();
     await tester.pumpAndSettle();
-    expect(find.text('My Club · ${server.squad!.length} players · ${fmtMoney(g.wallet.balance)}'), findsOneWidget);
+    expect(find.text('My Club · ${server.squad!.length} players'), findsOneWidget);
+    expect(find.text(fmtMoney(g.wallet.balance)), findsOneWidget);
 
     // The squad changes on the server: the next match plays the new one, without opening the market.
     server.squad = ClubRules(clubWorld).allot(random: Random(99)).squad;

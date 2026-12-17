@@ -1,4 +1,4 @@
-// Finders for the match screen, where names, plans and buttons are in capitals.
+// Finders for the match screen, the home page and player selection, where names, plans and buttons are in capitals.
 import 'package:captains_call/play_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

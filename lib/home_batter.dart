@@ -437,7 +437,8 @@ class _BatterPainter extends CustomPainter {
       _text(canvas, label, at.translate(0, -18), 15, (light ? groundGreen : _gold).withValues(alpha: a),
           FontWeight.w800);
     } else if (!_playedThisSession) {
-      _text(canvas, 'Tap the grass to play a shot', Offset(size.width / 2, lay.grip.dy - 2.9 * lay.s),
+      // on a short screen the place over his head is under the last card, so never above this area's top
+      _text(canvas, 'Tap the grass to play a shot', Offset(size.width / 2, math.max(16, lay.grip.dy - 2.9 * lay.s)),
           12, light ? groundGreen.withValues(alpha: .85) : Colors.white.withValues(alpha: .6), FontWeight.w500);
     }
   }

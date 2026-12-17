@@ -126,8 +126,7 @@ void main() {
     expect(planNames('attacking → yorker'), 'Attack → Yorkers');
   });
 
-  testWidgets('the last over says what the other side did, and earlier overs show where there is room for them',
-      (tester) async {
+  testWidgets('the last over says what the other side did, and no earlier over is listed', (tester) async {
     final g = await startMatch(tester, bat: true, overs: 20);
     addTearDown(tester.view.reset);
     tester.view.physicalSize = const Size(400, 1400);
@@ -143,16 +142,8 @@ void main() {
     final o = g.match!.inn.overHistory.last;
     expect(find.textContaining(planNames(o.bowlPlan), findRichText: true), findsWidgets);
     expect(find.textContaining('${o.runs} run', findRichText: true), findsWidgets);
-    for (final (height, shown) in [(1400.0, true), (560.0, false), (1400.0, true)]) {
-      tester.view.physicalSize = Size(400, height);
-      await tester.pump();
-      for (var i = 0; i < 4; i++) {
-        await tester.pump(const Duration(milliseconds: 50)); // and it stays so: no flicker
-        for (final n in [1, 2]) {
-          expect(find.text('Over $n'), shown ? findsOneWidget : findsNothing, reason: 'height $height');
-        }
-        expect(find.text('Over 3'), findsNothing, reason: 'it is the last over, at the top');
-      }
+    for (final n in [1, 2, 3]) {
+      expect(find.text('Over $n'), findsNothing);
     }
     await tester.pumpWidget(const SizedBox());
   });

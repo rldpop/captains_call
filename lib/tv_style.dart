@@ -1,0 +1,130 @@
+// The look the match screen, the home page and player selection share, after TV score cards: condensed capitals, large
+// figures in solid or tinted blocks, and wide buttons with their icon on a tile.
+import 'package:flutter/material.dart';
+
+import 'theme.dart';
+
+/// How much larger than usual the phone's own text setting makes text, which the fixed heights here grow with, up
+/// to 1.3. Past that the text in them shrinks to fit.
+double largeText(BuildContext context) => (MediaQuery.textScalerOf(context).scale(16) / 16).clamp(1.0, 1.3);
+
+// three weights only: labels, names and buttons, figures
+const w5 = FontWeight.w500, w7 = FontWeight.w700, w8 = FontWeight.w800;
+
+/// Figures keep their width, so nothing shifts as the numbers change.
+TextStyle tvText(double size, Color color, [FontWeight weight = w5, double? height]) => TextStyle(
+    fontSize: size,
+    color: color,
+    fontWeight: weight,
+    height: height,
+    fontFamily: textFont,
+    letterSpacing: 0,
+    fontFeatures: const [FontFeature.tabularFigures()]);
+
+/// A large figure, in the narrower font. [height] is its line's height in pixels.
+TextStyle tvFigure(double size, Color color, double height) =>
+    tvText(size, color, w8, height / size).copyWith(fontFamily: figureFont, letterSpacing: -.3);
+
+/// A name in the same font: surnames, plans and buttons, in capitals.
+TextStyle tvTitle(double size, Color color, double height) => tvFigure(size, color, height).copyWith(letterSpacing: .1);
+
+/// The corners of the cards.
+const cardRadius = Radius.circular(12);
+
+/// One line that shrinks rather than being cut off.
+Widget tvFit(Widget child, [Alignment align = Alignment.centerLeft]) =>
+    FittedBox(fit: BoxFit.scaleDown, alignment: align, child: child);
+
+/// A button's or plan's words in capitals, read out as they are written.
+Widget tvCaps(String text, TextStyle style) => Text(text.toUpperCase(), semanticsLabel: text, style: style);
+
+/// An amount such as "₹6.5 Cr", with its unit smaller than the figure. Anything else is one figure.
+Widget tvMoney(String amount, Color color, double size) {
+  final at = amount.startsWith('₹') ? amount.lastIndexOf(' ') : -1;
+  if (at < 0) return Text(amount, style: tvFigure(size, color, size * .98));
+  return Text.rich(TextSpan(children: [
+    TextSpan(text: amount.substring(0, at), style: tvFigure(size, color, size * .98)),
+    TextSpan(text: amount.substring(at), style: tvFigure(size * .6, color, size * .6)),
+  ]));
+}
+
+/// "AB de Villiers" as ('AB', 'de Villiers'): the surname takes the small words before it.
+(String first, String last) splitName(String name) {
+  final w = name.trim().split(RegExp(r'\s+'));
+  if (w.length == 1) return ('', w.first);
+  var at = w.length - 1;
+  while (at > 1 && w[at - 1] == w[at - 1].toLowerCase()) {
+    at--;
+  }
+  return (w.take(at).join(' '), w.skip(at).join(' '));
+}
+
+/// The two lines of a name plate: the first name over the surname, in capitals.
+(String first, String last) tvName(String name) {
+  final (first, last) = splitName(name);
+  return (first.toUpperCase(), last.toUpperCase());
+}
+
+/// The grey behind an icon at the end of a plain button, or on top of a filter that is off.
+Color quietTile(Pal p) => Color.alphaBlend(p.muted.withValues(alpha: .12), p.panel2);
+
+/// A wide button: its words in capitals, and its [icon] on a tile at the end. [main] is the one that moves the game on:
+/// white, with an outline and a tile in [side] (your side's colour) in the light theme.
+class TvButton extends StatelessWidget {
+  final String label;
+  final VoidCallback? onTap;
+  final IconData? icon;
+  final bool main;
+  final Color? side;
+  final double height, iconSize;
+  const TvButton(this.label, this.onTap,
+      {super.key, this.icon, this.main = false, this.side, this.height = 46, this.iconSize = 28});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal, own = side ?? p.batSolid;
+    final bg = main ? p.playBg : p.panel2, fg = main ? p.playFg : p.text;
+    // the main one has a line round it only where its tile has the side's colour
+    final line = main ? (p.playTile == null ? BorderSide(color: own, width: 2.5) : BorderSide.none) : BorderSide(color: p.line);
+    return Opacity(
+      opacity: onTap == null ? .45 : 1,
+      child: SizedBox(
+        height: height,
+        child: FilledButton(
+          onPressed: onTap,
+          clipBehavior: Clip.antiAlias,
+          style: FilledButton.styleFrom(
+            backgroundColor: bg,
+            foregroundColor: fg,
+            disabledBackgroundColor: bg,
+            disabledForegroundColor: fg,
+            padding: EdgeInsets.zero,
+            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(cardRadius)),
+          ),
+          child: Container(
+            // over the icon's tile too
+            foregroundDecoration:
+                BoxDecoration(border: Border.fromBorderSide(line), borderRadius: const BorderRadius.all(cardRadius)),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: tvFit(tvCaps(label, tvTitle(main ? 22 : 18, fg, 24).copyWith(letterSpacing: .4)), Alignment.center),
+                  ),
+                ),
+                if (icon != null)
+                  Container(
+                    width: 50,
+                    color: main ? p.playTile ?? own : quietTile(p),
+                    child: Icon(icon, size: iconSize, color: main ? p.playArrow : fg),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

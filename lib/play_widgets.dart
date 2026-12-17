@@ -15,6 +15,7 @@ import 'filter_icons.dart';
 import 'match_model.dart';
 import 'settings.dart';
 import 'theme.dart';
+import 'tv_style.dart';
 import 'widgets.dart';
 
 /// How much room the phone gives the match screen: [tall] has larger text and figures, [tight] saves a little
@@ -30,7 +31,7 @@ enum PlaySize {
   /// everything fits in them (test/play_screen_test.dart). Shield tail's row ([fiveCards]) needs more room.
   static PlaySize of(BuildContext context, double height, {required bool fiveCards}) {
     final room = height / largeText(context);
-    if (room >= 846) return tall;
+    if (room >= 936) return tall; // the bowling table still has room for everyone
     if (room >= (fiveCards ? 752 : 690)) return normal;
     return room >= (fiveCards ? 692 : 654) ? tight : least;
   }
@@ -47,40 +48,6 @@ enum PlaySize {
   /// One of the two sizes for short phones.
   bool get short => this == least || this == tight;
 }
-
-/// How much larger than usual the phone's own text setting makes text, which the fixed heights here grow with, up
-/// to 1.3. Past that the text in them shrinks to fit.
-double largeText(BuildContext context) => (MediaQuery.textScalerOf(context).scale(16) / 16).clamp(1.0, 1.3);
-
-// three weights only: labels, names and buttons, figures
-const _w5 = FontWeight.w500, _w7 = FontWeight.w700, _w8 = FontWeight.w800;
-
-/// Figures keep their width, so nothing shifts as the numbers change.
-TextStyle _t(double size, Color color, [FontWeight weight = _w5, double? height]) => TextStyle(
-    fontSize: size,
-    color: color,
-    fontWeight: weight,
-    height: height,
-    fontFamily: textFont,
-    letterSpacing: 0,
-    fontFeatures: const [FontFeature.tabularFigures()]);
-
-/// A large figure, in the narrower font. [height] is its line's height in pixels.
-TextStyle _fig(double size, Color color, double height) =>
-    _t(size, color, _w8, height / size).copyWith(fontFamily: figureFont, letterSpacing: -.3);
-
-/// A name in the same font: surnames, plans and buttons, in capitals.
-TextStyle _name(double size, Color color, double height) => _fig(size, color, height).copyWith(letterSpacing: .1);
-
-/// The corners of the match screen's cards.
-const cardRadius = Radius.circular(12);
-
-BoxDecoration _card(Pal p) => BoxDecoration(
-    color: p.panel, borderRadius: const BorderRadius.all(cardRadius), border: Border.all(color: p.line));
-
-/// One line that shrinks rather than being cut off.
-Widget _fit(Widget child, [Alignment align = Alignment.centerLeft]) =>
-    FittedBox(fit: BoxFit.scaleDown, alignment: align, child: child);
 
 /// Text at the full width it is given, shrunk only when it is too tall for its place.
 class _FitHeight extends StatelessWidget {
@@ -120,9 +87,6 @@ class _Ends extends StatelessWidget {
         ),
       );
 }
-
-/// A button's or plan's words in capitals, read out as they are written.
-Widget _caps(String text, TextStyle style) => Text(text.toUpperCase(), semanticsLabel: text, style: style);
 
 /// The bat and the ball of the banner and the name plates.
 Widget sideIcon({required bool bowling, required Color color, required Color on, required double size}) =>
@@ -169,12 +133,12 @@ class ScoreCard extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _fit(_ScoreFigure(
+                      tvFit(_ScoreFigure(
                           runs: s.runs, wickets: s.wickets, size: size.pick(42, 44, 50), fast: g.autoOn)),
                       const SizedBox(height: 2),
                       // a long team name shrinks by itself, not the score with it
-                      _fit(Text(chase ? '${fmtOvers(s.legal)} overs' : m.teams[m.batTeam],
-                          style: _t(size.text(13), Colors.white, _w5, 1.2))),
+                      tvFit(Text(chase ? '${fmtOvers(s.legal)} overs' : m.teams[m.batTeam],
+                          style: tvText(size.text(13), Colors.white, w5, 1.2))),
                     ],
                   ),
                 ),
@@ -192,13 +156,13 @@ class ScoreCard extends StatelessWidget {
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  _fit(
+                                  tvFit(
                                       Text(label,
                                           semanticsLabel: label == 'RR' ? 'Run rate' : 'Required run rate',
-                                          style: _t(size.text(12), p.muted, _w5, 1.15)),
+                                          style: tvText(size.text(12), p.muted, w5, 1.15)),
                                       Alignment.center),
                                   const SizedBox(height: 3),
-                                  _fit(Text(rate, style: _t(size.text(17), p.text, _w7, 1.15)), Alignment.center),
+                                  tvFit(Text(rate, style: tvText(size.text(17), p.text, w7, 1.15)), Alignment.center),
                                 ],
                               ),
                             ),
@@ -216,7 +180,7 @@ class ScoreCard extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         for (final line in chase ? _chase(p, s.target!, need, left) : _gone(p, s.legal, m.maxOvers))
-                          _fit(line, Alignment.center),
+                          tvFit(line, Alignment.center),
                       ],
                     ),
                   ),
@@ -240,16 +204,16 @@ class ScoreCard extends StatelessWidget {
     );
   }
 
-  TextStyle _small(Pal p) => _t(size.text(12), p.text, _w5, 1.2);
-  TextStyle _large(Pal p) => _fig(size.pick(30, 30, 34), p.text, size.pick(31, 32, 37));
+  TextStyle _small(Pal p) => tvText(size.text(12), p.text, w5, 1.2);
+  TextStyle _large(Pal p) => tvFigure(size.pick(30, 30, 34), p.text, size.pick(31, 32, 37));
 
   /// "Target 172", "Need 68", "off 48 balls".
   List<Widget> _chase(Pal p, int target, int need, int left) => [
         Text('Target $target', style: _small(p)),
         need == 0
-            ? Text('Target reached', style: _t(size.text(15), p.text, _w7))
+            ? Text('Target reached', style: tvText(size.text(15), p.text, w7))
             : Text.rich(TextSpan(children: [
-                TextSpan(text: g.userBowling ? 'They need ' : 'Need ', style: _t(size.text(14), p.text, _w7)),
+                TextSpan(text: g.userBowling ? 'They need ' : 'Need ', style: tvText(size.text(14), p.text, w7)),
                 TextSpan(text: '$need', style: _large(p)),
               ])),
         Text('off $left ball${left == 1 ? '' : 's'}', style: _small(p)),
@@ -263,7 +227,7 @@ class ScoreCard extends StatelessWidget {
       ];
 
   Widget _phaseLine(Pal p, MatchState m) {
-    final small = _t(size.text(13), p.muted, _w5, 1.2);
+    final small = tvText(size.text(13), p.muted, w5, 1.2);
     final now = math.min(m.maxOvers - 1, m.inn.overHistory.length), phase = phaseOf(now, m.maxOvers);
     var left = 1; // the over about to be bowled
     while (now + left < m.maxOvers && phaseOf(now + left, m.maxOvers) == phase) {
@@ -275,14 +239,14 @@ class ScoreCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
         children: [
-          _caps(phaseLabel[phase]!, _name(size.text(15), p.text, 16)),
+          tvCaps(phaseLabel[phase]!, tvTitle(size.text(15), p.text, 16)),
           const SizedBox(width: 8),
           Text('$left over${left == 1 ? '' : 's'} left', style: small),
         ],
       ),
       right: Text.rich(TextSpan(children: [
         TextSpan(text: 'Partnership ', style: small),
-        TextSpan(text: '$runs', style: _t(size.text(14), p.text, _w7, 1.2)),
+        TextSpan(text: '$runs', style: tvText(size.text(14), p.text, w7, 1.2)),
         TextSpan(text: ' ($balls)', style: small),
       ])),
     );
@@ -435,7 +399,7 @@ class _ScoreFigureState extends State<_ScoreFigure> with TickerProviderStateMixi
 
   @override
   Widget build(BuildContext context) {
-    final style = _fig(widget.size, Colors.white, widget.size - 4);
+    final style = tvFigure(widget.size, Colors.white, widget.size - 4);
     return Semantics(
       label: '${widget.runs} for ${widget.wickets}',
       excludeSemantics: true,
@@ -483,17 +447,6 @@ List<String> atCrease(Innings s) {
 }
 
 String _figure(double? v, int decimals) => v == null || !v.isFinite || v <= 0 ? '—' : v.toStringAsFixed(decimals);
-
-/// A name in two parts, as on TV: "SA" and "YADAV". "PWH de Silva" keeps its "DE SILVA" together.
-(String first, String last) tvName(String name) {
-  final w = name.trim().split(RegExp(r'\s+'));
-  if (w.length == 1) return ('', w.first.toUpperCase());
-  var at = w.length - 1;
-  while (at > 1 && w[at - 1] == w[at - 1].toLowerCase()) {
-    at--;
-  }
-  return (w.take(at).join(' ').toUpperCase(), w.skip(at).join(' ').toUpperCase());
-}
 
 /// What a name plate shows of a player: what he has done today, and his T20I record in this phase.
 class _Plate {
@@ -583,7 +536,7 @@ class PlayersCard extends StatelessWidget {
               w,
               tile: w.out ? p.wktBg : (w.strike ? p.lime : p.panel2),
               icon: w.out
-                  ? Text('OUT', style: _t(13, p.wktFg, _w8))
+                  ? Text('OUT', style: tvText(13, p.wktFg, w8))
                   : Semantics(
                       label: w.strike ? 'on strike' : null,
                       child: sideIcon(
@@ -594,9 +547,9 @@ class PlayersCard extends StatelessWidget {
         ],
         SizedBox(
           height: size.pick(17, 20, 24) * largeText(context),
-          child: _fit(
+          child: tvFit(
               Text('T20I record in the $phase${overall ? '   * overall' : ''}',
-                  style: _t(size.text(12), p.muted, _w5, 1.2)),
+                  style: tvText(size.text(12), p.muted, w5, 1.2)),
               Alignment.center),
         ),
         _card(
@@ -666,9 +619,9 @@ class PlayersCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (first.isNotEmpty)
-                        ExcludeSemantics(child: _fit(Text(first, style: _t(size.text(12), p.muted, _w5, 1.15)))),
+                        ExcludeSemantics(child: tvFit(Text(first, style: tvText(size.text(12), p.muted, w5, 1.15)))),
                       // a long surname shrinks on its own line
-                      _fit(Text(last, semanticsLabel: w.name, style: _name(size.text(20), p.text, size.text(22))),
+                      tvFit(Text(last, semanticsLabel: w.name, style: tvTitle(size.text(20), p.text, size.text(22))),
                           const Alignment(-1, .58)),
                     ],
                   ),
@@ -680,13 +633,13 @@ class PlayersCard extends StatelessWidget {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        _fit(
+                        tvFit(
                             Text(w.overall ? '$label*' : label,
                                 semanticsLabel: w.overall ? '$label overall' : label,
-                                style: _t(size.text(12), p.muted, _w5, 1.15)),
+                                style: tvText(size.text(12), p.muted, w5, 1.15)),
                             Alignment.center),
                         const SizedBox(height: 2),
-                        _fit(Text(value, style: _t(size.text(16), p.text, _w7, 1.15)), Alignment.center),
+                        tvFit(Text(value, style: tvText(size.text(16), p.text, w7, 1.15)), Alignment.center),
                       ],
                     ),
                   ),
@@ -697,10 +650,10 @@ class PlayersCard extends StatelessWidget {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      _fit(Text(w.figure, style: _fig(size.pick(26, 26, 30), p.text, size.pick(25, 25, 29))),
+                      tvFit(Text(w.figure, style: tvFigure(size.pick(26, 26, 30), p.text, size.pick(25, 25, 29))),
                           Alignment.center),
                       SizedBox(height: size.short ? 1 : 2),
-                      _fit(Text(w.count, semanticsLabel: w.countSpoken, style: _t(size.text(12), p.text, _w5, 1.15)),
+                      tvFit(Text(w.count, semanticsLabel: w.countSpoken, style: tvText(size.text(12), p.text, w5, 1.15)),
                           Alignment.center),
                     ],
                   ),
@@ -730,10 +683,10 @@ class PlayersCard extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _fit(Text(mine ? 'No eligible bowler' : 'Bowler not named yet',
-                    style: _t(size.text(16), p.text, _w7, 1.2))),
-                _fit(Text(mine ? 'Check your XI and the bowling limits' : 'You see the bowler before you pick your plan',
-                    style: _t(size.text(13), p.muted, _w5, 1.2))),
+                tvFit(Text(mine ? 'No eligible bowler' : 'Bowler not named yet',
+                    style: tvText(size.text(16), p.text, w7, 1.2))),
+                tvFit(Text(mine ? 'Check your XI and the bowling limits' : 'You see the bowler before you pick your plan',
+                    style: tvText(size.text(13), p.muted, w5, 1.2))),
               ],
             ),
           ),
@@ -769,15 +722,213 @@ class PlayersCard extends StatelessWidget {
             const SizedBox(width: 6),
             Text('$done of $cap over${cap == 1 ? '' : 's'}',
                 semanticsLabel: '$done of $cap over${cap == 1 ? '' : 's'} bowled',
-                style: _t(size.text(14), p.text)),
+                style: tvText(size.text(14), p.text)),
           ]),
           right: open
               ? Row(children: [
-                  Text('Change bowler', style: _t(size.text(15), p.text, _w7)),
+                  Text('Change bowler', style: tvText(size.text(15), p.text, w7)),
                   const SizedBox(width: 2),
                   Icon(Icons.expand_more, size: 22, color: p.text),
                 ])
               : const SizedBox.shrink(),
+        ),
+      ),
+    );
+  }
+}
+
+// ======================= the bowling table =======================
+
+/// The bowlers of the side in the field under the players, to plan the overs to come: who has overs left, today's
+/// figures, and the T20I economy in this phase and those to come. When you bowl it is who to keep for the death; when
+/// you bat, whom to see off and whom to attack. On a tall phone it lists them all. Where fewer fit it is the [nextBest],
+/// without the one on the plate above; with no room for two there is none.
+class BowlingTable extends StatelessWidget {
+  final GameController g;
+  final PlaySize size;
+
+  /// The height there is for it; [heightOf] says what it takes.
+  final double room;
+  const BowlingTable(this.g, this.size, {super.key, required this.room});
+
+  static const most = 6, least = 2;
+  static double _gap(PlaySize size) => size == PlaySize.tall ? 7 : 6;
+  static double _head(PlaySize size) => size == PlaySize.tall ? 26 : 24;
+  static double _row(PlaySize size) => size == PlaySize.tall ? 25 : 23;
+  static double heightOf(PlaySize size, int rows, double scale) => _gap(size) + (_head(size) + rows * _row(size)) * scale;
+
+  /// Up to [most] who can bowl, best first for this phase: all who have bowled, then the best of the others.
+  static List<String> everyone(GameController g) {
+    final s = g.match!.inn;
+    final pool = g.world.bestBowlers(s.bowl.where(g.world.canBowl), g.curPhase);
+    bool used(String n) => (s.bowlStats[n]?.balls ?? 0) > 0;
+    final keep = {...pool.where(used), ...pool.where((n) => !used(n))}.take(most).toSet();
+    return pool.where(keep.contains).toList();
+  }
+
+  /// Those with overs left, best first: by their record in the phases to come (1 is average), each phase counted for the
+  /// overs left in it, and a little more for every over they can still bowl. The record leads: a top bowler with two overs
+  /// left comes before an ordinary one with four.
+  static List<String> nextBest(GameController g) {
+    final m = g.match!, s = m.inn, now = s.overHistory.length, left = m.maxOvers - now;
+    final phases = [for (var o = now; o < m.maxOvers; o++) phaseOf(o, m.maxOvers)];
+    double worth(String n) {
+      // no one bowls two overs in a row
+      final can = math.min(g.bowlCap - _done(s, n), (left + 1) ~/ 2);
+      if (can <= 0) return 0;
+      return phases.fold(0.0, (a, k) => a + g.world.bowlRating(n, k)) / phases.length + .05 * can;
+    }
+
+    final of = {for (final n in s.bowl) if (g.world.canBowl(n) && n != g.bowlerNow) n: worth(n)}
+      ..removeWhere((_, w) => w <= 0);
+    return of.keys.toList()..sort((a, b) => of[b]!.compareTo(of[a]!));
+  }
+
+  static int _done(Innings s, String n) => (s.bowlStats[n]?.balls ?? 0) ~/ 6;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal, k = largeText(context), s = g.match!.inn, mine = g.userBowling;
+    final fits = ((room - _gap(size)) / k - _head(size)) ~/ _row(size);
+    final everyone = BowlingTable.everyone(g), all = fits >= everyone.length;
+    final names = all ? everyone : nextBest(g).take(fits < least ? 0 : fits).toList();
+    if (names.isEmpty) return const SizedBox.shrink();
+
+    const order = ['powerplay', 'middle', 'death'];
+    final phases = order.sublist(order.indexOf(g.curPhase));
+    final best = {for (final ph in phases) ph: _best(s, {...everyone, ...names}, ph)};
+    final tint = mine ? p.bowlFill : p.batFill;
+    final head = tvText(size.text(12), p.text, w5, 1.15);
+    return Padding(
+      padding: EdgeInsets.only(top: _gap(size)),
+      child: Material(
+        color: p.panel,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: const BorderRadius.all(cardRadius), side: BorderSide(color: p.line)),
+        child: LayoutBuilder(builder: (context, c) {
+          // three phases on a narrow phone: the columns give the names some room
+          final slim = phases.length == 3 && c.maxWidth < 380;
+          final wide = (overs: slim ? 48.0 : 54.0, today: slim ? 46.0 : 50.0, eco: slim ? 44.0 : 63.0);
+          Widget cell(double width, Widget child, [Color? color]) => Container(
+              width: width,
+              color: color,
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: tvFit(child, Alignment.center));
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                height: _head(size) * k,
+                color: tint,
+                padding: const EdgeInsets.only(left: 12),
+                child: Row(children: [
+                  Expanded(
+                    child: tvFit(tvCaps(all ? (mine ? 'Your bowlers' : 'Their bowlers') : 'Next best',
+                        tvTitle(size.text(14), p.text, 16))),
+                  ),
+                  cell(wide.overs, Text('Overs', style: head)),
+                  cell(wide.today, Text('Today', style: head)),
+                  for (final ph in phases)
+                    cell(
+                        wide.eco,
+                        Text(
+                            switch (ph) { 'powerplay' => 'PP', 'middle' => 'Mid', _ => 'Death' } +
+                                (slim && ph != phases.first ? '' : ' eco'),
+                            style: head)),
+                ]),
+              ),
+              for (final (i, n) in names.indexed)
+                _bowler(context, n, first: i == 0, phases: phases, best: best, tint: tint, wide: wide, cell: cell),
+            ],
+          );
+        }),
+      ),
+    );
+  }
+
+  /// Who of [names] has the lowest economy in [phase] and still has overs: over 30 balls there at least, so that a lucky
+  /// over or two doesn't count.
+  String? _best(Innings s, Iterable<String> names, String phase) {
+    double eco(String n) => g.world.pmap[n]!.phase(phase).economy;
+    String? best;
+    for (final n in names) {
+      final pl = g.world.pmap[n];
+      if (pl == null || _done(s, n) >= g.bowlCap || pl.phase(phase).bowlBalls < 30) continue;
+      if (best == null || eco(n) < eco(best)) best = n;
+    }
+    return best;
+  }
+
+  Widget _bowler(
+    BuildContext context,
+    String n, {
+    required bool first,
+    required List<String> phases,
+    required Map<String, String?> best,
+    required Color tint,
+    required ({double overs, double today, double eco}) wide,
+    required Widget Function(double, Widget, [Color?]) cell,
+  }) {
+    final p = context.pal, s = g.match!.inn, cap = g.bowlCap, mine = g.userBowling;
+    final b = s.bowlStats[n] ?? BowlStat(), done = _done(s, n), pl = g.world.pmap[n];
+    final mark = mine ? p.bowlMark : p.batEdge;
+    final eco = {for (final ph in phases) ph: _figure(pl == null ? null : bowlPhaseRow(pl, ph).eco, 1)};
+    final (given, last) = tvName(n);
+    // two of a name in one side
+    final twice = s.bowl.where((o) => tvName(o).$2 == last).length > 1;
+    return Semantics(
+      button: pl != null,
+      label: [
+        n,
+        '$done of $cap over${cap == 1 ? '' : 's'} bowled',
+        if (b.balls > 0) '${b.wickets} for ${b.runs} today',
+        for (final ph in phases) '${phaseLabel[ph]} economy ${eco[ph]}',
+      ].join(', '),
+      excludeSemantics: true,
+      onTap: pl == null ? null : () => showPlayerInfo(context, g, n),
+      child: InkWell(
+        onTap: pl == null ? null : () => showPlayerInfo(context, g, n),
+        child: Container(
+          height: _row(size) * largeText(context),
+          decoration: first ? null : BoxDecoration(border: Border(top: BorderSide(color: p.line, width: .6))),
+          padding: const EdgeInsets.only(left: 12),
+          child: Opacity(
+            opacity: done >= cap ? .5 : 1, // he has finished
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: tvFit(Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (n == g.bowlerNow) ...[
+                      sideIcon(bowling: true, color: mine ? mark : p.orange, on: p.panel, size: 12),
+                      const SizedBox(width: 5),
+                    ],
+                    Text(twice && given.isNotEmpty ? '${given[0]} $last' : last, style: tvTitle(size.text(15.5), p.text, 17)),
+                  ])),
+                ),
+                cell(
+                  wide.overs,
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    for (var i = 0; i < cap; i++)
+                      Container(
+                        width: 9,
+                        height: 5,
+                        margin: const EdgeInsets.symmetric(horizontal: 1),
+                        decoration: BoxDecoration(
+                            color: i < done ? mark : mark.withValues(alpha: .28), borderRadius: BorderRadius.circular(1.5)),
+                      ),
+                  ]),
+                ),
+                cell(
+                    wide.today,
+                    Text(b.balls == 0 ? '–' : '${b.wickets}/${b.runs}',
+                        style: tvText(size.text(14), b.balls == 0 ? p.muted : p.text, w7))),
+                for (final ph in phases)
+                  cell(wide.eco, Text(eco[ph]!, style: tvText(size.text(14), p.text, best[ph] == n ? w8 : w5)),
+                      best[ph] == n ? tint : null),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -797,60 +948,6 @@ String planNames(String plans) {
       else
         k,
   ].join(' → ');
-}
-
-/// The overs before the one in the panel's strip, newest first: only on a phone with room to spare, in place of empty
-/// grass.
-class EarlierOvers extends StatelessWidget {
-  final GameController g;
-  final PlaySize size;
-
-  /// How many of them to list; [thatFit] says how many there is room for.
-  final int count;
-  const EarlierOvers(this.g, this.size, {super.key, required this.count});
-
-  static const _gap = 6.0, _frame = _gap + 10, _row = 36.0; // the space above the card, with its edges; each over
-
-  static double heightOf(int n) => n == 0 ? 0 : _frame + n * _row;
-  static int thatFit(double room) => math.max(0, ((room - _frame) / _row).floor());
-
-  /// How many earlier overs there are to list.
-  static int available(GameController g) => math.max(0, g.match!.inn.overHistory.length - (g.midOver ? 0 : 1));
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final past = g.match!.inn.overHistory.reversed.skip(g.midOver ? 0 : 1);
-    if (count == 0) return const SizedBox.shrink();
-    return Container(
-      margin: const EdgeInsets.only(top: _gap),
-      padding: const EdgeInsets.only(left: 12, right: 12, bottom: 8),
-      decoration: _card(p),
-      child: Column(children: [for (final o in past.take(count)) _earlier(p, o)]),
-    );
-  }
-
-  Widget _earlier(Pal p, OverRecord o) => Container(
-        height: _row,
-        padding: const EdgeInsets.only(top: 8),
-        child: Row(
-          children: [
-            SizedBox(width: size.pick(52, 52, 58), child: _fit(Text('Over ${o.over}', style: _t(size.text(13), p.muted)))),
-            Expanded(
-              child: _fit(Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final e in o.events)
-                    Padding(padding: EdgeInsets.only(right: size.pick(5, 5, 8)), child: BallDot(e, size: _row - 8)),
-                ],
-              )),
-            ),
-            const SizedBox(width: 8),
-            Text('${o.runs}', style: _t(size.text(15), p.text, _w7)),
-            SizedBox(width: 34, child: _fit(Text(o.runs == 1 ? ' run' : ' runs', style: _t(size.text(13), p.muted)))),
-          ],
-        ),
-      );
 }
 
 /// The over at the top of the panel, and the one place that shows a ball: on a band in your side's colour, its runs so
@@ -907,15 +1004,15 @@ class _OverStrip extends StatelessWidget {
   Widget _header(BuildContext context) {
     final p = context.pal;
     final balls = g.shownBalls;
-    final small = _t(size.text(13), Colors.white, _w5, 1.2);
+    final small = tvText(size.text(13), Colors.white, w5, 1.2);
     final last = g.match!.inn.overHistory.lastOrNull;
     final live = g.midOver || below != null;
-    if (balls.isEmpty && !live) return _fit(Text('No balls bowled yet', style: small));
+    if (balls.isEmpty && !live) return tvFit(Text('No balls bowled yet', style: small));
     final runs = balls.fold(0, (a, e) => a + e.runs), wickets = balls.where((e) => e.wicket).length;
     final when = TextSpan(text: live ? 'Over $over   ' : 'Last over   ', style: small);
     final did = '$runs run${runs == 1 ? '' : 's'}${wickets == 0 ? '' : ', $wickets wkt${wickets == 1 ? '' : 's'}'}';
     final what =
-        TextSpan(text: did.toUpperCase(), semanticsLabel: did, style: _name(size.text(17), Colors.white, 18));
+        TextSpan(text: did.toUpperCase(), semanticsLabel: did, style: tvTitle(size.text(17), Colors.white, 18));
     final known = live && !g.autoOn && !g.match!.inn.freeHit ? g.oppPlan : null;
     TextSpan named(String plans) {
       final names = planNames(plans);
@@ -923,7 +1020,7 @@ class _OverStrip extends StatelessWidget {
           // the condensed font has no arrow
           text: names.toUpperCase().replaceAll('→', '›'),
           semanticsLabel: names,
-          style: _name(size.text(16), Colors.white, 18));
+          style: tvTitle(size.text(16), Colors.white, 18));
     }
 
     if (known == null && (live || last == null)) {
@@ -935,7 +1032,7 @@ class _OverStrip extends StatelessWidget {
             ? Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 decoration: BoxDecoration(color: p.fhBadge, borderRadius: BorderRadius.circular(5)),
-                child: Text('FREE HIT', style: _t(size.text(13), Colors.white, _w8, 1.3)),
+                child: Text('FREE HIT', style: tvText(size.text(13), Colors.white, w8, 1.3)),
               )
             : live && !g.autoOn
                 ? Text.rich(TextSpan(children: [TextSpan(text: 'You: ', style: small), named(plan)]))
@@ -1046,7 +1143,7 @@ class _OverStrip extends StatelessWidget {
       liveRegion: true,
       label: [what, who, if (note.isNotEmpty) note].join('. '),
       excludeSemantics: true,
-      child: _fit(
+      child: tvFit(
         Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1054,11 +1151,11 @@ class _OverStrip extends StatelessWidget {
               height: line * largeText(context),
               child: Center(
                 child: Text(what.toUpperCase(),
-                    style: _name(size.text(event ? 46 : 32), e.wicket ? p.red : (event ? p.text : p.muted), line)),
+                    style: tvTitle(size.text(event ? 46 : 32), e.wicket ? p.red : (event ? p.text : p.muted), line)),
               ),
             ),
-            Text(who, style: _t(size.text(15), p.text, _w7, 1.35)),
-            Text(note, style: _t(size.text(14), p.muted, _w5, 1.3)), // an empty line keeps the others in place
+            Text(who, style: tvText(size.text(15), p.text, w7, 1.35)),
+            Text(note, style: tvText(size.text(14), p.muted, w5, 1.3)), // an empty line keeps the others in place
           ],
         ),
         Alignment.center,
@@ -1119,7 +1216,7 @@ class ClockNews extends StatelessWidget {
                   borderRadius: BorderRadius.circular(10),
                   boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 12, offset: Offset(0, 4))],
                 ),
-                child: Text(text, textAlign: TextAlign.center, style: _t(15, p.fourFg, _w8)),
+                child: Text(text, textAlign: TextAlign.center, style: tvText(15, p.fourFg, w8)),
               ),
       ),
     );
@@ -1235,8 +1332,8 @@ class _PlanCard extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: upright ? CrossAxisAlignment.center : CrossAxisAlignment.start,
       children: [
-        _fit(_caps(name, _name(size.text(size.short ? 15 : 16), p.text, size.text(size.short ? 17 : 19))), align),
-        _fit(Text(effect, style: _t(size.text(12), p.muted, _w5, 1.2)), align),
+        tvFit(tvCaps(name, tvTitle(size.text(size.short ? 15 : 16), p.text, size.text(size.short ? 17 : 19))), align),
+        tvFit(Text(effect, style: tvText(size.text(12), p.muted, w5, 1.2)), align),
       ],
     );
     return Stack(
@@ -1294,7 +1391,7 @@ class _PlanCard extends StatelessWidget {
                   decoration: BoxDecoration(color: p.lime, borderRadius: BorderRadius.circular(5)),
                   // it has to stay in the gap over the card
                   child: Text('BEST NOW',
-                      textScaler: TextScaler.noScaling, style: _t(11, p.onLime, _w8, size.short ? 1 : 1.1)),
+                      textScaler: TextScaler.noScaling, style: tvText(11, p.onLime, w8, size.short ? 1 : 1.1)),
                 ),
               ),
             ),
@@ -1420,8 +1517,8 @@ class _PlayPanelState extends State<PlayPanel> {
         height: 18 * largeText(context),
         child: _Ends(
           left: hurry
-              ? Text(text, style: _t(size.text(14), context.pal.red, _w7, 1.2))
-              : _caps(text, _name(size.text(16), context.pal.text, 18)),
+              ? Text(text, style: tvText(size.text(14), context.pal.red, w7, 1.2))
+              : tvCaps(text, tvTitle(size.text(16), context.pal.text, 18)),
           right: right ?? const SizedBox.shrink(),
         ),
       );
@@ -1434,7 +1531,7 @@ class _PlayPanelState extends State<PlayPanel> {
           children: [
             Icon(Icons.info_outline, size: 18, color: p.orange),
             const SizedBox(width: 8),
-            Expanded(child: Text(g.gameMsg, style: _t(13, p.text, _w7))),
+            Expanded(child: Text(g.gameMsg, style: tvText(13, p.text, w7))),
           ],
         ),
       );
@@ -1457,7 +1554,7 @@ class _PlayPanelState extends State<PlayPanel> {
             : Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(Icons.timer_outlined, size: 18, color: clock),
                 const SizedBox(width: 5),
-                Text('$left second${left == 1 ? '' : 's'}', style: _t(size.text(14), clock, _w7, 1.2)),
+                Text('$left second${left == 1 ? '' : 's'}', style: tvText(size.text(14), clock, w7, 1.2)),
               ]),
       ),
       Stack(
@@ -1499,53 +1596,10 @@ class _PlayPanelState extends State<PlayPanel> {
     ];
   }
 
-  /// A wide button: its words in capitals, and its [icon] on a tile at the end. [main] is the one that plays the over.
-  Widget _wide(Pal p, String label, VoidCallback? onTap, {IconData? icon, bool main = false}) {
-    final side = g.userBowling ? p.bowlSolid : p.batSolid;
-    final bg = main ? p.playBg : p.panel2, fg = main ? p.playFg : p.text;
-    // Play has a line round it only where its tile has your side's colour
-    final line = main ? (p.playTile == null ? BorderSide(color: side, width: 2.5) : BorderSide.none) : BorderSide(color: p.line);
-    return Opacity(
-      opacity: onTap == null ? .45 : 1,
-      child: SizedBox(
-        height: _button,
-        child: FilledButton(
-          onPressed: onTap == null ? null : () => _tap(onTap),
-          clipBehavior: Clip.antiAlias,
-          style: FilledButton.styleFrom(
-            backgroundColor: bg,
-            foregroundColor: fg,
-            disabledBackgroundColor: bg,
-            disabledForegroundColor: fg,
-            padding: EdgeInsets.zero,
-            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(cardRadius)),
-          ),
-          child: Container(
-            // over the icon's tile too
-            foregroundDecoration:
-                BoxDecoration(border: Border.fromBorderSide(line), borderRadius: const BorderRadius.all(cardRadius)),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: _fit(_caps(label, _name(main ? 22 : 18, fg, 24).copyWith(letterSpacing: .4)), Alignment.center),
-                  ),
-                ),
-                if (icon != null)
-                  Container(
-                    width: 50,
-                    color: main ? p.playTile ?? side : Color.alphaBlend(p.muted.withValues(alpha: .12), p.panel2),
-                    child: Icon(icon, size: 28, color: main ? p.playArrow : fg),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  /// A wide button. [main] is the one that plays the over.
+  Widget _wide(Pal p, String label, VoidCallback? onTap, {IconData? icon, bool main = false}) =>
+      TvButton(label, onTap == null ? null : () => _tap(onTap),
+          icon: icon, main: main, side: g.userBowling ? p.bowlSolid : p.batSolid, height: _button);
 
   /// Small and to the side, as one tap here can play a whole innings.
   Widget _autoButton(Pal p, VoidCallback? onTap) => Opacity(
@@ -1565,12 +1619,12 @@ class _PlayPanelState extends State<PlayPanel> {
               child: SizedBox(
                 width: 58,
                 height: _button,
-                child: _fit(
+                child: tvFit(
                   Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(Icons.fast_forward_rounded, size: 22, color: p.text),
-                      Text('Auto', style: _t(12, p.text, _w7, 1.1)),
+                      Text('Auto', style: tvText(12, p.text, w7, 1.1)),
                     ],
                   ),
                   Alignment.center,
@@ -1621,7 +1675,7 @@ class _PlayPanelState extends State<PlayPanel> {
         if (!_bigBall) ...[
           _heading(context, 'Autoplay',
               right: Text('Over $_over of ${g.match!.maxOvers}',
-                  style: _t(size.text(13), context.pal.muted, _w5, 1.2))),
+                  style: tvText(size.text(13), context.pal.muted, w5, 1.2))),
           SizedBox(
             height: _middle(context),
             child: _Bouncing(
@@ -1655,10 +1709,10 @@ class _Bouncing extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Semantics(liveRegion: true, child: Text(title, style: _t(size.text(16), p.text, _w7, 1.3))),
+                Semantics(liveRegion: true, child: Text(title, style: tvText(size.text(16), p.text, w7, 1.3))),
                 if (detail != null) ...[
                   const SizedBox(height: 5),
-                  Text(detail!, style: _t(size.text(14), p.muted, _w5, 1.3)),
+                  Text(detail!, style: tvText(size.text(14), p.muted, w5, 1.3)),
                 ],
               ],
             ),

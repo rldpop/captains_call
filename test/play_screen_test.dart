@@ -5,6 +5,7 @@ import 'package:captains_call/game_screen.dart';
 import 'package:captains_call/match_model.dart';
 import 'package:captains_call/play_widgets.dart';
 import 'package:captains_call/theme.dart';
+import 'package:captains_call/tv_style.dart';
 import 'package:captains_call/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -120,7 +121,7 @@ void main() {
       controller: g,
       child: MaterialApp(theme: buildTheme(true), home: const GameScreen()),
     ));
-    await tester.pump(); // the earlier overs are listed once the room for them is known
+    await tester.pump();
   }
 
   /// Leaves the match in play.
@@ -152,7 +153,7 @@ void main() {
         ('360 x 740', 696.0, tail ? PlaySize.tight : PlaySize.normal),
         ('the tight size', tail ? 692.0 : 654.0, PlaySize.tight),
         ('the normal size', tail ? 752.0 : 690.0, PlaySize.normal),
-        ('the tall size', 846.0, PlaySize.tall),
+        ('the tall size', 936.0, PlaySize.tall),
       ]) {
         testWidgets('$name, $phone', (tester) async {
           final g = chase(bat: bat, tail: tail);
@@ -269,6 +270,67 @@ void main() {
       expect(said(text), findsOneWidget);
     }
     await leave(tester, g);
+  });
+
+  testWidgets('the bowling table: everyone on a tall phone, the best two on a smaller one, none without room',
+      (tester) async {
+    for (final bat in [true, false]) {
+      final g = chase(bat: bat);
+      final s = g.match!.inn;
+      final pool = s.bowl.where(g.world.canBowl).toList();
+      // the best of those not on the plate above has finished: he is no longer an option
+      final done = BowlingTable.nextBest(g).first;
+      s.bowlStats[done]!
+        ..balls = 24
+        ..runs = 31;
+      final next = BowlingTable.nextBest(g);
+      expect(next, isNot(contains(done)));
+      expect(next, isNot(contains(g.bowlerNow)));
+      Finder row(String n) => find.descendant(
+          of: find.byType(BowlingTable),
+          matching: find.byWidgetPredicate((w) => w is Semantics && (w.properties.label ?? '').startsWith('$n, ')));
+      for (final (height, all, rows) in [
+        (936.0, true, pool.length.clamp(0, BowlingTable.most)),
+        (871.0, true, pool.length.clamp(0, BowlingTable.most)),
+        (756.0, false, 2),
+        (696.0, false, 0),
+        (936.0, true, pool.length.clamp(0, BowlingTable.most)),
+      ]) {
+        await show(tester, g, size: Size(360, height), top: 0, bottom: 0);
+        await tester.pump();
+        expect(said('Next best'), !all && rows > 0 ? findsOneWidget : findsNothing, reason: '$height');
+        expect(said(bat ? 'Their bowlers' : 'Your bowlers'), all ? findsOneWidget : findsNothing, reason: '$height');
+        expect(s.bowl.where((n) => row(n).evaluate().isNotEmpty), hasLength(rows), reason: '$height');
+        if (all) expect(row(done), findsOneWidget);
+        if (rows == 2) {
+          for (final n in next.take(2)) {
+            expect(row(n), findsOneWidget);
+          }
+        }
+        expect(scroll(tester), 0);
+      }
+      await leave(tester, g);
+    }
+  });
+
+  test('the next best bowlers: the record leads, then the overs left', () {
+    final g = start(bat: false);
+    final m = g.match!;
+    m.inn = Innings(m.xi[1].toList(), ['JJ Bumrah', 'CV Varun', 'Abhishek Sharma', 'HH Pandya', 'AR Patel', 'AU Rashid'], 1, null);
+    g.setBowler('AU Rashid');
+    final s = m.inn;
+    for (var i = 1; i <= 12; i++) {
+      s.overHistory.add(OverRecord(i, 8, 0, 'AR Patel', 'balanced', 'attacking', const []));
+    }
+    void bowled(String n, int overs) => s.bowlStats[n]!.balls = overs * 6;
+    bowled('JJ Bumrah', 2);
+    expect(BowlingTable.nextBest(g).first, 'JJ Bumrah', reason: 'he is far better than those with four overs left');
+    bowled('JJ Bumrah', 4);
+    expect(BowlingTable.nextBest(g), isNot(contains('JJ Bumrah')), reason: 'he has finished');
+    final before = BowlingTable.nextBest(g).indexOf('AR Patel');
+    bowled('AR Patel', 3);
+    expect(BowlingTable.nextBest(g).indexOf('AR Patel'), greaterThanOrEqualTo(before), reason: 'fewer overs never lift him');
+    g.backToLobby();
   });
 
   testWidgets('online, the clock runs in the panel’s heading and warns in its last seconds', (tester) async {

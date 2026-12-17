@@ -5,14 +5,19 @@ import 'package:captains_call/engine.dart';
 import 'package:captains_call/models.dart';
 import 'package:captains_call/squad_screen.dart';
 import 'package:captains_call/theme.dart';
+import 'package:captains_call/tv_style.dart';
 import 'package:captains_call/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'club_world.dart';
 import 'fake_club_server.dart';
+import 'match_finders.dart';
+import 'real_fonts.dart';
 
 void main() {
+  setUpAll(loadRealFonts);
+
   World load(String a) => World(Dataset.fromJson(jsonDecode(File(a).readAsStringSync()) as Map<String, dynamic>));
   final worlds = [for (final e in eras) load(e.asset)];
 
@@ -27,40 +32,46 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Finder avatarOf(String name) => find.byWidgetPredicate((w) => w is PlayerPhoto && w.name == name);
+  /// The tile on a plate that opens the player's record.
+  Finder tileOf(String name) => find.byWidgetPredicate((w) => w is RoleTile && w.name == name);
+
+  /// Lets the XI bar's button take taps again: it ignores them just after the XI changes.
+  Future<void> settle(WidgetTester tester) => tester.pump(const Duration(milliseconds: 500));
 
   testWidgets('vs System: rows pick, the XI bar fills, Confirm shows only at 11', (tester) async {
     final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
     await pumpSquad(tester, g);
-    expect(find.text('Pick your XI'), findsOneWidget);
+    expect(said('Pick your XI'), findsOneWidget);
     expect(find.text('₹100 Cr'), findsOneWidget);
-    expect(find.text('0/11'), findsNWidgets(2)); // header pill and XI bar
+    expect(find.text('0 of 11 picked'), findsOneWidget);
+    expect(find.text('Need 11'), findsOneWidget);
     expect(find.text('Tap players to add them'), findsOneWidget);
-    expect(find.text('Confirm XI'), findsNothing);
+    expect(said('Confirm XI'), findsNothing);
 
     // Tapping a row opens the slot picker; Place by runs picks the player and their card joins the XI bar.
     final pool = g.filteredPool().where((n) => !g.takenByOpponent(n)).toList();
-    await tester.tap(find.text(pool[0]));
+    await tester.tap(said(pool[0]));
     await tester.pumpAndSettle();
-    expect(find.text('Bat ${shortName(pool[0])} at #1'), findsOneWidget);
-    expect(find.text('Bat ${shortName(pool[0])} at #11'), findsOneWidget);
-    await tester.tap(find.text('Place by runs (#1)'));
+    expect(find.text('Bat ${splitName(pool[0]).$2} at #1'), findsOneWidget);
+    expect(find.text('Bat ${splitName(pool[0]).$2} at #11'), findsOneWidget);
+    await tester.tap(said('Place by runs (#1)'));
     await tester.pumpAndSettle();
-    expect(find.text('Place by runs (#1)'), findsNothing);
+    expect(said('Place by runs (#1)'), findsNothing);
     expect(g.selected[0], [pool[0]]);
-    expect(find.text('1/11'), findsNWidgets(2));
-    expect(avatarOf(pool[0]), findsOneWidget); // the list row
-    expect(find.text(shortName(pool[0])), findsWidgets); // the XI bar's slot card
-    expect(find.text('Confirm XI'), findsNothing);
+    expect(find.text('1 of 11 picked'), findsOneWidget);
+    expect(tileOf(pool[0]), findsOneWidget); // the list row
+    expect(find.text(shortName(pool[0]).toUpperCase()), findsWidgets); // the XI bar's slot card
+    expect(said('Confirm XI'), findsNothing);
 
     // A full, legal XI shows Confirm, which locks the squad and moves on to the toss.
     g.autoFill();
     await tester.pumpAndSettle();
     expect(g.selected[0].length, 11);
     expect(g.lockBlocker, isEmpty);
-    expect(find.text('11/11'), findsNWidgets(2));
-    expect(find.text('Confirm XI'), findsOneWidget);
-    await tester.tap(find.text('Confirm XI'));
+    expect(find.text('XI ready'), findsOneWidget);
+    expect(said('Confirm XI'), findsOneWidget);
+    await settle(tester);
+    await tester.tap(said('Confirm XI'));
     await tester.pumpAndSettle();
     expect(g.locked, isTrue);
     expect(g.phase, AppPhase.toss);
@@ -69,31 +80,48 @@ void main() {
   testWidgets('Auto-fill completes the XI and gives way to Confirm', (tester) async {
     final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
     await pumpSquad(tester, g);
-    expect(find.text('Auto-fill my XI'), findsOneWidget);
+    expect(said('Auto-fill my XI'), findsOneWidget);
 
     final w = g.world;
     final cheap = stableSorted(g.poolSource.where((n) => !g.takenByOpponent(n)),
         (a, b) => w.priceOf(a).compareTo(w.priceOf(b))).first;
     g.togglePlayer(cheap);
     await tester.pumpAndSettle();
-    expect(find.text('Auto-fill my XI'), findsNothing);
+    expect(said('Auto-fill my XI'), findsNothing);
 
-    await tester.tap(find.text('Auto-fill'));
+    await settle(tester);
+    await tester.tap(said('Auto-fill'));
     await tester.pumpAndSettle();
     expect(g.selected[0].length, 11);
     expect(g.selected[0], contains(cheap));
     expect(g.lockBlocker, isEmpty);
-    expect(find.text('Auto-fill'), findsNothing);
-    expect(find.text('Confirm XI'), findsOneWidget);
+    expect(said('Auto-fill'), findsNothing);
+    expect(said('Confirm XI'), findsOneWidget);
 
     // taking someone out brings it back
     g.togglePlayer(cheap);
     await tester.pumpAndSettle();
-    expect(find.text('Auto-fill'), findsOneWidget);
-    expect(find.text('Confirm XI'), findsNothing);
+    expect(said('Auto-fill'), findsOneWidget);
+    expect(said('Confirm XI'), findsNothing);
   });
 
-  testWidgets('the avatar opens the player record instead of picking', (tester) async {
+  testWidgets('a double tap on Auto-fill does not confirm the XI', (tester) async {
+    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
+    await pumpSquad(tester, g);
+    final at = tester.getCenter(said('Auto-fill my XI'));
+    await tester.tapAt(at);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(said('Confirm XI'), findsOneWidget); // it took the button's place
+    await tester.tapAt(at);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(g.locked, isFalse);
+    await settle(tester);
+    await tester.tapAt(at);
+    await tester.pumpAndSettle();
+    expect(g.locked, isTrue);
+  });
+
+  testWidgets('the role icon opens the player record instead of picking', (tester) async {
     final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
     await pumpSquad(tester, g);
     // The record's 4-column stat grid wraps its labels in the wide test font on a phone-width
@@ -102,7 +130,7 @@ void main() {
     tester.view.devicePixelRatio = 2;
     await tester.pumpAndSettle();
     final name = g.filteredPool().first;
-    await tester.tap(avatarOf(name));
+    await tester.tap(tileOf(name));
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsOneWidget);
     expect(g.selected[0], isEmpty);
@@ -111,7 +139,7 @@ void main() {
     expect(find.byType(Dialog), findsNothing);
 
     // Holding a row opens it too.
-    await tester.longPress(find.text(name));
+    await tester.longPress(said(name));
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsOneWidget);
     expect(g.selected[0], isEmpty);
@@ -131,19 +159,19 @@ void main() {
     }
     await pumpSquad(tester, g);
     expect(g.selected[0].length, 11);
-    expect(find.text('Confirm XI'), findsNothing);
+    expect(said('Confirm XI'), findsNothing);
     expect(find.text(g.lockBlocker), findsOneWidget);
     expect(g.lockBlocker, contains('keeper'));
 
     // With the XI full, another row says so instead of adding.
     final extra = g.filteredPool().firstWhere((n) => !g.selected[0].contains(n) && !g.takenByOpponent(n));
-    await tester.tap(find.text(extra));
+    await tester.tap(said(extra));
     await tester.pumpAndSettle();
     expect(g.selected[0].length, 11);
     expect(find.text('An XI has exactly 11 players. Untick someone first.'), findsOneWidget);
   });
 
-  testWidgets('XI bar: the batting order drops down; swap, remove', (tester) async {
+  testWidgets('XI bar: the batting order slides up; swap, remove', (tester) async {
     final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
     final pool = g.filteredPool().where((n) => !g.takenByOpponent(n)).take(3).toList();
     for (final n in pool) {
@@ -157,11 +185,11 @@ void main() {
 
     // Tap two players to swap them.
     final before = List.of(g.selected[0]);
-    await tester.tap(find.text(before[0]).last);
+    await tester.tap(said(before[0]).last);
     await tester.pumpAndSettle();
     expect(g.swapIdx, 0);
     expect(find.textContaining('Swapping ${before[0]}'), findsOneWidget);
-    await tester.tap(find.text(before[2]).last);
+    await tester.tap(said(before[2]).last);
     await tester.pumpAndSettle();
     expect(g.selected[0], [before[2], before[1], before[0]]);
     expect(find.text('Auto order'), findsOneWidget);
@@ -186,12 +214,12 @@ void main() {
     final four = List.of(g.selected[0]);
     await pumpSquad(tester, g);
     final n = pool[4];
-    await tester.tap(find.text(n));
+    await tester.tap(said(n));
     await tester.pumpAndSettle();
-    expect(find.text('Bat ${shortName(n)} at #5'), findsOneWidget);
+    expect(find.text('Bat ${splitName(n).$2} at #5'), findsOneWidget);
     await tester.drag(find.byType(Scrollable).last, const Offset(0, -400));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Bat ${shortName(n)} at #8'));
+    await tester.tap(find.text('Bat ${splitName(n).$2} at #8'));
     await tester.pumpAndSettle();
     expect(g.xiSlots, [...four, null, null, null, n, null, null, null]);
     expect(g.selected[0], [...four, n]); // the match bats them in this order
@@ -253,10 +281,10 @@ void main() {
     List<String> labels(String n) => [for (final t in w.pmap[n]!.phaseTags) t.label];
 
     expect(prices(), [...prices()]..sort((a, b) => b.compareTo(a)));
-    await tester.tap(find.text('Price'));
+    await tester.tap(said('Price'));
     await tester.pumpAndSettle();
     expect(prices(), [...prices()]..sort());
-    expect(find.text(g.filteredPool().first), findsOneWidget);
+    expect(said(g.filteredPool().first), findsOneWidget);
 
     for (final (chip, name, tags) in [
       ('PP', 'Powerplay', {'Powerplay Specialist', 'New-ball Specialist'}),
@@ -268,14 +296,14 @@ void main() {
       final shown = g.filteredPool();
       expect(shown, isNotEmpty);
       expect(shown.every((n) => labels(n).any(tags.contains)), isTrue, reason: chip);
-      expect(find.text('$name · ${shown.length} of $total players'), findsOneWidget);
+      expect(said('$name · ${shown.length} of $total players'), findsOneWidget);
     }
     // the middle order is batters only, and the filters work with the roles
     g.togglePhase('middle');
     expect(g.filteredPool().every((n) => w.pmap[n]!.phaseTags.any((t) => t.phase == 'middle' && !t.bowling)), isTrue);
     g.togglePhase('powerplay');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('BWL').first); // the chip comes before the cards' tags
+    await tester.tap(find.text('BWL'));
     await tester.pumpAndSettle();
     expect(g.roleFilter, 'bowl');
     expect(g.filteredPool(), isNotEmpty);
@@ -300,7 +328,7 @@ void main() {
     final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
     await pumpSquad(tester, g);
     final total = g.poolSource.length;
-    expect(find.text('$total players'), findsOneWidget);
+    expect(said('$total players'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Filter by country'));
     await tester.pumpAndSettle();
@@ -309,13 +337,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(g.countryFilter, 'India');
     final n = g.countryCount('India');
-    expect(find.text('$n of $total players'), findsOneWidget);
+    expect(said('$n of $total players'), findsOneWidget);
     expect(g.filteredPool().every((x) => g.world.countryOf(x) == 'India'), isTrue);
 
     await tester.tap(find.text('India')); // the chip next to the count
     await tester.pumpAndSettle();
     expect(g.countryFilter, 'all');
-    expect(find.text('$total players'), findsOneWidget);
+    expect(said('$total players'), findsOneWidget);
   });
 
   testWidgets('club match: cards, no purse, batting number on picked cards', (tester) async {
@@ -335,21 +363,51 @@ void main() {
     expect(find.byType(GridView), findsOneWidget);
 
     final first = g.filteredPool().first;
-    await tester.tap(find.text(first));
+    await tester.tap(said(first));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Bat ${shortName(first)} at #1'));
+    await tester.tap(find.text('Bat ${splitName(first).$2} at #1'));
     await tester.pumpAndSettle();
     expect(g.selected[0], [first]);
-    expect(find.descendant(of: find.byType(GridView), matching: find.text('1')), findsOneWidget); // batting number
+    expect(find.descendant(of: find.byType(GridView), matching: find.text('#1')), findsOneWidget); // batting number
   });
 
-  test('XI slot names: the first name, or the surname after initials, up to 7 letters', () {
-    expect(shortName('Abhishek Sharma'), 'Abhish.');
-    expect(shortName('Rohit Sharma'), 'Rohit');
+  testWidgets('small phones: everything fits, with the XI and its button at the foot', (tester) async {
+    // an overflow fails the test
+    final clubWorld = loadClubWorld();
+    for (final size in const [Size(360, 740), Size(320, 568)]) {
+      for (final club in [false, true]) {
+        final g = GameController(eraWorlds: worlds, onlineWorld: clubWorld, clubWorld: clubWorld)
+          ..onlineAvailable = true
+          ..clubApi = (FakeClubServer(clubWorld)..isSignedIn = true);
+        if (club) {
+          expect(await g.startClubMatch(), '');
+        } else {
+          g.startVsSystem();
+        }
+        await pumpSquad(tester, g);
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        tester.view.padding = const FakeViewPadding(top: 24, bottom: 48); // three-button bar
+        g.autoFill();
+        await tester.pumpAndSettle();
+        await settle(tester);
+        final button = tester.getRect(said('Confirm XI'));
+        expect(button.bottom, inInclusiveRange(size.height - 48 - 40, size.height - 48));
+        await tester.tap(find.text('Batting order'));
+        await tester.pumpAndSettle();
+        expect(tester.getRect(said('Confirm XI')), button, reason: 'the order opens above the bar');
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+  });
+
+  test('XI slot names: the surname, up to 7 letters', () {
+    expect(shortName('Abhishek Sharma'), 'Sharma');
+    expect(shortName('M Theekshana'), 'Theeks.');
     expect(shortName('JJ Bumrah'), 'Bumrah');
     expect(shortName('AB de Villiers'), 'Villie.');
-    expect(shortName('Babar Azam'), 'Babar');
-    expect(shortName('Shaheen Shah Afridi'), 'Shaheen');
-    expect(shortName('Christopher Jordan'), 'Christ.');
+    expect(shortName('Babar Azam'), 'Azam');
+    expect(shortName('Shaheen Shah Afridi'), 'Afridi');
+    expect(shortName('Christopher Jordan'), 'Jordan');
   });
 }

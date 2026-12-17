@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'club_world.dart';
 import 'fake_club_server.dart';
+import 'match_finders.dart';
 
 /// The club server plus the tournament callables, with the rules of functions/src/cc/tournamentRules.ts.
 class FakeTourServer extends FakeClubServer {
@@ -163,13 +164,13 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(server.calls, contains('tourGet'));
-    expect(find.text('1 of 3 challenges completed'), findsOneWidget);
+    expect(find.text('1/3'), findsOneWidget);
 
     // Signing out forgets the account's run.
     await g.signOut();
     await tester.pumpAndSettle();
     expect(g.tournament, isNull);
-    expect(find.text('0 of 3 challenges completed'), findsOneWidget);
+    expect(find.text('0/3'), findsOneWidget);
   });
 
   test('a challenge: the System’s XI from the server, the day’s stadium, 20 overs and the tournament purse', () async {
@@ -430,15 +431,16 @@ void main() {
       child: MaterialApp(theme: buildTheme(true), home: const SquadScreen()),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('🏆 vs Royal Strikers (₹100 Cr XI) · win to unlock challenge 2 · try 1 of 3'), findsOneWidget);
-    await tester.tap(find.text('Confirm XI').first);
+    expect(find.text('vs Royal Strikers · ₹100 Cr XI'), findsOneWidget);
+    expect(find.text('Win to unlock challenge 2 · try 1 of 3'), findsOneWidget);
+    await tester.tap(said('Confirm XI'));
     await tester.pumpAndSettle();
     expect(find.text('Lock your XI for challenge 1?'), findsOneWidget);
     await tester.tap(find.text('Not yet'));
     await tester.pumpAndSettle();
     expect(g.locked, isFalse);
     expect(server.calls, isNot(contains('tourStart')));
-    await tester.tap(find.text('Confirm XI').first);
+    await tester.tap(said('Confirm XI'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Lock XI'));
     await tester.pump();

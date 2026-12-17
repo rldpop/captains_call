@@ -22,6 +22,7 @@ import 'squad_screen.dart' show PlayerPhoto;
 import 'screens/tournament_screen.dart';
 import 'screens/settings_screen.dart';
 import 'theme.dart';
+import 'tv_style.dart';
 import 'widgets.dart';
 import 'confirm_dialog.dart';
 
@@ -123,17 +124,17 @@ class _MatchInPlay extends StatefulWidget {
 class _MatchInPlayState extends State<_MatchInPlay> {
   final _cards = GlobalKey();
   bool _fiveCards = false;
-  int _room = 0; // how many earlier overs fit under the players
-  int _listed = 0; // how many of them are shown
+  double _room = 0; // the height left under the players, for the bowling table
 
-  /// Decides from the height the cards have without the earlier overs, so listing them can't change the answer.
   void _measure(double view) {
     if (!mounted) return;
     final box = _cards.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
-    final room = EarlierOvers.thatFit(view - box.size.height + EarlierOvers.heightOf(_listed));
-    if (room != _room) setState(() => _room = room);
+    final room = view - box.size.height - _foot;
+    if ((room - _room).abs() > .5) setState(() => _room = room);
   }
+
+  static const _foot = 6.0; // under the cards
 
   @override
   Widget build(BuildContext context) {
@@ -152,26 +153,30 @@ class _MatchInPlayState extends State<_MatchInPlay> {
           _RoleBanner(g, onLeave: widget.onLeave),
           Expanded(
             child: LayoutBuilder(builder: (context, c) {
-              _listed = math.min(_room, EarlierOvers.available(g));
               WidgetsBinding.instance.addPostFrameCallback((_) => _measure(c.maxHeight));
-              final cards = SingleChildScrollView(
-                child: Padding(
-                  key: _cards,
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ScoreCard(g, size),
-                      gap,
-                      PlayersCard(g, size, onChangeBowler: () => _pickBowler(context, g)),
-                      EarlierOvers(g, size, count: _listed),
-                    ],
-                  ),
-                ),
-              );
               return Stack(
                 fit: StackFit.expand,
-                children: [cards, Positioned(left: 12, right: 12, bottom: 8, child: ClockNews(g))],
+                children: [
+                  SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, _foot),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Column(
+                          key: _cards,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ScoreCard(g, size),
+                            gap,
+                            PlayersCard(g, size, onChangeBowler: () => _pickBowler(context, g)),
+                          ],
+                        ),
+                        BowlingTable(g, size, room: _room),
+                      ],
+                    ),
+                  ),
+                  Positioned(left: 12, right: 12, bottom: 8, child: ClockNews(g)),
+                ],
               );
             }),
           ),

@@ -111,19 +111,29 @@ the queue.
   tournament, the day's tournament purse).
 - **The System picks first** in Quick Play, and its players can't be picked. In My Club matches it
   never takes one of the player's own squad.
+- **The screen** (`lib/squad_screen.dart`), in the match screen's look: on top a green title bar and the purse as a
+  score (the size of the squad online and in My Club), the keeper and bowler rules in columns, and a block saying how
+  many players are still needed and the money left for each; then the filters and the players. At the foot, under the
+  thumb, are *Your XI* (11 slots) and its button (`_XIBar`). *Batting order* slides up from it over the list. The
+  button ignores taps for 0.4 seconds after the XI changes, so that a double tap on *Auto-fill* can't confirm the XI.
+- **Player plates:** vs the System, a plate each (`_PlayerRow`): a tile with the role's icon and the flag, the surname in
+  large capitals, the specialist phase, two figures (SR and Avg, Eco and SR, or SR and Eco for an all-rounder) and the
+  price in a block, with *+ Add*, *TAKEN*, what he costs over the purse, or his batting number. Online and My Club show
+  the same plate stood on end, three to a row (`_PlayerCard`). Role colours here: green bat, teal ball, both for an
+  all-rounder, gold keeper (`_RoleGround`), so red means only *can't afford*. A tap on the tile opens the player's
+  record. The Transfer Market, the record popup and the team sheets keep the initials avatar.
 - **Tools:** role chips and a country filter. In Quick Play and the tournament the chips are cricket icons with
   tiny labels (`_IconFilters` in `lib/squad_screen.dart`, drawn in `lib/filter_icons.dart`), all on one row:
   All, BAT, BWL, AR and WK, then the specialists PP (powerplay, with bat or ball), MID (middle-order batters)
   and FIN (finishers), which combine with the role and country and turn off on a second tap
-  (`phaseMatches` in `lib/controller.dart`). A *Price* button there flips between dearest and cheapest
+  (`phaseMatches` in `lib/controller.dart`), and the country. A *Price* button there flips between dearest and cheapest
   first. Online and My Club keep text chips with counts. Search is built but hidden (`_showSearch`).
   Picking a player opens a sheet of the 11 batting slots: tapping an open slot puts them there (the open
   slots before it stay open, and the match bats the XI in slot order with the gaps closed), and *Place by
   runs* puts them just below the last pick with as many runs in this era. A full-width *Auto-fill* button
-  under the 11 slots completes the XI in every mode and gives way to *Confirm XI* at 11 (`_AutoFillButton` in
-  `lib/squad_screen.dart`); it slots its picks in by runs, and drops the dearest picks, with a
+  under the 11 slots completes the XI in every mode and gives way to *Confirm XI* at 11; it slots its picks in by runs, and drops the dearest picks, with a
   message, when the XI can't be completed within the purse. Auto order packs and sorts the XI by runs,
-  players can be dragged or tapped onto another slot to reorder, and tapping a player's avatar shows their record (`xiSlots` in `lib/controller.dart`).
+  players can be dragged or tapped onto another slot to reorder, and tapping a player's icon shows their record (`xiSlots` in `lib/controller.dart`).
 - **Quick Play prices:** worked out from the era's stats on a ₹2–20 Cr scale in ₹0.5 Cr steps; in
   practice the cheapest player costs ₹4–5.5 Cr and the median about ₹10–11.5 Cr, so the cheapest legal XI
   costs about ₹70 Cr. Batting value weights strike rate above average. Bowling value uses economy, average
@@ -310,14 +320,20 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
 
 - **Colours and font** (`lib/theme.dart`): made for long play. The dark theme is a deep green, the light theme
   *Fresh Outfield*, a light, clear green with near-white cards; both are a plain page with no stripes. Only the home page
-  (and the share card) has striped grass: vivid green behind frosted cards in the dark theme, and in the light theme pale
-  stripes that start below solid cards. Strong colour is for what matters: lime for "now", and solid balls for a four (blue), a six (gold) and a wicket
+  (and the share card) has striped grass: vivid green in the dark theme, and in the light theme pale stripes that start
+  below the cards. Strong colour is for what matters: lime for "now", and solid balls for a four (blue), a six (gold) and a wicket
   (red). On the match screen your side has a colour: green when you bat, teal when you bowl (`batSolid`,
   `bowlSolid`, the tints `batFill`, `bowlFill` and so on), so red is left for wickets. Keep text on them at 4.5:1 contrast
   or more. The font is Roboto in both themes, with Roboto
   Condensed for the match screen's large figures. Both are inside the app (`assets/fonts`, Apache licence), so iPhones
   show them too. Roboto comes in four weights: w600 shows as Bold and w800 as Black. Text painted by hand, button text
   styles and the splash must name the font (`textFont`, `figureFont`).
+- The match screen, the home page and player selection share one look, after TV score cards: condensed capitals, large
+  figures in solid or tinted blocks, and wide buttons with their icon on a tile. Its parts are in `lib/tv_style.dart`
+  (`tvTitle`, `tvFigure`, `tvMoney`, `TvButton` and so on).
+- The home page has three name plates (`_HomePlate` in `lib/lobby_screen.dart`): green Quick Play, gold Daily Challenge
+  and teal Play Online. Each has its icon on a tile, a line over the title, and one live figure in a tinted block: the
+  ₹100 Cr purse, the challenges won today (*1/3*) and the club purse (*Sign in* when signed out).
 - The home page has a batter on the grass below the cards. Tapping the grass plays the shot that sends the
   ball that way: straight, cover and on drives, flick, leg glance, cut, late cut and pull. He is drawn in
   code (`lib/home_batter.dart`), with a random kit colour and shirt number each launch, and stays still when
@@ -361,14 +377,19 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
     it runs, *Skip to the end of the over*; online, who you are waiting for; in autoplay, *Stop autoplay* (the big ball
     shows only for a wicket). The online clock runs in the heading over the plans, with a thin bar under it, and covers
     nothing. A tap just after the view changes is ignored, so that a double tap can't press the next button.
-  - **Earlier overs** (`EarlierOvers`): on phones with room to spare, the overs before the one in the strip are listed
-    under the players.
+  - **Bowling table** (`BowlingTable`): in the room left under the players, the bowlers of the side in the field: a mark
+    for each over bowled, today's figures, and the economy in this phase and those to come, with the lowest of those who
+    still have overs tinted (30 balls or more there). It lists up to 6 bowlers, *Your bowlers* or *Their bowlers*, on phones
+    about 890 high or more. Where they don't all fit it is *Next best*: as many as fit, 2 at least (a 360 × 800 phone),
+    without the bowler on the plate above. They are ranked by their record in the phases to come, plus a little for each
+    over left (`nextBest`). With no room for 2 (360 × 740, or Shield tail's row on a small phone) there is none. The largest text
+    size (`PlaySize.tall`) starts at 936, where the whole table still fits. Never list earlier overs ball by ball here.
 - *Skip to the end of the over* (`skipOver` in `lib/controller.dart`) shows the rest of the over at once, without
   banners or sounds. A wicket that needs the player's choice still stops it. Online it only cuts the replay on that
   phone.
 - Play is white in both themes; in the light theme it has an outline and an arrow tile in your side's colour. The plan you
   picked has that colour only behind its icon, and a thin line of it round the card.
-- Names, plans and buttons on the match screen are in capitals, but a screen reader gets them as written
+- Names, plans and buttons on the match screen, the home page and player selection are in capitals, but a screen reader gets them as written
   (`semanticsLabel`): in tests find them with `said()` and `plate()` from `test/match_finders.dart`.
 - The plan cards (in the panel, and smaller in the popups after a wicket) say in a few words what each plan does, and
   tag the one that works above full strength in this phase BEST NOW (`planBestIn` in `lib/widgets.dart`, from
@@ -394,7 +415,7 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   screen. The phone vibrates lightly. Every effect ends before the next ball (`_flashFor` and `pauseAfter` in
   `lib/controller.dart`). The old full-screen six effect is still in `lib/effects.dart` but is not played.
 - Batters who reach 50, 100, 150 and so on get a milestone card with confetti. The over waits for it.
-- Player cards show an initials avatar in team colours and a country flag. Stadium cards show photos of the grounds.
+- Outside player selection, player cards show an initials avatar in team colours and a country flag. Stadium cards show photos of the grounds.
 - The full scorecard is one tap away during a match: batting, extras, fall of wickets and bowling figures.
 - An innings-break card shows the first-innings total against par, the top 3 batters and bowlers, the target
   and the required rate.

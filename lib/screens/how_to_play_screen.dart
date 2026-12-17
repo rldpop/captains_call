@@ -46,7 +46,7 @@ final _topics = [
         'Online and with My Club you pick from your squad, '
         'with no purse.',
     'Each pick asks where the player bats: tap an open slot, or Place by runs. '
-        'Drag players to change the order, or tap Auto order. Tap a player’s avatar for their stats.',
+        'Drag players to change the order, or tap Auto order. Tap the icon on a player’s card for their stats.',
     'In Quick Play and the tournament, filter by role or by specialist: PP is the powerplay, MID the middle order '
         'and FIN the finishers. Tap Price to list the cheapest players first.',
     'Short of time? Auto-fill completes your XI. If your picks cost too much to finish it, the dearest are dropped.',
@@ -92,6 +92,8 @@ final _topics = [
   const _Topic('💡', 'Tips', [
     'In a match, the bars under the score are the runs of each over, and a red dot is a wicket. The bright '
         'tile with a bat marks the batter on strike. Tap a player for their full record.',
+    'If your phone has room, a table under the players helps you plan the bowling: overs used, today’s figures and '
+        'the economy in each phase to come. Where space is short it shows the next best bowlers with overs left.',
     'Skip shows the rest of an over at once. It still stops at a wicket when you have a choice to make.',
     'Against the System, Auto plays the rest of the innings for you and picks every plan and bowler. It asks first, '
         'and Stop autoplay lets you take over again.',

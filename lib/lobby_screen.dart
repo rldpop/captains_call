@@ -1,38 +1,43 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'club.dart';
 import 'controller.dart';
+import 'engine.dart' show teamBudget;
 import 'home_batter.dart';
 import 'models.dart';
 import 'stadiums.dart';
 import 'theme.dart';
+import 'tv_style.dart';
 import 'screens/app_menu.dart';
 import 'screens/online_lobby_screen.dart';
 import 'screens/tournament_screen.dart';
 import 'screens/vs_system_screen.dart';
 import 'widgets.dart';
 
-/// What the Play Online card says under its title.
-String _onlineSubtitle(GameController g) {
-  if (!g.onlineAvailable) return 'Not available on this device';
-  if (!g.clubReady) return 'Sign in · My Club · Transfer Market';
+/// What a home card says: a line over its title, and a figure with its unit in the block at the end.
+typedef _Say = ({String line, String figure, String unit});
+
+_Say _onlineSay(GameController g) {
+  if (!g.onlineAvailable) return (line: 'Not available on this device', figure: '–', unit: '');
+  if (!g.clubReady) return (line: 'My Club · Transfer Market', figure: 'Sign in', unit: 'with Google');
   final c = g.clubOrNull;
-  if (c == null) return g.clubBusy ? 'Loading your club…' : 'My Club · Transfer Market';
-  return 'My Club · ${c.squad.length} players · ${fmtMoney(g.wallet.balance)}';
+  if (c == null) return (line: g.clubBusy ? 'Loading your club…' : 'My Club · Transfer Market', figure: '–', unit: '');
+  return (line: 'My Club · ${c.squad.length} players', figure: fmtMoney(g.wallet.balance), unit: 'club purse');
 }
 
-/// What the Tournament card says under its title.
-String _tourSubtitle(GameController g) {
-  if (!g.onlineAvailable) return 'Not available on this device';
+_Say _tourSay(GameController g) {
+  if (!g.onlineAvailable) return (line: 'Not available on this device', figure: '–', unit: '');
   final t = g.tournament;
-  if (!g.clubReady) return '0 of 3 challenges completed'; // signed out
-  if (t == null) return g.tourBusy ? 'Loading today’s challenges…' : '3 challenges a day';
-  if (t.champion) return 'Champion today! New challenges at midnight';
-  if (t.out) return 'Run over for today · new challenges at midnight';
-  return '${t.stage} of ${t.challenges.length} challenges completed';
+  if (!g.clubReady) return (line: '3 challenges a day', figure: '0/3', unit: 'won'); // signed out
+  if (t == null) {
+    return (line: g.tourBusy ? 'Loading today’s challenges…' : '3 challenges a day', figure: '–', unit: '');
+  }
+  final line = t.champion
+      ? 'Champion today!'
+      : (t.out ? 'New challenges at midnight' : (t.next == null ? '3 challenges a day' : 'Next: ${t.next!.team}'));
+  return (line: line, figure: '${t.stage}/${t.challenges.length}', unit: 'won');
 }
 
 /// Home: Quick Play, Daily Challenge or Play Online; each opens its own page.
@@ -65,7 +70,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
   @override
   Widget build(BuildContext context) {
     final g = GameScope.of(context);
-    final light = context.pal.bg.computeLuminance() >= .5;
+    final p = context.pal;
+    final light = p.bg.computeLuminance() >= .5;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       // status-bar icons that read on the grass: light on the dark ground, dark on the pale one
       value: light ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
@@ -89,25 +95,34 @@ class _LobbyScreenState extends State<LobbyScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         const _HomeHeader(),
-                        const SizedBox(height: 26),
-                        _MenuCard(
+                        const SizedBox(height: 24),
+                        _HomePlate(
                           icon: Icons.sports_cricket,
                           title: 'Quick Play',
-                          subtitle: 'Pick an era · ₹100 Cr purse',
+                          say: (line: 'Pick an era · v the System', figure: '₹${fmtCr(teamBudget)} Cr', unit: 'purse'),
+                          solid: p.batSolid,
+                          on: Colors.white,
+                          fill: p.batFill,
                           onTap: () => _open(const VsSystemScreen()),
                         ),
-                        const SizedBox(height: 14),
-                        _MenuCard(
-                          icon: Icons.emoji_events_outlined,
+                        const SizedBox(height: 12),
+                        _HomePlate(
+                          icon: Icons.emoji_events,
                           title: 'Daily Challenge',
-                          subtitle: _tourSubtitle(g),
+                          say: _tourSay(g),
+                          solid: p.sixBg,
+                          on: p.sixFg,
+                          fill: p.goldFill,
                           onTap: g.onlineAvailable ? () => _open(const TournamentScreen()) : null,
                         ),
-                        const SizedBox(height: 14),
-                        _MenuCard(
+                        const SizedBox(height: 12),
+                        _HomePlate(
                           icon: Icons.public,
                           title: 'Play Online',
-                          subtitle: _onlineSubtitle(g),
+                          say: _onlineSay(g),
+                          solid: p.bowlSolid,
+                          on: Colors.white,
+                          fill: p.bowlFill,
                           onTap: g.onlineAvailable ? () => _open(const OnlineLobbyScreen()) : null,
                         ),
                       ],
@@ -375,95 +390,99 @@ class _BrandHeader extends StatelessWidget {
   }
 }
 
-/// A home-page row: in the dark theme frosted dark glass over the grass, so the stripes show through but the
-/// text stays readable; in the light theme a solid near-white card. A gold icon on a square, the title and
-/// subtitle, and a chevron. Greyed out when [onTap] is null.
-class _MenuCard extends StatelessWidget {
+/// A home-page card, built like the match screen's name plates: the icon on a tile in the card's colour ([solid], with
+/// [on] for what is on it), a line over the title in capitals, a figure in a block tinted with [fill], and an arrow.
+/// Greyed out when [onTap] is null.
+class _HomePlate extends StatelessWidget {
   final IconData icon;
   final String title;
-  final String? subtitle;
+  final _Say say;
+  final Color solid, on, fill;
   final VoidCallback? onTap;
-  const _MenuCard({required this.icon, required this.title, required this.onTap, this.subtitle});
+  const _HomePlate(
+      {required this.icon,
+      required this.title,
+      required this.say,
+      required this.solid,
+      required this.on,
+      required this.fill,
+      required this.onTap});
+
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(20);
     final p = context.pal;
     final light = p.bg.computeLuminance() >= .5;
-    final card = Material(
-      color: light ? p.panel : const Color(0xFF061E12).withValues(alpha: .47),
-      shape: RoundedRectangleBorder(
-        borderRadius: radius,
-        side: light
-            ? const BorderSide(color: Color(0x1A103C22))
-            : BorderSide(color: Colors.white.withValues(alpha: .27), width: 1.2),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        splashColor: (light ? groundGreen : Colors.white).withValues(alpha: .12),
-        highlightColor: (light ? groundGreen : Colors.white).withValues(alpha: .06),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 18, 12, 18),
-          child: Row(
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: light ? p.green : Colors.white.withValues(alpha: .14),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                // the brand's gold, bright on green in both themes
-                child: Icon(icon, size: 30, color: light ? const Color(0xFFFFCB45) : bandGold),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            fontSize: 18,
-                            height: 24 / 18,
-                            fontWeight: FontWeight.w800,
-                            color: light ? p.text : Colors.white)),
-                    if (subtitle != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(subtitle!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                fontSize: 13.5,
-                                height: 18 / 13.5,
-                                color: light ? p.muted : Colors.white.withValues(alpha: .85),
-                                fontWeight: FontWeight.w500)),
+    const radius = BorderRadius.all(cardRadius);
+    return Opacity(
+      opacity: onTap == null ? .55 : 1,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: light
+              ? const [
+                  BoxShadow(color: Color(0x1A10321E), blurRadius: 2, offset: Offset(0, 1)),
+                  BoxShadow(color: Color(0x1F10321E), blurRadius: 16, offset: Offset(0, 6)),
+                ]
+              : const [BoxShadow(color: Color(0x4D000000), blurRadius: 14, offset: Offset(0, 5))],
+        ),
+        child: Material(
+          color: p.panel,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+              borderRadius: radius, side: BorderSide(color: light ? const Color(0x24103C22) : p.line)),
+          child: MergeSemantics(
+            child: Semantics(
+              button: true,
+              enabled: onTap != null,
+              child: InkWell(
+                onTap: onTap,
+                child: SizedBox(
+                  height: 78 * largeText(context),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Ink(width: 52, color: solid, child: Icon(icon, size: 29, color: on)),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            tvFit(Text(say.line, style: tvText(13, p.muted, w5, 1.2))),
+                            const SizedBox(height: 1),
+                            // the longest title just fits a narrow phone at the smaller size, so all three match
+                            tvFit(tvCaps(
+                                title, tvTitle(MediaQuery.sizeOf(context).width >= 400 ? 25 : 22.5, p.text, 27))),
+                          ],
+                        ),
                       ),
-                  ],
+                      const SizedBox(width: 6),
+                      Ink(
+                        width: 74,
+                        color: fill,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              tvFit(tvMoney(say.figure, p.text, 26), Alignment.center),
+                              if (say.unit.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                tvFit(Text(say.unit, style: tvText(12, p.text, w5, 1.2)), Alignment.center),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      Ink(width: 26, color: solid, child: Icon(Icons.chevron_right_rounded, size: 24, color: on)),
+                    ],
+                  ),
                 ),
               ),
-              Icon(Icons.chevron_right, color: light ? const Color(0xFF5B7064) : Colors.white.withValues(alpha: .7)),
-            ],
+            ),
           ),
         ),
       ),
-    );
-    return Opacity(
-      opacity: onTap == null ? .5 : 1,
-      child: light
-          ? DecoratedBox(
-              decoration: BoxDecoration(borderRadius: radius, boxShadow: const [
-                BoxShadow(color: Color(0x1A10321E), blurRadius: 2, offset: Offset(0, 1)),
-                BoxShadow(color: Color(0x1410321E), blurRadius: 16, offset: Offset(0, 6)),
-              ]),
-              child: card,
-            )
-          : ClipRRect(
-              borderRadius: radius,
-              child: BackdropFilter(filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10), child: card),
-            ),
     );
   }
 }

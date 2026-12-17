@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'club.dart' show fmtCr;
@@ -7,6 +8,7 @@ import 'controller.dart';
 import 'engine.dart';
 import 'online_widgets.dart';
 import 'theme.dart';
+import 'tv_style.dart';
 import 'game_screen.dart';
 import 'widgets.dart';
 import 'ball_loader.dart';
@@ -32,10 +34,7 @@ class RoleTags extends StatelessWidget {
   final String name;
   final double size;
   final World? world;
-
-  /// One colour for every tag (text and border), for tags drawn on a coloured card.
-  final Color? ink;
-  const RoleTags(this.g, this.name, {super.key, this.size = 9.5, this.world, this.ink});
+  const RoleTags(this.g, this.name, {super.key, this.size = 9.5, this.world});
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
@@ -61,12 +60,12 @@ class RoleTags extends StatelessWidget {
             child: Container(
               padding: EdgeInsets.symmetric(horizontal: size * .45, vertical: 0.5),
               decoration: BoxDecoration(
-                color: (ink ?? t.$2).withValues(alpha: .14),
-                border: Border.all(color: (ink ?? t.$2).withValues(alpha: .55)),
+                color: t.$2.withValues(alpha: .14),
+                border: Border.all(color: t.$2.withValues(alpha: .55)),
                 borderRadius: BorderRadius.circular(4),
               ),
               child: Text(t.$1,
-                  style: TextStyle(fontSize: size, fontWeight: FontWeight.w800, color: ink ?? t.$2, height: 1.25)),
+                  style: TextStyle(fontSize: size, fontWeight: FontWeight.w800, color: t.$2, height: 1.25)),
             ),
           ),
       ],
@@ -75,19 +74,14 @@ class RoleTags extends StatelessWidget {
 }
 
 /// The player's specialist phases (Powerplay Specialist · avg 39.8, Death Specialist · SR 10.0).
-/// [stacked] puts each tag on its own centred line (pool cards); otherwise one line, with the short
-/// labels when there are two (pool rows). Empty when the player has none.
+/// One line, with the short labels when there are two. Empty when the player has none.
 class PhaseTags extends StatelessWidget {
   final GameController g;
   final String name;
-  final bool stacked;
 
   /// The data the player comes from (default: the current match's).
   final World? world;
-
-  /// One colour for all the text, for tags drawn on a coloured card.
-  final Color? ink;
-  const PhaseTags(this.g, this.name, {super.key, this.stacked = false, this.world, this.ink});
+  const PhaseTags(this.g, this.name, {super.key, this.world});
 
   @override
   Widget build(BuildContext context) {
@@ -95,28 +89,12 @@ class PhaseTags extends StatelessWidget {
     final tags = (world ?? g.world).pmap[name]?.phaseTags ?? const <PhaseTag>[];
     if (tags.isEmpty) return const SizedBox.shrink();
     const size = 11.0;
-    final strong = ink ?? p.text, soft = ink?.withValues(alpha: .8) ?? p.muted;
+    final strong = p.text, soft = p.muted;
     TextSpan span(PhaseTag t, String label) => TextSpan(children: [
           TextSpan(text: label, style: TextStyle(fontWeight: FontWeight.w700, color: strong)),
           TextSpan(text: ' · ${t.stat}', style: TextStyle(color: soft, fontWeight: FontWeight.w600)),
         ]);
     final spoken = tags.map((t) => t.spoken).join('. ');
-    if (stacked) {
-      return Semantics(
-        label: spoken,
-        excludeSemantics: true,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final t in tags)
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text.rich(span(t, t.short), style: const TextStyle(fontSize: size, height: 1.3)),
-              ),
-          ],
-        ),
-      );
-    }
     final two = tags.length > 1;
     return Semantics(
       label: spoken,
@@ -136,7 +114,8 @@ class PhaseTags extends StatelessWidget {
   }
 }
 
-/// Squad selection: who you can pick (top), your XI so far (bottom bar, full width).
+/// Squad selection: the purse and the rules on top, the filters and the players below, and your XI with its button at
+/// the foot of the screen, under the thumb.
 class SquadScreen extends StatefulWidget {
   const SquadScreen({super.key});
 
@@ -145,7 +124,7 @@ class SquadScreen extends StatefulWidget {
 }
 
 class _SquadScreenState extends State<SquadScreen> {
-  /// The batting order is open: it drops down from the XI bar over the player list.
+  /// The batting order is open: it slides up from the XI bar over the player list.
   bool _orderOpen = false;
 
   void _setOrder(bool open) => setState(() => _orderOpen = open);
@@ -153,7 +132,6 @@ class _SquadScreenState extends State<SquadScreen> {
   @override
   Widget build(BuildContext context) {
     final g = GameScope.of(context);
-    final p = context.pal;
     final names = g.filteredPool();
     final open = _orderOpen && g.selected[0].isNotEmpty;
     return PopScope(
@@ -171,19 +149,18 @@ class _SquadScreenState extends State<SquadScreen> {
       },
       child: GroundScaffold(
         body: SafeArea(
+          bottom: false, // the XI bar runs on behind the phone's own buttons
           child: Narrow(
             child: Column(
               children: [
                 _Header(g),
                 const _Filters(),
-                _XIBar(g, open: open, onTap: () => _setOrder(!open)),
                 Expanded(
                   child: Stack(
                     children: [
                       Column(
                         children: [
                           _ListInfo(g, names.length),
-                          Divider(height: 1, thickness: 1, color: p.panel2),
                           Expanded(child: _PoolList(g, names)),
                           if (g.sqMsg.isNotEmpty) _Message(g.sqMsg),
                         ],
@@ -202,25 +179,28 @@ class _SquadScreenState extends State<SquadScreen> {
                           ),
                         ),
                       ),
-                      // the batting order, dropping down from the bar
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        top: 0,
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 220),
-                          switchInCurve: Curves.easeOutCubic,
-                          switchOutCurve: Curves.easeInCubic,
-                          transitionBuilder: (child, a) =>
-                              SizeTransition(sizeFactor: a, axisAlignment: -1, child: child),
-                          child: open
-                              ? _XIPanel(key: const ValueKey('order'), onClose: () => _setOrder(false))
-                              : const SizedBox(width: double.infinity, key: ValueKey('closed')),
+                      // the batting order, sliding up from the bar
+                      Positioned.fill(
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 220),
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            layoutBuilder: (child, old) =>
+                                Stack(alignment: Alignment.bottomCenter, children: [...old, if (child != null) child]),
+                            transitionBuilder: (child, a) =>
+                                SizeTransition(sizeFactor: a, axisAlignment: -1, child: child),
+                            child: open
+                                ? _XIPanel(key: const ValueKey('order'), onClose: () => _setOrder(false))
+                                : const SizedBox(width: double.infinity, key: ValueKey('closed')),
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
+                _XIBar(g, open: open, onTap: () => _setOrder(!open)),
               ],
             ),
           ),
@@ -230,130 +210,161 @@ class _SquadScreenState extends State<SquadScreen> {
   }
 }
 
-/// Title, purse (or pool size) and the XI rules: 11 players, a keeper, 5 bowling options.
+/// The purse as a score (online and in My Club, the size of your squad): what is left on green, the two rules in columns,
+/// and what the XI still needs in a tinted block, all under a title bar.
 class _Header extends StatelessWidget {
   final GameController g;
   const _Header(this.g);
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
-    final xi = g.selected[0];
-    final w = g.world;
-    final keepers = xi.where(w.isKeeper).length;
-    final opts = xi.where(w.canBowl).length;
-    final open = 11 - xi.length;
-    final String big, small;
-    var bigColor = p.green;
-    if (g.poolLimited) {
-      big = '${g.squadPool.length}'; // online and My Club: the same squad
-      small = 'in your squad';
-    } else {
-      big = '₹${fmtCr(g.purseLeft)} Cr';
-      small = 'left of ₹${fmtCr(g.purse)} Cr';
-      if (g.purseLeft < 0) bigColor = p.red;
-    }
+    final p = context.pal, k = largeText(context), w = g.world;
+    final xi = g.selected[0], open = 11 - xi.length, ready = g.lockBlocker.isEmpty;
     final tc = g.tourChallenge;
     final sub = g.isOnline
         ? 'Online match'
         : (g.clubMode
             ? 'Club match · your squad'
             : (tc != null ? 'Daily Challenge · ${tc.stage + 1} of 3' : 'Quick Play · ${eras[g.eraIdx].label}'));
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(4, 4, 14, 10),
-      decoration: BoxDecoration(color: p.panel, border: Border(bottom: BorderSide(color: p.line))),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              if (g.locked)
-                const SizedBox(width: 12)
-              else
-                IconButton(
-                  tooltip: 'Back to home',
-                  onPressed: () => _confirmLeave(context, g),
-                  icon: Icon(Icons.arrow_back_rounded, color: p.text),
-                ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Pick your XI',
-                        style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, height: 1.25)),
-                    Text(sub,
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: p.muted)),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
+    final small = tvText(12, p.text, w5, 1.2);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+      child: _card(
+        p,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              height: 40 * k,
+              color: p.batSolid,
+              padding: const EdgeInsets.only(right: 12),
+              child: Row(
                 children: [
-                  Text(big, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: bigColor, height: 1.2)),
-                  Text(small, style: TextStyle(fontSize: 11.5, color: p.muted)),
+                  if (g.locked)
+                    const SizedBox(width: 12)
+                  else
+                    SizedBox(
+                      width: 42,
+                      child: IconButton(
+                        tooltip: 'Back to home',
+                        padding: EdgeInsets.zero,
+                        onPressed: () => _confirmLeave(context, g),
+                        icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                      ),
+                    ),
+                  tvCaps('Pick your XI', tvTitle(19, Colors.white, 22).copyWith(letterSpacing: .3)),
+                  const SizedBox(width: 10),
+                  Expanded(child: tvFit(Text(sub, style: tvText(13, Colors.white, w5, 1.2)), Alignment.centerRight)),
                 ],
               ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.only(left: 12),
-            child: Row(
-              children: [
-                _Req('${math.min(xi.length, 11)}/11', open <= 0, plain: true),
-                const SizedBox(width: 6),
-                _Req('WK $keepers/1', keepers >= 1),
-                const SizedBox(width: 6),
-                _Req('Bowl $opts/5', opts >= 5),
-                const SizedBox(width: 8),
-                if (!g.poolLimited && open > 0 && g.purseLeft > 0)
-                  Expanded(
-                    child: Text('≈ ₹${money(g.purseLeft / open)} Cr per slot',
-                        textAlign: TextAlign.right,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: p.muted)),
-                  ),
-              ],
             ),
-          ),
-          if (g.isOnline) Padding(padding: const EdgeInsets.only(left: 12), child: _OnlineBar(g)),
-          if (tc != null) Padding(padding: const EdgeInsets.fromLTRB(12, 8, 0, 0), child: _TourStrip(g)),
-        ],
+            SizedBox(
+              height: 68 * k,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    width: 112,
+                    color: p.batSolid,
+                    padding: const EdgeInsets.only(left: 12, right: 6, bottom: 4),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        tvFit(tvMoney(
+                            g.poolLimited ? '${g.squadPool.length}' : '₹${fmtCr(g.purseLeft)} Cr', Colors.white, 35)),
+                        const SizedBox(height: 2),
+                        tvFit(Text(g.poolLimited ? 'in your squad' : 'left of ₹${fmtCr(g.purse)} Cr',
+                            style: tvText(13, Colors.white, w5, 1.2))),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: Row(
+                      children: [
+                        _Rule('Keeper', xi.where(w.isKeeper).length, 1),
+                        _Rule('Bowlers', xi.where(w.canBowl).length, 5),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    width: 108,
+                    color: p.batFill,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: MergeSemantics(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          tvFit(Text('${math.min(xi.length, 11)} of 11 picked', style: small), Alignment.center),
+                          tvFit(
+                              open > 0
+                                  ? Text.rich(TextSpan(children: [
+                                      TextSpan(text: 'Need ', style: tvText(14, p.text, w7)),
+                                      TextSpan(text: '$open', style: tvFigure(30, p.text, 31)),
+                                    ]))
+                                  : Text(g.locked ? 'XI is in' : (ready ? 'XI ready' : 'Check XI'),
+                                      style: tvTitle(23, p.text, 30)),
+                              Alignment.center),
+                          if (open <= 0)
+                            tvFit(
+                                Text(g.locked ? 'Confirmed' : (ready ? 'Confirm to play' : 'See below'), style: small),
+                                Alignment.center)
+                          else if (!g.poolLimited && g.purseLeft > 0)
+                            tvFit(Text('₹${money(g.purseLeft / open)} Cr each', style: small), Alignment.center),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (g.isOnline) Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: _OnlineBar(g)),
+            if (tc != null) _TourStrip(g),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// Requirement pill: green with a tick when met, amber while still to do, plain when only informative.
-class _Req extends StatelessWidget {
-  final String text;
-  final bool ok;
-  final bool plain;
-  const _Req(this.text, this.ok, {this.plain = false});
+/// A card of this screen; [edge] is the thicker line round a player in your XI.
+Widget _card(Pal p, Widget child, {Color? edge}) => Material(
+      color: p.panel,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.all(cardRadius),
+          side: BorderSide(color: edge ?? p.line, width: edge == null ? 1 : 2)),
+      child: child,
+    );
+
+/// One of the XI's rules: how many of those it needs are in, with a tick once that is enough.
+class _Rule extends StatelessWidget {
+  final String label;
+  final int have, need;
+  const _Rule(this.label, this.have, this.need);
+
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
-    final Color? c = ok ? p.green : (plain ? null : p.orange);
-    return Semantics(
-      label: ok ? '$text, done' : text,
-      excludeSemantics: true,
-      child: Container(
-        height: 26,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: c == null ? p.panel2 : c.withValues(alpha: ok ? .14 : .12),
-          border: Border.all(color: c == null ? p.line : c.withValues(alpha: ok ? .5 : .65)),
-          borderRadius: BorderRadius.circular(99),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (ok) ...[Icon(Icons.check_rounded, size: 14, color: c), const SizedBox(width: 3)],
-            Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: c ?? p.text)),
-          ],
+    final p = context.pal, ok = have >= need;
+    return Expanded(
+      child: Semantics(
+        label: '$label, ${math.min(have, need)} of $need${ok ? ', done' : ''}',
+        excludeSemantics: true,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              tvFit(Text(label, style: tvText(12, p.muted, w5, 1.15)), Alignment.center),
+              const SizedBox(height: 3),
+              tvFit(
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text('${math.min(have, need)}/$need', style: tvText(17, ok ? p.text : p.orange, w7, 1.15)),
+                    if (ok) Icon(Icons.check_rounded, size: 15, color: p.green),
+                  ]),
+                  Alignment.center),
+            ],
+          ),
         ),
       ),
     );
@@ -432,7 +443,7 @@ class _FiltersState extends State<_Filters> {
     final g = GameScope.of(context);
     final p = context.pal;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
       child: Column(
         children: [
           if (_showSearch) ...[
@@ -499,37 +510,38 @@ class _FiltersState extends State<_Filters> {
             ),
             const SizedBox(height: 8),
           ],
-          Row(
-            children: [
-              Expanded(
-                child: !g.poolLimited
-                    ? _IconFilters(g)
-                    : SizedBox(
-                        height: 36,
-                        child: ListView(
-                          scrollDirection: Axis.horizontal,
-                          children: [
-                            for (final e in _roles.entries)
-                              PillChip(e.value,
-                                  count: e.key == 'all' ? null : g.roleCount(e.key),
-                                  sel: g.roleFilter == e.key,
-                                  onTap: () => g.setRole(e.key)),
-                            if (g.isOnline) PillChip('Hide taken', sel: g.hideTaken, onTap: () => g.setHide(!g.hideTaken)),
-                          ],
-                        ),
-                      ),
-              ),
-              const SizedBox(width: 8),
-              CountryFilterButton(selected: g.countryFilter, onTap: () => _showCountrySheet(context)),
-            ],
-          ),
+          if (!g.poolLimited)
+            _IconFilters(g)
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 36,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        for (final e in _roles.entries)
+                          PillChip(e.value,
+                              count: e.key == 'all' ? null : g.roleCount(e.key),
+                              sel: g.roleFilter == e.key,
+                              onTap: () => g.setRole(e.key)),
+                        if (g.isOnline) PillChip('Hide taken', sel: g.hideTaken, onTap: () => g.setHide(!g.hideTaken)),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                CountryFilterButton(selected: g.countryFilter, onTap: () => _showCountrySheet(context)),
+              ],
+            ),
         ],
       ),
     );
   }
 }
 
-/// vs the System: the role filters, then the specialists, as icon chips with a tiny label. They share the
+/// vs the System: the role filters, the specialists and the country, as icon chips with a tiny label. They share the
 /// width, so all of them show without scrolling.
 class _IconFilters extends StatelessWidget {
   final GameController g;
@@ -558,6 +570,9 @@ class _IconFilters extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final country = countryByName(g.countryFilter);
+    final line = Container(
+        width: 1.5, height: 26, margin: const EdgeInsets.symmetric(horizontal: 4), color: context.pal.line);
     return Row(
       children: [
         for (final (i, e) in _roles.indexed) ...[
@@ -569,29 +584,44 @@ class _IconFilters extends StatelessWidget {
                 onTap: e.$1 == 'all' ? g.showAllRoles : () => g.setRole(e.$1)),
           ),
         ],
-        Container(
-            width: 1.5, height: 24, margin: const EdgeInsets.symmetric(horizontal: 4), color: context.pal.line),
+        line,
         for (final (i, e) in _phases.indexed) ...[
           if (i > 0) const SizedBox(width: 4),
           Expanded(child: _IconChip(e, sel: g.phaseFilter == e.$1, onTap: () => g.togglePhase(e.$1))),
         ],
+        line,
+        SizedBox(
+          width: 44,
+          child: _IconChip(
+            country == null
+                ? const ('country', 'Country', 'Filter by country')
+                : ('country', country.code, 'Country: ${country.name}'),
+            sel: country != null,
+            onTap: () => _showCountrySheet(context),
+            flag: country,
+          ),
+        ),
       ],
     );
   }
 }
 
+/// A filter as a small plan card: its icon on a tile, deep green when it is on, over its label.
 class _IconChip extends StatelessWidget {
   /// The icon's key, the label under it and the full name.
   final (String, String, String) filter;
   final bool sel;
   final VoidCallback onTap;
-  const _IconChip(this.filter, {required this.sel, required this.onTap});
+
+  /// Shown in place of the icon: the country picked.
+  final FilterCountry? flag;
+  const _IconChip(this.filter, {required this.sel, required this.onTap, this.flag});
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
+    final p = context.pal, k = largeText(context);
     final (key, label, name) = filter;
-    final fg = sel ? p.onGreen : p.text;
+    final bg = sel ? p.batTile : quietTile(p), fg = sel ? Colors.white : p.text.withValues(alpha: .9);
     return Tooltip(
       message: name,
       excludeFromSemantics: true,
@@ -602,29 +632,35 @@ class _IconChip extends StatelessWidget {
         onTap: onTap,
         excludeSemantics: true,
         child: Material(
-          color: sel ? p.green : p.panel2,
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(11), side: BorderSide(color: sel ? p.green : p.line, width: 1.5)),
+          color: p.panel2,
           clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+              side: BorderSide(color: sel ? p.batEdge : p.line, width: sel ? 2 : 1)),
           child: InkWell(
             onTap: onTap,
             child: SizedBox(
-              height: 46,
+              height: 29 + 18 * k,
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (key == 'all')
-                    Icon(Icons.groups, size: 22, color: fg)
-                  else
-                    CustomPaint(
-                        size: const Size.square(21), painter: FilterIcon(key, fg, sel ? p.green : p.panel2)),
-                  const SizedBox(height: 3),
-                  SizedBox(
-                    height: 11,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(label,
-                          style: TextStyle(fontSize: 10, height: 1, fontWeight: FontWeight.w800, color: fg)),
+                  Ink(
+                    height: 29,
+                    color: bg,
+                    child: Center(
+                      child: switch (key) {
+                        'all' => Icon(Icons.groups, size: 23, color: fg),
+                        'country' =>
+                          flag == null ? Icon(Icons.public, size: 20, color: fg) : CountryFlag(flag!, width: 23),
+                        _ => CustomPaint(size: const Size.square(20), painter: FilterIcon(key, fg, bg)),
+                      },
+                    ),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: tvFit(
+                          Text(label, style: tvText(label.length > 4 ? 10 : 11, p.text, w7, 1.1)), Alignment.center),
                     ),
                   ),
                 ],
@@ -652,19 +688,26 @@ class _PriceSort extends StatelessWidget {
       excludeSemantics: true,
       child: Material(
         color: p.panel2,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10), side: BorderSide(color: p.line, width: 1.2)),
         clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9), side: BorderSide(color: p.line)),
         child: InkWell(
           onTap: g.flipPriceSort,
-          child: Container(
+          child: SizedBox(
             height: 32,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Text('Price', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: p.text)),
-              const SizedBox(width: 4),
-              Icon(up ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, size: 17, color: p.green),
-            ]),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(width: 11),
+                tvCaps('Price', tvTitle(14.5, p.text, 17)),
+                const SizedBox(width: 9),
+                Ink(
+                  width: 30,
+                  height: 32,
+                  color: quietTile(p),
+                  child: Icon(up ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, size: 18, color: p.text),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -768,62 +811,55 @@ class _ListInfo extends StatelessWidget {
     final sys = !g.poolLimited;
     final phase = country == 'all' ? _IconFilters.phaseName(g.phaseFilter) : null;
     final count = shown == total ? '$total players' : '$shown of $total players';
-    final countText = Text(phase == null ? count : '$phase · $count',
-        maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: p.muted));
-    final line = Row(
-        children: [
-          if (phase != null || country != 'all') Flexible(child: countText) else countText,
-          const SizedBox(width: 8),
-          if (phase == null && country == 'all')
-            Expanded(
-              child: Text(sys ? '· Tap an avatar for stats' : 'Tap an avatar for stats',
-                  textAlign: sys ? TextAlign.left : TextAlign.right,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: p.muted)),
-            )
-          else if (country != 'all')
-            Flexible(
-              child: Semantics(
-                button: true,
-                label: 'Clear country filter, $country',
-                excludeSemantics: true,
-                onTap: () => g.setCountry('all'),
-                child: InkWell(
-                  onTap: () => g.setCountry('all'),
-                  borderRadius: BorderRadius.circular(99),
-                  child: Container(
-                    height: 24,
-                    padding: const EdgeInsets.only(left: 9, right: 5),
-                    decoration: BoxDecoration(
-                      color: p.green.withValues(alpha: .14),
-                      border: Border.all(color: p.green.withValues(alpha: .5)),
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Flexible(
-                        child: Text(country,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.green)),
-                      ),
-                      const SizedBox(width: 2),
-                      Icon(Icons.close_rounded, size: 15, color: p.green),
-                    ]),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      );
     return Container(
-      height: sys ? 32 : 24, // the same with or without the country chip, so the list does not jump
-      margin: EdgeInsets.fromLTRB(16, sys ? 6 : 0, sys ? 10 : 14, sys ? 6 : 8),
-      child: sys
-          ? Row(children: [Expanded(child: line), const SizedBox(width: 8), _PriceSort(g)])
-          : line,
+      height: 42, // the same with or without the country chip, so the list does not jump
+      padding: EdgeInsets.fromLTRB(14, 0, sys ? 12 : 14, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Row(
+              mainAxisAlignment: sys ? MainAxisAlignment.start : MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(child: tvFit(tvCaps(phase == null ? count : '$phase · $count', tvTitle(15, p.text, 17)))),
+                if (country != 'all') ...[
+                  const SizedBox(width: 8),
+                  Flexible(child: _countryChip(p, country)),
+                ] else if (phase == null) ...[
+                  const SizedBox(width: 8),
+                  Flexible(child: tvFit(Text('Tap an icon for stats', style: tvText(13, p.muted, w5, 1.2)))),
+                ],
+              ],
+            ),
+          ),
+          if (sys) ...[const SizedBox(width: 8), _PriceSort(g)],
+        ],
+      ),
     );
   }
+
+  Widget _countryChip(Pal p, String country) => Semantics(
+        button: true,
+        label: 'Clear country filter, $country',
+        excludeSemantics: true,
+        onTap: () => g.setCountry('all'),
+        child: Material(
+          color: p.batFill,
+          borderRadius: BorderRadius.circular(8),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => g.setCountry('all'),
+            child: Container(
+              height: 28,
+              padding: const EdgeInsets.only(left: 9, right: 6),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(child: tvFit(Text(country, style: tvText(13, p.text, w7)))),
+                const SizedBox(width: 3),
+                Icon(Icons.close_rounded, size: 16, color: p.text),
+              ]),
+            ),
+          ),
+        ),
+      );
 }
 
 class _PoolList extends StatelessWidget {
@@ -856,10 +892,10 @@ class _PoolList extends StatelessWidget {
     // Online and club pools are small (about 15–25 players): cards in a grid.
     if (g.poolLimited) {
       return GridView.builder(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 160,
-          mainAxisExtent: 162,
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 128, // three to a row on a phone
+          mainAxisExtent: _PlayerCard.height * largeText(context),
           crossAxisSpacing: 8,
           mainAxisSpacing: 8,
         ),
@@ -868,8 +904,8 @@ class _PoolList extends StatelessWidget {
       );
     }
     return ListView.builder(
-      padding: const EdgeInsets.only(top: 4, bottom: 8),
-      itemExtent: 78, // a 70 dp card with 4 dp above and below
+      padding: const EdgeInsets.only(bottom: 4),
+      itemExtent: _PlayerRow.height * largeText(context) + 6, // a plate and the gap under it
       itemCount: names.length,
       itemBuilder: (_, i) => _PlayerRow(g, names[i]),
     );
@@ -891,7 +927,18 @@ class _Pick {
 
   /// A blocked pick still runs the tap (unless taken or locked), so the controller can say why.
   bool get tappable => !theirs && !locked;
-  double get opacity => theirs ? .45 : (broke || full ? .6 : 1);
+
+  /// In colour: he is in your XI or can come in. Anyone else is dimmed.
+  bool get lit => mine || canAdd;
+
+  /// Where he stands, for a screen reader.
+  String spoken(GameController g, String n) {
+    if (mine) return 'in your XI, batting ${g.xiSlots.indexOf(n) + 1}';
+    if (theirs) return 'taken';
+    if (full) return 'your XI is full';
+    if (broke) return 'over your purse';
+    return canAdd ? 'add' : 'cannot add';
+  }
 }
 
 /// Tapping a pool player: a free one opens the slot picker; anyone else toggles (out of the XI, or the
@@ -904,75 +951,103 @@ void _pick(BuildContext context, GameController g, String name, _Pick st) {
   }
 }
 
-/// vs System pool row: avatar, name, role and phase tags, price and the add / in-XI mark, on a 70 dp card.
-class _PlayerRow extends StatelessWidget {
-  final GameController g;
-  final String name;
-  const _PlayerRow(this.g, this.name);
+// ---- roles ----
+
+String _roleKey(World w, String n) {
+  if (w.isKeeper(n)) return 'wk';
+  final r = w.roleOf(n);
+  if (r == 'Bowler' || r == 'Bowling option') return 'bowl';
+  return r == 'All-rounder' ? 'ar' : 'bat';
+}
+
+const _roleNames = {'wk': 'Wicketkeeper', 'bowl': 'Bowler', 'ar': 'All-rounder', 'bat': 'Batter'};
+
+/// A role's icon on its colour, as on the match screen: green with the bat, teal with the ball, half of each for an
+/// all-rounder, and gold for the keeper, whom the XI can't do without. [lit] false is the plain tile of someone you
+/// can't have.
+class _RoleGround extends StatelessWidget {
+  final String role;
+  final double icon;
+  final bool lit;
+
+  /// Below the icon: the flag.
+  final Widget? below;
+  const _RoleGround(this.role, {required this.icon, this.lit = true, this.below});
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final st = _Pick(g, name);
-    final hasTags = g.world.pmap[name]?.phaseTags.isNotEmpty ?? false;
-    final ink = st.mine ? p.onGreen : null;
-    // A solid card per player (never see-through, so it reads on the dark ground), with a gap between
-    // cards. Your picks are solid green cards with dark text and their batting number. A blocked
-    // player dims only the card's contents, so the card itself stays solid.
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
-      child: Material(
-        color: _cardColor(p, st.mine),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: st.mine ? p.green : p.line),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: st.tappable ? () => _pick(context, g, name, st) : null,
-          onLongPress: () => showPlayerInfo(context, g, name),
-          child: Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Opacity(
-              opacity: st.opacity,
-              child: Row(
-                children: [
-                  AvatarButton(g, name, size: 40, padding: const EdgeInsets.fromLTRB(12, 10, 10, 10)),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.2, color: ink)),
-                        const SizedBox(height: 4),
-                        RoleTags(g, name, size: 10, ink: ink),
-                        if (hasTags) ...[
-                          const SizedBox(height: 4),
-                          PhaseTags(g, name, ink: ink),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    st.theirs ? 'Taken' : '₹${money(g.world.priceOf(name))} Cr',
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
-                      color: ink ?? (st.theirs ? p.muted : (st.broke ? p.red : p.orange)),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  if (st.mine)
-                    _OrderBadge(g.xiSlots.indexOf(name) + 1, size: 30, onCard: true)
-                  else
-                    _Mark(on: false, add: st.canAdd),
-                ],
-              ),
-            ),
+    final (bg, fg) = !lit
+        ? (p.panel2, Color.alphaBlend(p.muted.withValues(alpha: .75), p.panel2))
+        : switch (role) {
+            'bowl' => (p.bowlSolid, Colors.white),
+            'wk' => (p.sixBg, p.sixFg),
+            _ => (p.batSolid, Colors.white),
+          };
+    final both = lit && role == 'ar';
+    return CustomPaint(
+      painter: _RolePaint(bg, both ? p.bowlSolid : null),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          // the ball's seam is cut out of it, and an all-rounder's ball is on the teal half
+          CustomPaint(size: Size.square(icon), painter: FilterIcon(role, fg, both ? p.bowlSolid : bg)),
+          if (below != null) ...[const SizedBox(height: 6), below!],
+        ],
+      ),
+    );
+  }
+}
+
+class _RolePaint extends CustomPainter {
+  final Color color;
+
+  /// The right half, for an all-rounder, along a line that slopes through the middle.
+  final Color? half;
+  const _RolePaint(this.color, this.half);
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = color);
+    if (half == null) return;
+    final w = size.width, h = size.height, slope = math.min(w, h) / 2;
+    canvas.drawPath(
+      Path()..addPolygon([Offset(w / 2 + slope, 0), Offset(w, 0), Offset(w, h), Offset(w / 2 - slope, h)], true),
+      Paint()..color = half!,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RolePaint old) => old.color != color || old.half != half;
+}
+
+/// The front of a name plate: the role's icon over the flag. A tap opens the player's record; the rest of the plate
+/// picks him.
+class RoleTile extends StatelessWidget {
+  final GameController g;
+  final String name;
+  final double width, icon;
+  final bool lit;
+  const RoleTile(this.g, this.name, {super.key, this.width = 44, this.icon = 24, this.lit = true});
+
+  @override
+  Widget build(BuildContext context) {
+    void open() => showPlayerInfo(context, g, name);
+    final c = countryByName(g.world.countryOf(name));
+    return Semantics(
+      button: true,
+      label: 'Stats for $name',
+      onTap: open,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: open,
+        child: SizedBox(
+          width: width,
+          child: _RoleGround(
+            _roleKey(g.world, name),
+            icon: icon,
+            lit: lit,
+            below: c == null ? null : Opacity(opacity: lit ? 1 : .6, child: CountryFlag(c, width: 20)),
           ),
         ),
       ),
@@ -980,78 +1055,175 @@ class _PlayerRow extends StatelessWidget {
   }
 }
 
-/// A pool card's fill: the solid panel colour, or solid green for a player in your XI.
-Color _cardColor(Pal p, bool mine) => mine ? p.green : p.panel;
+/// The two figures that sum a player up: strike rate and average with the bat, economy and strike rate with the ball,
+/// and one of each for an all-rounder.
+List<(String, String)> _record(World w, String name) {
+  final pl = w.pmap[name];
+  if (pl == null) return const [];
+  String n(double v, int digits) => v.isFinite && v > 0 ? v.toStringAsFixed(digits) : '–';
+  final sr = ('SR', n(pl.batting.strikeRate, 0)), eco = ('Eco', n(pl.bowling.economy, 2));
+  return switch (_roleKey(w, name)) {
+    'bowl' => [eco, ('SR', n(pl.bowling.strikeRate, 0))],
+    'ar' => [sr, eco],
+    _ => [sr, ('Avg', n(pl.batting.average, 0))],
+  };
+}
 
-/// Online / club pool card: avatar, name, role tags and price, with the add mark or batting number.
-class _PlayerCard extends StatelessWidget {
-  final GameController g;
-  final String name;
-  const _PlayerCard(this.g, this.name);
-
+/// A label over its figure.
+class _Figure extends StatelessWidget {
+  final String label, value;
+  const _Figure(this.label, this.value);
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final st = _Pick(g, name);
-    final order = st.mine ? g.xiSlots.indexOf(name) + 1 : 0;
-    final ink = st.mine ? p.onGreen : null;
-    return Material(
-      color: _cardColor(p, st.mine),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: st.mine ? p.green : p.line),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2.5),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          tvFit(Text(label, style: tvText(12, p.muted, w5, 1.15)), Alignment.center),
+          const SizedBox(height: 2),
+          tvFit(Text(value, style: tvText(16, p.text, w7, 1.15)), Alignment.center),
+        ],
       ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: st.tappable ? () => _pick(context, g, name, st) : null,
-        onLongPress: () => showPlayerInfo(context, g, name),
-        child: Opacity(
-          opacity: st.opacity,
-          child: Stack(
+    );
+  }
+}
+
+/// First name, surname in large capitals and, with [tag], the player's specialist phase.
+class _NameLines extends StatelessWidget {
+  final World world;
+  final String name;
+  final double size;
+  final bool tag;
+  final Color? ink;
+  const _NameLines(this.world, this.name, {this.size = 20, this.tag = false, this.ink});
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final (first, last) = tvName(name);
+    final t = tag ? world.pmap[name]?.phaseTags.firstOrNull : null;
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (first.isNotEmpty)
+          ExcludeSemantics(child: tvFit(Text(first, style: tvText(12, ink ?? p.muted, w5, 1.15)))),
+        tvFit(Text(last, semanticsLabel: name, style: tvTitle(size, ink ?? p.text, size + 1)), const Alignment(-1, .58)),
+        if (t != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: tvFit(Text.rich(TextSpan(children: [
+              TextSpan(text: t.short, style: tvText(12, p.text, w7, 1.2)),
+              TextSpan(text: '  ${t.stat}', style: tvText(12, p.muted, w5, 1.2)),
+            ]))),
+          ),
+      ],
+    );
+  }
+}
+
+/// The colours of the mark on a player in your XI: lime in the dark theme, deep green in the light one.
+(Color, Color) _mineTone(Pal p) => identical(p, Pal.light) ? (p.batSolid, Colors.white) : (p.lime, p.onLime);
+
+/// What a screen reader says of a pool player.
+String _spoken(GameController g, String name, _Pick st) => [
+      name,
+      _roleNames[_roleKey(g.world, name)]!,
+      for (final t in g.world.pmap[name]?.phaseTags ?? const <PhaseTag>[]) t.spoken,
+      '₹${money(g.world.priceOf(name))} crore',
+      st.spoken(g, name),
+    ].join(', ');
+
+/// vs System: a pool player on the match screen's name plate, with his price in the block at the end.
+class _PlayerRow extends StatelessWidget {
+  final GameController g;
+  final String name;
+  const _PlayerRow(this.g, this.name);
+
+  static const height = 64.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal, st = _Pick(g, name), price = g.world.priceOf(name);
+    final (mineBg, mineFg) = _mineTone(p);
+    // "too dear" only while there is room for him
+    final dear = st.broke && !st.full, over = price - g.purseLeft;
+    final ink = st.mine ? mineFg : (dear ? p.red : p.text);
+    final Widget big = st.mine
+        ? Text('#${g.xiSlots.indexOf(name) + 1}', style: tvFigure(27, ink, 26))
+        : (st.theirs ? tvCaps('Taken', tvTitle(18, ink, 22)) : tvMoney('₹${money(price)} Cr', ink, 25));
+    final String small;
+    if (st.mine) {
+      small = '₹${money(price)} Cr';
+    } else if (st.theirs) {
+      small = 'by the System';
+    } else if (st.full) {
+      small = 'XI full';
+    } else if (dear) {
+      small = over > 0 ? '₹${money(over)} Cr over' : 'Too dear';
+    } else {
+      small = '+ Add';
+    }
+    void tap() => _pick(context, g, name, st);
+    // A blocked player dims only what is on the card, so the card itself stays solid.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+      child: _card(
+        p,
+        edge: st.mine ? p.batEdge : null,
+        InkWell(
+          excludeFromSemantics: true,
+          onTap: st.tappable ? tap : null,
+          onLongPress: () => showPlayerInfo(context, g, name),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(6, 10, 6, 8),
-                child: Column(
-                  children: [
-                    AvatarButton(g, name, size: 46),
-                    const SizedBox(height: 6),
-                    SizedBox(
-                      height: 34,
-                      child: Center(
-                        child: Text(name,
-                            maxLines: 2,
-                            textAlign: TextAlign.center,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, height: 1.25, color: ink)),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    PhaseTags(g, name, stacked: true, ink: ink),
-                    const Spacer(),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          RoleTags(g, name, size: 10, ink: ink),
-                          const SizedBox(width: 5),
-                          Text(
-                            st.theirs ? 'Taken' : '₹${money(g.world.priceOf(name))} Cr',
-                            style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: ink ?? (st.theirs ? p.muted : p.orange)),
+              RoleTile(g, name, lit: st.lit),
+              Expanded(
+                child: Semantics(
+                  button: st.tappable,
+                  label: _spoken(g, name, st),
+                  onTap: st.tappable ? tap : null,
+                  excludeSemantics: true,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Opacity(
+                          opacity: st.lit ? 1 : .62,
+                          child: Row(
+                            children: [
+                              Expanded(child: _NameLines(g.world, name, tag: true)),
+                              const SizedBox(width: 4),
+                              for (final (label, value) in _record(g.world, name))
+                                SizedBox(width: 41, child: _Figure(label, value)),
+                              const SizedBox(width: 4),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ],
+                      Ink(
+                        width: 76,
+                        color: st.mine ? mineBg : (st.canAdd ? p.batFill : p.panel2),
+                        padding: const EdgeInsets.symmetric(horizontal: 5),
+                        child: Opacity(
+                          opacity: st.lit ? 1 : .8,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              tvFit(big, Alignment.center),
+                              const SizedBox(height: 3),
+                              tvFit(Text(small, style: tvText(12, ink, st.canAdd ? w7 : w5, 1.15)), Alignment.center),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              Positioned(
-                top: 6,
-                right: 6,
-                child: st.mine ? _OrderBadge(order, onCard: true) : _Mark(on: false, add: st.canAdd, size: 22),
               ),
             ],
           ),
@@ -1061,8 +1233,124 @@ class _PlayerCard extends StatelessWidget {
   }
 }
 
-/// The avatar opens the player's record; the rest of a row or card picks the player. Also on the Transfer
-/// Market's cards, with the club's data as [world] (default: the current match's).
+/// Online and My Club, where the pool is your own squad: the same plate stood on end, so that most of the squad
+/// shows at once.
+class _PlayerCard extends StatelessWidget {
+  final GameController g;
+  final String name;
+  const _PlayerCard(this.g, this.name);
+
+  static const height = 146.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal, k = largeText(context), st = _Pick(g, name);
+    final (mineBg, mineFg) = _mineTone(p);
+    final ink = st.mine ? mineFg : p.text;
+    final role = _roleKey(g.world, name), c = countryByName(g.world.countryOf(name));
+    void stats() => showPlayerInfo(context, g, name);
+    void tap() => _pick(context, g, name, st);
+    return _card(
+      p,
+      edge: st.mine ? p.batEdge : null,
+      InkWell(
+        excludeFromSemantics: true,
+        onTap: st.tappable ? tap : null,
+        onLongPress: stats,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              button: true,
+              label: 'Stats for $name',
+              onTap: stats,
+              excludeSemantics: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: stats,
+                child: SizedBox(
+                  height: 34,
+                  child: Stack(
+                    children: [
+                      Positioned.fill(child: _RoleGround(role, icon: 22, lit: st.lit)),
+                      if (c != null)
+                        Positioned(
+                          right: 8,
+                          top: 0,
+                          bottom: 0,
+                          child: Center(child: Opacity(opacity: st.lit ? 1 : .6, child: CountryFlag(c, width: 20))),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: Semantics(
+                button: st.tappable,
+                label: _spoken(g, name, st),
+                onTap: st.tappable ? tap : null,
+                excludeSemantics: true,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: Opacity(
+                        opacity: st.lit ? 1 : .62,
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                                child: Align(
+                                    alignment: Alignment.centerLeft, child: _NameLines(g.world, name, size: 18)),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 5),
+                              child: Row(children: [
+                                for (final (label, value) in _record(g.world, name))
+                                  Expanded(child: _Figure(label, value)),
+                              ]),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Ink(
+                      height: 28 * k,
+                      color: st.mine ? mineBg : (st.canAdd ? p.batFill : p.panel2),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Opacity(
+                        opacity: st.lit ? 1 : .8,
+                        child: st.theirs
+                            ? tvFit(tvCaps('Taken', tvTitle(16, ink, 20)), Alignment.center)
+                            : Row(
+                                children: [
+                                  Expanded(child: tvFit(tvMoney('₹${money(g.world.priceOf(name))} Cr', ink, 18))),
+                                  if (st.mine)
+                                    Text('#${g.xiSlots.indexOf(name) + 1}', style: tvFigure(20, ink, 22))
+                                  else if (st.canAdd)
+                                    Icon(Icons.add_rounded, size: 20, color: ink)
+                                  else
+                                    Icon(Icons.lock_outline_rounded, size: 16, color: p.muted),
+                                ],
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The Transfer Market's avatar: it opens the player's record, and the rest of the card picks the player. [world] is the
+/// data the player comes from (default: the current match's).
 class AvatarButton extends StatelessWidget {
   final GameController g;
   final String name;
@@ -1093,62 +1381,6 @@ class AvatarButton extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Round mark at the end of a pool row: ✓ in your XI, ＋ free to add, lock when it cannot be added.
-class _Mark extends StatelessWidget {
-  final bool on, add;
-  final double size;
-  const _Mark({required this.on, required this.add, this.size = 30});
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final (IconData icon, Color fg, Color bg, Color border, String label) = on
-        ? (Icons.check_rounded, p.onGreen, p.green, p.green, 'In your XI')
-        : add
-            ? (Icons.add_rounded, p.green, p.green.withValues(alpha: .12), p.green, 'Add')
-            : (Icons.lock_outline_rounded, p.muted, p.panel2, p.line, 'Cannot add');
-    return Semantics(
-      label: label,
-      excludeSemantics: true,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-        width: size,
-        height: size,
-        decoration: BoxDecoration(shape: BoxShape.circle, color: bg, border: Border.all(color: border, width: 1.6)),
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 200),
-          transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
-          child: Icon(icon, key: ValueKey(icon), size: size * (on || add ? .6 : .48), color: fg),
-        ),
-      ),
-    );
-  }
-}
-
-/// A picked player's batting number. [onCard]: drawn on a green pick card, so the colours swap.
-class _OrderBadge extends StatelessWidget {
-  final int order;
-  final double size;
-  final bool onCard;
-  const _OrderBadge(this.order, {this.size = 22, this.onCard = false});
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    return Semantics(
-      label: 'In your XI, batting $order',
-      excludeSemantics: true,
-      child: Container(
-        width: size,
-        height: size,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(shape: BoxShape.circle, color: onCard ? p.onGreen : p.green),
-        child: Text('$order',
-            style: TextStyle(fontSize: size * .5, fontWeight: FontWeight.w900, color: onCard ? p.green : p.onGreen)),
       ),
     );
   }
@@ -1258,97 +1490,166 @@ class _Message extends StatelessWidget {
   }
 }
 
-/// Full-width bar above the player list: a card per pick in batting order, an empty slot for each one
-/// still open. Tap it to drop the batting order down over the list. Below the slots is Auto-fill, which
+/// The foot of the screen: a slot per pick in batting order (a tap opens the order above it), then Auto-fill, which
 /// gives way to Confirm once 11 are picked.
-class _XIBar extends StatelessWidget {
+class _XIBar extends StatefulWidget {
   final GameController g;
 
-  /// The batting order is showing below the bar.
+  /// The batting order is showing above the bar.
   final bool open;
   final VoidCallback onTap;
   const _XIBar(this.g, {required this.open, required this.onTap});
   @override
+  State<_XIBar> createState() => _XIBarState();
+}
+
+class _XIBarState extends State<_XIBar> {
+  late int _picked;
+
+  /// Runs for a moment after a change to the XI. The slot picker's button was just here, and Auto-fill may have just
+  /// become Confirm: the second tap of a double tap must not press what came in its place.
+  Timer? _settling;
+
+  @override
+  void initState() {
+    super.initState();
+    _picked = widget.g.selected[0].length;
+  }
+
+  @override
+  void didUpdateWidget(_XIBar old) {
+    super.didUpdateWidget(old);
+    final n = widget.g.selected[0].length;
+    if (n == _picked) return;
+    _picked = n;
+    _settling?.cancel();
+    _settling = Timer(const Duration(milliseconds: 400), () => _settling = null);
+  }
+
+  @override
+  void dispose() {
+    _settling?.cancel();
+    super.dispose();
+  }
+
+  void _press(VoidCallback action) {
+    if (_settling == null) action();
+  }
+
+  Future<void> _confirm(GameController g) async {
+    if (!await _confirmTourLock(context, g)) return;
+    if (!mounted) return;
+    if (widget.open) widget.onTap(); // the batting order closes first
+    g.lockSquad();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final p = context.pal;
+    final p = context.pal, k = largeText(context), g = widget.g, open = widget.open;
     final xi = g.selected[0];
-    final n = math.min(xi.length, 11);
-    final full = xi.length >= 11;
-    final tap = xi.isEmpty ? null : onTap;
-    return Container(
-      decoration: BoxDecoration(color: p.panel, border: Border(bottom: BorderSide(color: p.line))),
-      padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Semantics(
-            button: true,
-            label: xi.isEmpty
-                ? 'Your XI, none picked yet'
-                : 'Your XI, $n of 11 picked. ${open ? 'Close' : 'Open'} batting order',
-            onTap: tap,
-            excludeSemantics: true,
-            child: InkWell(
+    final tap = xi.isEmpty ? null : widget.onTap;
+    final blocker = g.lockBlocker;
+    return Material(
+      color: p.panel,
+      elevation: 8,
+      shadowColor: Colors.black45,
+      shape: Border(top: BorderSide(color: p.line)),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(12, 0, 12, 10 + MediaQuery.paddingOf(context).bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              button: true,
+              label: xi.isEmpty
+                  ? 'Your XI, none picked yet'
+                  : 'Your XI, ${math.min(xi.length, 11)} of 11 picked. ${open ? 'Close' : 'Open'} batting order',
               onTap: tap,
-              borderRadius: BorderRadius.circular(12),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        const Text('Your XI', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-                        const SizedBox(width: 8),
-                        Text('$n/11',
-                            style:
-                                TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: full ? p.green : p.muted)),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: xi.isEmpty
-                              ? Text('Tap players to add them',
-                                  textAlign: TextAlign.right,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 12.5, color: p.muted))
-                              : Row(
-                                  mainAxisAlignment: MainAxisAlignment.end,
-                                  children: [
-                                    Flexible(
-                                      child: Text('Batting order',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style:
-                                              TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: p.green)),
-                                    ),
-                                    AnimatedRotation(
-                                      turns: open ? .5 : 0,
-                                      duration: const Duration(milliseconds: 200),
-                                      child: Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: p.green),
-                                    ),
-                                  ],
-                                ),
+              excludeSemantics: true,
+              child: InkWell(
+                onTap: tap,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 9),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        height: 34 * k,
+                        child: Row(
+                          children: [
+                            tvCaps('Your XI', tvTitle(17, p.text, 20)),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: tvFit(
+                                  xi.isEmpty
+                                      ? Text('Tap players to add them', style: tvText(13, p.muted))
+                                      : Text('Batting order', style: tvText(14, p.text, w7)),
+                                  Alignment.centerRight),
+                            ),
+                            if (xi.isNotEmpty)
+                              AnimatedRotation(
+                                turns: open ? .5 : 0,
+                                duration: const Duration(milliseconds: 200),
+                                child: Icon(Icons.expand_less_rounded, size: 22, color: p.text),
+                              ),
+                          ],
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    _XISlots(g),
-                  ],
+                      ),
+                      _XISlots(g),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          if (!full && !g.locked && !open)
-            Padding(padding: const EdgeInsets.only(top: 2), child: _AutoFillButton(g)),
-          if ((full || g.locked) && !open) Padding(padding: const EdgeInsets.only(top: 2), child: _ConfirmButton(g)),
+            if (g.locked)
+              const _XINote('XI confirmed', ok: true)
+            else if (xi.length < 11)
+              // Once there are picks it doesn't promise to keep them: an XI that is too dear to complete loses its
+              // most expensive ones, and a message says so.
+              TvButton(xi.isEmpty ? 'Auto-fill my XI' : 'Auto-fill', () => _press(g.autoFill),
+                  icon: Icons.auto_fix_high, iconSize: 22)
+            else if (blocker.isEmpty)
+              TvButton('Confirm XI', () => _press(() => _confirm(g)), icon: Icons.check_rounded, main: true)
+            else
+              _XINote(blocker, ok: false),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// In the button's place: why 11 players can't be confirmed, or that they have been.
+class _XINote extends StatelessWidget {
+  final String text;
+  final bool ok;
+  const _XINote(this.text, {required this.ok});
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal, ink = ok ? p.text : p.orange;
+    return Container(
+      height: 46,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: ok ? p.batFill : p.panel2,
+        borderRadius: const BorderRadius.all(cardRadius),
+        border: Border.all(color: ok ? p.batEdge : p.orange.withValues(alpha: .6)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(ok ? Icons.check_circle_rounded : Icons.error_outline_rounded, size: 19, color: ink),
+          const SizedBox(width: 7),
+          Flexible(child: tvFit(Text(text, style: tvText(15, ink, w7)))),
         ],
       ),
     );
   }
 }
 
-/// 11 slots across the full width, in batting order. A pick is a small card in its role's colour (the
-/// same colours as the list's role tags): initials on top, a short name below, so the XI's balance shows
-/// without opening the sheet. An open slot is a dashed card with its number.
+/// 11 slots across the full width, in batting order. A pick has his role's icon on its colour over his surname, so the
+/// XI's balance shows without opening the order. An open slot is dashed, with its number.
 class _XISlots extends StatelessWidget {
   final GameController g;
   const _XISlots(this.g);
@@ -1357,29 +1658,25 @@ class _XISlots extends StatelessWidget {
     final p = context.pal;
     final xi = g.xiSlots;
     return LayoutBuilder(builder: (context, c) {
-      const gap = 4.0;
-      final d = ((c.maxWidth - gap * 10) / 11).clamp(20.0, 44.0).toDouble();
-      final h = d + 16;
+      const gap = 3.0;
+      final d = ((c.maxWidth - gap * 10) / 11).clamp(20.0, 48.0).toDouble();
       return Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           for (int i = 0; i < 11; i++)
             SizedBox(
               width: d,
-              height: h,
+              height: 44,
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 200),
                 transitionBuilder: (child, a) =>
                     ScaleTransition(scale: a, child: FadeTransition(opacity: a, child: child)),
                 child: xi[i] != null
-                    ? _SlotCard(g, xi[i]!, key: ValueKey(xi[i]), width: d)
+                    ? _SlotCard(g, xi[i]!, key: ValueKey(xi[i]))
                     : CustomPaint(
                         key: ValueKey('open$i'),
-                        painter: _Dashed(p.muted.withValues(alpha: .5), radius: 8),
-                        child: Center(
-                          child: Text('${i + 1}',
-                              style: TextStyle(fontSize: d * .36, fontWeight: FontWeight.w700, color: p.muted)),
-                        ),
+                        painter: _Dashed(p.muted.withValues(alpha: .55), radius: 7),
+                        child: Center(child: tvFit(Text('${i + 1}', style: tvText(13, p.muted, w7)), Alignment.center)),
                       ),
               ),
             ),
@@ -1389,70 +1686,31 @@ class _XISlots extends StatelessWidget {
   }
 }
 
-/// The colour of a player's role, as on the role tags: keeper green (the scarce one, so it wins for a
-/// keeper-batter), bowler red, all-rounder lime, batter blue.
-Color roleColor(Pal p, World w, String name) {
-  if (w.isKeeper(name)) return p.green;
-  final r = w.roleOf(name);
-  if (r == 'Bowler' || r == 'Bowling option') return p.red;
-  if (r == 'All-rounder') return p.lime;
-  return p.blue;
-}
-
-/// What fits under a slot: the first name ("Abhishek"), or the surname when the first word is only
-/// initials ("JJ Bumrah" → "Bumrah"), up to 7 letters; a longer one is cut ("Abhish.").
+/// What fits under a slot: the surname, up to 7 letters; a longer one is cut ("Theeks.").
 String shortName(String name) {
-  final parts = name.trim().split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();
-  if (parts.isEmpty) return name;
-  final first = parts.first;
-  final realFirst = parts.length == 1 || (first.length >= 3 && first.contains(RegExp(r'[a-z]')));
-  final pick = realFirst ? first : parts.last;
-  return pick.length <= 7 ? pick : '${pick.substring(0, 6)}.';
+  final last = name.trim().split(RegExp(r'\s+')).last;
+  return last.length <= 7 ? last : '${last.substring(0, 6)}.';
 }
 
 class _SlotCard extends StatelessWidget {
   final GameController g;
   final String name;
-  final double width;
-  const _SlotCard(this.g, this.name, {super.key, required this.width});
+  const _SlotCard(this.g, this.name, {super.key});
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final c = roleColor(p, g.world, name);
-    return Container(
-      decoration: BoxDecoration(
-        color: c.withValues(alpha: .14),
-        border: Border.all(color: c.withValues(alpha: .7), width: 1.2),
-        borderRadius: BorderRadius.circular(8),
-      ),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(7),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          SizedBox(height: 27, child: _RoleGround(_roleKey(g.world, name), icon: 17)),
           Expanded(
             child: Container(
-              width: double.infinity,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: c.withValues(alpha: .85),
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(6.5)),
-              ),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(_initials(name),
-                    style:
-                        TextStyle(fontSize: width * .36, fontWeight: FontWeight.w900, color: Colors.white, height: 1)),
-              ),
-            ),
-          ),
-          SizedBox(
-            height: 15,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 1.5),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(shortName(name),
-                    maxLines: 1, style: TextStyle(fontSize: 8, fontWeight: FontWeight.w700, color: p.text, height: 1)),
-              ),
+              color: p.batFill,
+              padding: const EdgeInsets.symmetric(horizontal: 1),
+              child: tvFit(Text(shortName(name).toUpperCase(), style: tvTitle(9, p.text, 11)), Alignment.center),
             ),
           ),
         ],
@@ -1461,11 +1719,11 @@ class _SlotCard extends StatelessWidget {
   }
 }
 
-/// Dashed outline: a circle by default, or a rounded rectangle with [radius].
+/// Dashed outline of a rounded rectangle.
 class _Dashed extends CustomPainter {
   final Color color;
-  final double? radius;
-  const _Dashed(this.color, {this.radius});
+  final double radius;
+  const _Dashed(this.color, {required this.radius});
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
@@ -1473,7 +1731,7 @@ class _Dashed extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5;
     final r = (Offset.zero & size).deflate(.75);
-    final path = Path()..addRRect(RRect.fromRectAndRadius(r, Radius.circular(radius ?? r.shortestSide / 2)));
+    final path = Path()..addRRect(RRect.fromRectAndRadius(r, Radius.circular(radius)));
     for (final m in path.computeMetrics()) {
       for (double d = 0; d < m.length; d += 8) {
         canvas.drawPath(m.extractPath(d, math.min(d + 4.5, m.length)), paint);
@@ -1494,23 +1752,31 @@ class _TourStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final c = g.tourChallenge!;
-    final next = c.stage < 2 ? 'win to unlock challenge ${c.stage + 2}' : 'last challenge of the day';
+    final next = c.stage < 2 ? 'Win to unlock challenge ${c.stage + 2}' : 'Last challenge of the day';
     final t = g.tournament;
     final tryNo = t == null ? 1 : t.triesAt(c.stage) + 1;
     final tries = t == null ? '' : ' · try $tryNo of ${t.maxTries}';
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: p.blue.withValues(alpha: .12),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: p.blue.withValues(alpha: .5)),
-      ),
-      child: Text(
-        '🏆 vs ${c.team} (₹${fmtCr(c.systemBudget)} Cr XI) · $next$tries',
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.text),
+    return SizedBox(
+      height: 44 * largeText(context),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(width: 42, color: p.sixBg, child: Icon(Icons.emoji_events, size: 23, color: p.sixFg)),
+          Expanded(
+            child: Container(
+              color: p.goldFill,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  tvFit(Text('vs ${c.team} · ₹${fmtCr(c.systemBudget)} Cr XI', style: tvText(14, p.text, w7, 1.2))),
+                  tvFit(Text('$next$tries', style: tvText(12, p.text, w5, 1.2))),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1529,102 +1795,6 @@ Future<bool> _confirmTourLock(BuildContext context, GameController g) async {
     confirm: 'Lock XI',
     cancel: 'Not yet',
   );
-}
-
-/// Completes the XI within the purse and the squad rules. Outlined, so the solid Confirm that takes its
-/// place stands out. Once there are picks it doesn't promise to keep them: an XI that is too dear to
-/// complete loses its most expensive ones (and a message says so).
-class _AutoFillButton extends StatelessWidget {
-  final GameController g;
-  const _AutoFillButton(this.g);
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    return Semantics(
-      button: true,
-      child: Material(
-        color: p.green.withValues(alpha: .14),
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14), side: BorderSide(color: p.green, width: 1.4)),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: g.autoFill,
-          child: SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.auto_fix_high, size: 20, color: p.green),
-                const SizedBox(width: 8),
-                Text(g.selected[0].isEmpty ? 'Auto-fill my XI' : 'Auto-fill',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.green)),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Confirm XI when it is legal, the reason when it is not, a tick once locked.
-class _ConfirmButton extends StatelessWidget {
-  final GameController g;
-
-  /// Runs just before locking (the batting order closes first).
-  final VoidCallback? before;
-  const _ConfirmButton(this.g, {this.before});
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final blocker = g.lockBlocker;
-    final ready = !g.locked && blocker.isEmpty;
-    final label = g.locked ? 'XI confirmed' : (ready ? 'Confirm XI' : blocker);
-    final Color bg = g.locked ? p.green.withValues(alpha: .16) : (ready ? p.green : p.panel2);
-    final Color fg = g.locked ? p.green : (ready ? p.onGreen : p.orange);
-    final Color border = g.locked || ready ? p.green : p.orange.withValues(alpha: .6);
-    return Semantics(
-      button: true,
-      enabled: ready,
-      child: Material(
-        color: bg,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: border)),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: ready
-              ? () async {
-                  if (!await _confirmTourLock(context, g)) return;
-                  before?.call();
-                  g.lockSquad();
-                }
-              : null,
-          child: SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (!ready) ...[
-                    Icon(g.locked ? Icons.check_circle_rounded : Icons.error_outline_rounded, size: 18, color: fg),
-                    const SizedBox(width: 6),
-                  ],
-                  Flexible(
-                    child: Text(label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: fg)),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 // ======================= sheets =======================
@@ -1659,6 +1829,7 @@ Future<void> _showSheet(BuildContext context, Widget child) => showModalBottomSh
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: context.pal.panel,
+      clipBehavior: Clip.antiAlias,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (_) => _SquadOnly(child: child),
     );
@@ -1692,7 +1863,7 @@ class _Grabber extends StatelessWidget {
       );
 }
 
-/// Your XI in batting order, dropped down from the XI bar over the player list: drag the handle to
+/// Your XI in batting order, over the player list, right above the XI bar: drag the handle to
 /// move, tap two players to swap, ✕ to remove.
 class _XIPanel extends StatelessWidget {
   final VoidCallback onClose;
@@ -1706,10 +1877,10 @@ class _XIPanel extends StatelessWidget {
       color: p.panel,
       elevation: 6,
       shadowColor: Colors.black45,
-      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(20)),
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
       clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
-        // leave a strip of the dimmed list showing below, to tap closed
+        // leave a strip of the dimmed list showing above, to tap closed
         constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1720,10 +1891,10 @@ class _XIPanel extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(
+                    child: tvFit(Text(
                       g.locked ? 'Batting order' : 'Drag to reorder · tap two to swap',
-                      style: TextStyle(fontSize: 12.5, color: p.muted, fontWeight: FontWeight.w600),
-                    ),
+                      style: tvText(13, p.muted),
+                    )),
                   ),
                   if (g.manualOrd && !g.locked)
                     TextButton(
@@ -1750,12 +1921,6 @@ class _XIPanel extends StatelessWidget {
                 ),
               ),
             ),
-            if (g.selected[0].length >= 11 || g.locked)
-              Container(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                decoration: BoxDecoration(border: Border(top: BorderSide(color: p.line))),
-                child: _ConfirmButton(g, before: onClose),
-              ),
           ],
         ),
       ),
@@ -1801,13 +1966,12 @@ class _SlotRow extends StatelessWidget {
     final p = context.pal;
     final n = g.xiSlots[i]!;
     final picked = g.swapIdx == i;
-    final opener = i < 2;
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Material(
-        color: picked ? p.orange.withValues(alpha: .16) : p.row,
+        color: picked ? p.orange.withValues(alpha: .16) : p.panel2,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: const BorderRadius.all(cardRadius),
           side: BorderSide(color: picked ? p.orange : p.line, width: picked ? 1.8 : 1),
         ),
         clipBehavior: Clip.antiAlias,
@@ -1815,51 +1979,29 @@ class _SlotRow extends StatelessWidget {
           onTap: g.locked ? null : () => g.tapOrder(i),
           onLongPress: () => showPlayerInfo(context, g, n),
           child: SizedBox(
-            height: 54,
+            height: 52 * largeText(context),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // the handle is in front of the number, away from ✕
                 if (g.locked)
-                  const SizedBox(width: 10)
+                  const SizedBox(width: 6)
                 else
                   ReorderableDragStartListener(
                     index: i,
                     child: Semantics(
                       label: 'Drag to move $n',
-                      child: SizedBox(
-                          width: 36, height: 54, child: Icon(Icons.drag_indicator_rounded, size: 20, color: p.muted)),
+                      child: SizedBox(width: 32, child: Icon(Icons.drag_indicator_rounded, size: 20, color: p.muted)),
                     ),
                   ),
-                Container(
-                  width: 24,
-                  height: 24,
-                  alignment: Alignment.center,
-                  decoration:
-                      BoxDecoration(shape: BoxShape.circle, color: opener ? p.green.withValues(alpha: .22) : p.panel2),
-                  child: Text('${i + 1}',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: opener ? p.green : p.muted)),
-                ),
-                const SizedBox(width: 8),
-                AvatarButton(g, n, size: 34),
+                _SlotNumber(i + 1, p.text),
+                RoleTile(g, n, width: 40, icon: 20),
                 const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(n,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, height: 1.2)),
-                      const SizedBox(height: 3),
-                      RoleTags(g, n, size: 9.5),
-                    ],
-                  ),
-                ),
+                Expanded(child: _NameLines(g.world, n, size: 18)),
                 if (!g.poolLimited)
                   Padding(
                     padding: const EdgeInsets.only(left: 6),
-                    child: Text('₹${money(g.world.priceOf(n))} Cr',
-                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: p.orange)),
+                    child: Center(child: tvMoney('₹${money(g.world.priceOf(n))} Cr', p.text, 18)),
                   ),
                 if (g.locked)
                   const SizedBox(width: 12)
@@ -1878,6 +2020,16 @@ class _SlotRow extends StatelessWidget {
   }
 }
 
+/// A slot's batting number, near the front of its row.
+class _SlotNumber extends StatelessWidget {
+  final int number;
+  final Color color;
+  const _SlotNumber(this.number, this.color);
+  @override
+  Widget build(BuildContext context) =>
+      SizedBox(width: 30, child: Center(child: Text('$number', style: tvFigure(19, color, 22))));
+}
+
 class _OpenRow extends StatelessWidget {
   final int number;
 
@@ -1893,7 +2045,7 @@ class _OpenRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: CustomPaint(
-        painter: _Dashed(live ? p.green : p.line, radius: 12),
+        painter: _Dashed(live ? p.green : p.line, radius: cardRadius.x),
         child: Material(
           color: live ? p.green.withValues(alpha: .08) : Colors.transparent,
           borderRadius: BorderRadius.circular(12),
@@ -1904,23 +2056,10 @@ class _OpenRow extends StatelessWidget {
               height: 46,
               child: Row(
                 children: [
-                  const SizedBox(width: 36),
-                  Container(
-                    width: 24,
-                    height: 24,
-                    alignment: Alignment.center,
-                    decoration:
-                        BoxDecoration(shape: BoxShape.circle, border: Border.all(color: live ? p.green : p.line)),
-                    child: Text('$number', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: c)),
-                  ),
+                  const SizedBox(width: 32),
+                  _SlotNumber(number, c),
                   const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(label ?? 'Open slot',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style:
-                            TextStyle(fontSize: 13.5, color: c, fontWeight: live ? FontWeight.w700 : FontWeight.w400)),
-                  ),
+                  Expanded(child: tvFit(Text(label ?? 'Open slot', style: tvText(14, c, live ? w7 : w5)))),
                   if (live)
                     Padding(
                         padding: const EdgeInsets.only(right: 12),
@@ -1978,7 +2117,7 @@ class _SlotPicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final xi = g.xiSlots;
-    final first = shortName(name);
+    final last = splitName(name).$2;
     final swapping = g.swapIdx != null && xi[g.swapIdx!] != null;
     final byRuns = g.runsSlot(name) + 1;
     void close() => Navigator.of(context).maybePop();
@@ -1988,45 +2127,41 @@ class _SlotPicker extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const _Grabber(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 6, 4),
+          // the player you picked, on the green of the screen's title bar
+          Container(
+            height: 66 * largeText(context),
+            color: p.batSolid,
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                AvatarButton(g, name, size: 44),
-                const SizedBox(width: 10),
+                RoleTile(g, name, width: 52, icon: 25),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                      const SizedBox(height: 3),
-                      RoleTags(g, name, size: 10),
-                      const SizedBox(height: 3),
-                      Text(g.world.statLine(name),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 11.5, color: p.muted)),
+                      _NameLines(g.world, name, size: 21, ink: Colors.white),
+                      tvFit(Text(_record(g.world, name).map((r) => '${r.$1} ${r.$2}').join(' · '),
+                          style: tvText(13, Colors.white, w5, 1.3))),
                     ],
                   ),
                 ),
+                const SizedBox(width: 8),
                 if (!g.poolLimited)
-                  Text('₹${money(g.world.priceOf(name))} Cr',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: p.orange)),
-                IconButton(tooltip: 'Close', onPressed: close, icon: Icon(Icons.close_rounded, color: p.text)),
+                  Center(child: tvMoney('₹${money(g.world.priceOf(name))} Cr', Colors.white, 22)),
+                IconButton(
+                    tooltip: 'Close', onPressed: close, icon: const Icon(Icons.close_rounded, color: Colors.white)),
               ],
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             child: Text(
               swapping
                   ? 'Tap another player or an open slot to move ${xi[g.swapIdx!]}'
-                  : 'Where does $first bat? Tap an open slot. Drag or tap two players to reorder.',
-              style: TextStyle(fontSize: 12.5, color: p.muted, fontWeight: FontWeight.w600),
+                  : 'Where does $last bat? Tap an open slot. Drag or tap two players to reorder.',
+              style: tvText(13, p.muted, w5, 1.3),
             ),
           ),
           Flexible(
@@ -2035,7 +2170,7 @@ class _SlotPicker extends StatelessWidget {
               open: (i) => _OpenRow(
                 i + 1,
                 key: ValueKey('open$i'),
-                label: swapping ? 'Move ${xi[g.swapIdx!]} here' : 'Bat $first at #${i + 1}',
+                label: swapping ? 'Move ${xi[g.swapIdx!]} here' : 'Bat $last at #${i + 1}',
                 onTap: () {
                   if (swapping) {
                     g.tapOrder(i);
@@ -2050,19 +2185,10 @@ class _SlotPicker extends StatelessWidget {
           Container(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
             decoration: BoxDecoration(border: Border(top: BorderSide(color: p.line))),
-            child: OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: p.green,
-                side: BorderSide(color: p.green),
-                minimumSize: const Size.fromHeight(46),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              ),
-              onPressed: () {
-                g.togglePlayer(name);
-                close();
-              },
-              child: Text('Place by runs (#$byRuns)', style: const TextStyle(fontWeight: FontWeight.w800)),
-            ),
+            child: TvButton('Place by runs (#$byRuns)', () {
+              g.togglePlayer(name);
+              close();
+            }, icon: Icons.format_list_numbered_rounded, iconSize: 24, main: true),
           ),
         ],
       ),

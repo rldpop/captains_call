@@ -17,6 +17,9 @@ class Pal extends ThemeExtension<Pal> {
   final Color batSolid, batFill, batTile, batEdge, bowlSolid, bowlFill, bowlTile, bowlEdge, bowlMark;
   /// The box that says who is out, in the popups after a wicket.
   final Color wktFill;
+
+  /// The gold block of the Daily Challenge, under normal text.
+  final Color goldFill;
   /// The play button: its colour, its words and its arrow, on a tile of its own.
   final Color playBg, playFg, playArrow;
   /// Null in the light theme, where the tile and a line round the button have your side's solid colour.
@@ -65,6 +68,7 @@ class Pal extends ThemeExtension<Pal> {
     required this.bowlEdge,
     required this.bowlMark,
     required this.wktFill,
+    required this.goldFill,
     required this.playBg,
     required this.playFg,
     this.playTile,
@@ -114,6 +118,7 @@ class Pal extends ThemeExtension<Pal> {
     bowlEdge: Color(0xFF55BFCD),
     bowlMark: Color(0xFF79D6E2),
     wktFill: Color(0xFF561C27),
+    goldFill: Color(0xFF54410F),
     playBg: Color(0xFFF1F7F3),
     playFg: Color(0xFF10241A),
     playTile: Color(0xFFD2D7D4),
@@ -163,6 +168,7 @@ class Pal extends ThemeExtension<Pal> {
     bowlEdge: Color(0xFF0B6674),
     bowlMark: Color(0xFF0B6674),
     wktFill: Color(0xFFFBDEE0),
+    goldFill: Color(0xFFFCE9B9),
     playBg: Color(0xFFFFFFFF),
     playFg: Color(0xFF10241A),
     playArrow: Color(0xFFFFFFFF),
