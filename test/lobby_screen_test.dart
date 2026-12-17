@@ -3,10 +3,14 @@ import 'package:captains_call/club.dart';
 import 'package:captains_call/controller.dart';
 import 'package:captains_call/engine.dart';
 import 'package:captains_call/lobby_screen.dart';
+import 'package:captains_call/models.dart';
 import 'package:captains_call/screens/how_to_play_screen.dart';
 import 'package:captains_call/screens/online_lobby_screen.dart';
 import 'package:captains_call/screens/profile_screen.dart';
 import 'package:captains_call/screens/vs_system_screen.dart';
+import 'package:captains_call/screens/team_name.dart';
+import 'package:captains_call/setup_widgets.dart';
+import 'package:captains_call/stadiums.dart';
 import 'package:captains_call/theme.dart';
 import 'package:captains_call/widgets.dart';
 import 'package:flutter/material.dart';
@@ -28,7 +32,11 @@ void main() {
   Future<void> pumpHome(WidgetTester tester) async {
     clubWorld = loadClubWorld();
     server = FakeClubServer(clubWorld);
-    g = GameController(eraWorlds: loadEraWorlds(), onlineWorld: clubWorld, clubWorld: clubWorld)
+    // the same stadiums in every era, as main.dart builds them
+    final raw = loadEraWorlds();
+    final featured = combinedFeaturedVenues([for (final w in raw) w.venues]);
+    final eraWorlds = [for (final w in raw) World(Dataset(w.players, featured, w.leaguePar))];
+    g = GameController(eraWorlds: eraWorlds, onlineWorld: clubWorld, clubWorld: clubWorld)
       ..onlineAvailable = true
       ..clubApi = server;
     theme = ThemeController(true);
@@ -42,6 +50,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// An era, match length or stadium to pick, by what a screen reader says.
+  Finder card(Pattern says) => find.byWidgetPredicate((w) =>
+      w is ChoiceCard && (says is String ? w.says == says : says.allMatches(w.says).isNotEmpty));
+
   Future<void> tapText(WidgetTester tester, String text) async {
     await tester.ensureVisible(said(text));
     await tester.tap(said(text));
@@ -54,43 +66,83 @@ void main() {
     expect(said('Play Online'), findsOneWidget);
     expect(find.text('My Club · Transfer Market'), findsOneWidget);
     expect(find.text('Sign in'), findsOneWidget);
-    expect(find.text('Transfer Market'), findsNothing);
-    expect(find.text('OVERS PER INNINGS'), findsNothing);
-    expect(find.text('ERA'), findsNothing);
+    expect(said('Transfer Market'), findsNothing);
+    expect(find.byType(ChoiceCard), findsNothing);
   });
 
-  testWidgets('Quick Play: era, overs and stadium on the next page, then the squad', (tester) async {
+  testWidgets('Quick Play: era, overs and stadium in a sheet over the home page, then the squad', (tester) async {
     await pumpHome(tester);
     await tapText(tester, 'Quick Play');
-    expect(find.byType(VsSystemScreen), findsOneWidget);
-    expect(find.text('ERA'), findsOneWidget);
-    expect(find.text('STADIUM'), findsOneWidget);
+    expect(find.byType(QuickPlaySheet), findsOneWidget);
+    expect(find.byType(LobbyScreen), findsOneWidget);
 
-    await tapText(tester, eras[0].label);
-    await tapText(tester, '5 overs');
+    // the latest era first, and picked
+    expect(g.eraIdx, defaultEra);
+    final x = [for (final e in eras.reversed) tester.getCenter(card(e.label)).dx];
+    expect(x, orderedEquals([...x]..sort()));
+
+    // the stadiums offered, each with its average score in its own card
+    expect(card(RegExp('average score')), findsNWidgets(4));
+    for (final n in ['Wankhede', 'Lord’s', 'Bay Oval', 'Gaddafi']) {
+      expect(find.descendant(of: card(RegExp('^$n, ')), matching: find.text('avg')), findsOneWidget);
+    }
+    expect(card(RegExp('^(Perth|Kingsmead)')), findsNothing);
+
+    await tester.tap(card(RegExp('^Gaddafi, ')));
+    await tester.pump();
+    expect(g.world.venues[g.groundIdx].name, contains('Gaddafi'));
+
+    await tester.tap(card(eras[0].label));
+    await tester.tap(card('5 overs'));
+    await tester.pump();
     expect(g.eraIdx, 0);
     expect(g.overs, 5);
+    expect(g.world.venues[g.groundIdx].name, contains('Gaddafi'), reason: 'another era keeps the stadium');
 
-    await tapText(tester, 'Next: pick your XI');
+    await tapText(tester, 'Pick your XI');
     expect(g.phase, AppPhase.squad);
     expect(g.clubMode, isFalse);
-    expect(find.byType(VsSystemScreen), findsNothing);
+    expect(find.byType(QuickPlaySheet), findsNothing);
+  });
+
+  testWidgets('Play Online: the overs and the stadium on one line', (tester) async {
+    await pumpHome(tester);
+    await tapText(tester, 'Play Online');
+    await tapText(tester, 'Sign in with Google');
+
+    String ground() => g.onlineWorld.venues[g.onlineGroundIdx].name;
+    expect(ground(), contains('Wankhede'), reason: 'the first one offered');
+    expect(said('for a win'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('5 overs'));
+    await tester.pump();
+    expect(g.overs, 5);
+    expect(said('for a win'), findsNothing, reason: '5-over matches pay nothing');
+
+    await tester.tap(find.bySemanticsLabel(RegExp('^Stadium: Wankhede')));
+    await tester.pumpAndSettle();
+    expect(find.text('avg score'), findsNWidgets(3));
+    await tester.tap(card(RegExp('^Bay Oval, ')));
+    await tester.pumpAndSettle();
+    expect(ground(), contains('Bay Oval'));
+    expect(find.bySemanticsLabel(RegExp('^Stadium: Bay Oval')), findsOneWidget);
+
+    // the team name opens in a sheet
+    await tester.tap(find.bySemanticsLabel(RegExp('^Team name: ')));
+    await tester.pumpAndSettle();
+    expect(find.byType(TeamNameField), findsOneWidget);
   });
 
   testWidgets('Play Online: sign in, then My Club vs System plays the squad the server has now', (tester) async {
     await pumpHome(tester);
     await tapText(tester, 'Play Online');
-    expect(find.text('Sign in to play online'), findsOneWidget);
-    expect(find.text('ERA'), findsNothing); // the era is only for Quick Play
+    expect(said('Sign in to play online'), findsOneWidget);
 
     await tapText(tester, 'Sign in with Google');
     expect(server.isSignedIn, isTrue);
-    expect(find.text('Transfer Market'), findsOneWidget);
-    expect(find.text('OVERS PER INNINGS'), findsOneWidget);
-    expect(find.text('STADIUM'), findsOneWidget);
-    expect(find.text('🌐 Find online opponent'), findsOneWidget);
+    expect(said('Transfer Market'), findsOneWidget);
+    expect(said('Find opponent'), findsOneWidget);
 
-    const club = '🛡️ My Club vs System';
+    const club = 'My Club v System';
     await tapText(tester, club);
     expect(server.calls.last, 'clubGet');
     expect(g.phase, AppPhase.squad);
@@ -124,10 +176,10 @@ void main() {
     await pumpHome(tester);
     await tapText(tester, 'Play Online');
     await tapText(tester, 'Sign in with Google');
-    await tapText(tester, '🤝 Play with a friend');
+    await tapText(tester, 'Play with a friend');
 
     expect(find.text('Create a room'), findsOneWidget);
-    expect(find.text('${g.overs} overs · ${g.onlineWorld.venues[g.onlineGroundIdx].name}'), findsOneWidget);
+    expect(find.text('${g.overs} overs · ${groundName(g.onlineWorld.venues[g.onlineGroundIdx])}'), findsOneWidget);
     expect(find.text('Join with a code'), findsOneWidget);
     Finder joinBtn() => find.widgetWithText(FilledButton, 'Join room');
     expect(tester.widget<FilledButton>(joinBtn()).onPressed, isNull);

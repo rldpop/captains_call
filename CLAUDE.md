@@ -64,10 +64,10 @@ Transfer Market → field a stronger squad online.
 | Transfer Market | None | 119 market players (the 2023–26 era) | Club balance | Google | Not applicable |
 
 Before a match the player picks the match length (20 or 5 overs), the stadium and, for Quick Play, the
-era. Quick Play offers six stadiums, one per country: Wankhede (India), Perth Stadium (Australia),
-Lord's (England), Bay Oval (New Zealand), Kingsmead (South Africa) and Gaddafi Stadium (Pakistan). Each
-shows its average first-innings score and a Batting, Balanced or Bowling tag. The Play Online page, which
-also sets the stadium for My Club vs System, offers the same stadiums except Lord's, which appears only in
+era (the latest first). Quick Play offers four stadiums: Wankhede (India), Lord's (England), Bay Oval (New Zealand) and
+Gaddafi Stadium (Pakistan). Perth Stadium and Kingsmead were taken out of the choice (`offered` in `lib/stadiums.dart`)
+but Daily Challenge still uses all six. Each shows its average first-innings score and a Batting, Balanced or Bowling
+tag. The Play Online page, which also sets the stadium for My Club vs System, offers the same except Lord's, which appears only in
 the 2005–15 data. An online match is played at the stadium chosen by the player who was already waiting in
 the queue.
 
@@ -286,7 +286,7 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
 
 ## Online play
 
-- **Matchmaking:** *Find online opponent* pairs the player with someone waiting for the same match length.
+- **Matchmaking:** *Find opponent* pairs the player with someone waiting for the same match length.
   If no one is waiting, the player joins the queue until someone arrives or the player cancels.
 - **Play with a friend:** *Play with a friend* opens a sheet with *Create a room* and *Join with a code*.
   Creating a room (`ccCreate`) uses the page's overs and stadium and shows a 5-character code (no
@@ -342,6 +342,12 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
 - The home page has three name plates (`_HomePlate` in `lib/lobby_screen.dart`): green Quick Play, gold Daily Challenge
   and teal Play Online. Each has its icon on a tile, a line over the title, and one live figure in a tinted block: the
   ₹100 Cr purse, the challenges won today (*1/3*) and the club purse (*Sign in* when signed out).
+- Choosing a match (shared parts in `lib/setup_widgets.dart`): Quick Play opens as a sheet over the home page
+  (`showQuickPlay` in `lib/screens/vs_system_screen.dart`) with the era, the overs, a card for each stadium and *Pick your
+  XI*. Play Online (`lib/screens/online_lobby_screen.dart`) has the club on one row (team name, which a tap changes, squad,
+  purse, Transfer Market), the overs and stadium on one line, whose stadium opens a list, and a plate for each way to
+  play: *Find opponent* with what a win pays, *Play with a friend* and *My Club v System*. Every stadium card has its
+  average score inside it.
 - The home page has a batter on the grass below the cards. Tapping the grass plays the shot that sends the
   ball that way: straight, cover and on drives, flick, leg glance, cut, late cut and pull. He is drawn in
   code (`lib/home_batter.dart`), with a random kit colour and shirt number each launch, and stays still when
@@ -423,7 +429,7 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   screen. The phone vibrates lightly. Every effect ends before the next ball (`_flashFor` and `pauseAfter` in
   `lib/controller.dart`). The old full-screen six effect is still in `lib/effects.dart` but is not played.
 - Batters who reach 50, 100, 150 and so on get a milestone card with confetti. The over waits for it.
-- Elsewhere (the team sheets, the pickers in a match), player cards show an initials avatar in team colours and a country flag. Stadium cards show photos of the grounds.
+- Elsewhere (the team sheets, the pickers in a match), player cards show an initials avatar in team colours and a country flag.
 - The full scorecard is one tap away during a match: batting, extras, fall of wickets and bowling figures.
 - An innings-break card shows the first-innings total against par, the top 3 batters and bowlers, the target
   and the required rate.

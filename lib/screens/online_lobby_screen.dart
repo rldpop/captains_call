@@ -8,17 +8,20 @@ import 'package:share_plus/share_plus.dart';
 import '../ads.dart';
 import '../club.dart';
 import '../controller.dart';
-import '../lobby_screen.dart' show OversPicker, StadiumPicker;
+import '../player_plate.dart' show tvCard;
 import '../services/backend.dart';
+import '../setup_widgets.dart';
+import '../stadiums.dart';
 import '../theme.dart';
 import '../transfer_screen.dart';
+import '../tv_style.dart';
 import '../widgets.dart';
 import 'team_name.dart';
 import '../ball_loader.dart';
 
-/// Play Online, after the home page: everything that needs the Google account. After sign-in: the team
-/// name, the Transfer Market, the match settings (overs, stadium) and three ways to play the club squad:
-/// against a random online opponent, against a friend (a room joined with a 5-character code) or against
+/// Play Online, after the home page: everything that needs the Google account. After sign-in: the club (team
+/// name, squad, purse and the Transfer Market) on one row, the match settings (overs, stadium) on another, and a
+/// plate for each of the three ways to play the club squad: against a random online opponent, against a friend (a room joined with a 5-character code) or against
 /// the System (My Club). Once a match starts,
 /// the normal squad -> toss -> game screens take over, with the pool limited to your squad.
 class OnlineLobbyScreen extends StatefulWidget {
@@ -107,7 +110,10 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
 
   /// Starts a search, a room or a join: returns the run id, or null if the team name could not be saved.
   Future<int?> _begin(GameController g, String msg) async {
-    if (!await _name.ensureSaved(g)) return null;
+    if (!await _name.ensureSaved(g)) {
+      if (mounted) _editName(keepMsg: true); // says why, with the name to change
+      return null;
+    }
     final run = ++_run;
     setState(() {
       _searching = true;
@@ -166,7 +172,7 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => _FriendSheet(overs: g.overs, ground: g.onlineWorld.venues[g.onlineGroundIdx].name),
+      builder: (_) => _FriendSheet(overs: g.overs, ground: groundName(g.onlineWorld.venues[g.onlineGroundIdx])),
     );
     if (r == null || !mounted) return;
     r.create ? _createRoom(g) : _joinRoom(g, r.code);
@@ -326,137 +332,486 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
 
   void _openTransfers() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TransferScreen()));
 
+  /// The team name in a sheet, which closes once the name is saved. [keepMsg] leaves the last save's message there.
+  Future<void> _editName({bool keepMsg = false}) async {
+    if (_name.loading || _name.saving) return;
+    if (!keepMsg) _name.msg = null;
+    await showSetupSheet<void>(
+      context,
+      title: 'Team name',
+      color: PageSide.online(context.pal).solid,
+      builder: (_) => _NameSheet(_name),
+    );
+    // closed without saving: back to the name the server has
+    if (mounted && _name.saved.isNotEmpty && !_name.isSaved && !_name.saving) _name.text.text = _name.saved;
+  }
+
+  Future<void> _pickStadium(GameController g) async {
+    final w = g.onlineWorld;
+    final i = await showSetupSheet<int>(
+      context,
+      title: 'Pick a stadium',
+      color: PageSide.online(context.pal).solid,
+      builder: (context) => Column(
+        children: [
+          for (final (k, i) in offeredVenueIndices(w.venues).indexed) ...[
+            if (k > 0) const SizedBox(height: 8),
+            StadiumCard(w.venues[i],
+                leaguePar: w.leaguePar,
+                on: g.onlineGroundIdx == i,
+                wide: true,
+                side: PageSide.online(context.pal),
+                onTap: () => Navigator.pop(context, i)),
+          ],
+        ],
+      ),
+    );
+    if (i != null) g.setOnlineGround(i);
+  }
+
   @override
   Widget build(BuildContext context) {
     final g = GameScope.of(context);
-    final p = context.pal;
-    return PopScope(
-      canPop: true,
-      child: GroundScaffold(
-        appBar: AppBar(title: const Text('Play Online')),
-        bottomNavigationBar: _signedIn ? const AdBanner('online') : null,
-        body: SafeArea(
-          child: Narrow(
-            max: 460,
-            child: !_signedIn
-                ? Center(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const Text('🌐', textAlign: TextAlign.center, style: TextStyle(fontSize: 46)),
-                          const SizedBox(height: 10),
-                          const Text('Sign in to play online',
-                              textAlign: TextAlign.center, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Your Google account keeps your club: its squad and balance. Play it against online '
-                            'opponents or the System, and buy and sell players in the Transfer Market.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: p.muted),
-                          ),
-                          const SizedBox(height: 18),
-                          PBtn(_googleBusy ? 'Signing in…' : 'Sign in with Google', _googleBusy ? null : _google),
-                          if (_error != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 12),
-                              child:
-                                  SelectableText(_error!, textAlign: TextAlign.center, style: TextStyle(color: p.red)),
-                            ),
-                        ],
-                      ),
-                    ),
-                  )
-                : ListView(
-                    padding: const EdgeInsets.all(16),
+    final p = context.pal, side = PageSide.online(p);
+    const most = Backend.maxOnlineMatchesPerDay;
+    return GroundScaffold(
+      bottomNavigationBar: _signedIn ? const AdBanner('online') : null,
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+              children: [
+                tvCard(
+                  p,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        children: [
-                          Icon(Icons.account_circle, size: 22, color: p.muted),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(g.clubApi.accountName ?? g.clubApi.accountEmail ?? 'Signed in',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: p.text)),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      const SmallLabel('Team name'),
-                      const SizedBox(height: 4),
-                      TeamNameField(_name, enabled: !_searching),
-                      const SizedBox(height: 14),
-                      _ClubTile(g, onTap: _searching ? null : _openTransfers),
-                      const SizedBox(height: 14),
-                      const SmallLabel('Overs per innings'),
-                      const SizedBox(height: 4),
-                      OversPicker(g, enabled: !_searching),
-                      const SizedBox(height: 14),
-                      const SmallLabel('Stadium'),
-                      const SizedBox(height: 4),
-                      StadiumPicker(
-                        venues: g.onlineWorld.venues,
-                        leaguePar: g.onlineWorld.leaguePar,
-                        selected: g.onlineGroundIdx,
-                        onSelect: g.setOnlineGround,
-                      ),
-                      const SizedBox(height: 18),
-                      if (!_searching) ...[
-                        PBtn(
-                          _limitReached ? 'Daily limit reached' : '🌐 Find online opponent',
-                          _name.loading || _name.saving || _limitReached ? null : () => _find(g),
-                          height: 48,
-                          fontSize: 15,
-                        ),
-                        const SizedBox(height: 10),
-                        PBtn(
-                          '🤝 Play with a friend',
-                          _name.loading || _name.saving || _limitReached ? null : () => _friend(g),
-                          secondary: true,
-                          height: 48,
-                          fontSize: 15,
-                        ),
-                        const SizedBox(height: 10),
-                        PBtn(
-                          g.clubBusy ? 'Loading your squad…' : '🛡️ My Club vs System',
-                          g.clubBusy ? null : () => _playClub(g),
-                          secondary: true,
-                          height: 48,
-                          fontSize: 15,
-                        ),
-                      ] else if (_roomCode != null) ...[
-                        _RoomCard(code: _roomCode!, overs: g.overs, ground: g.onlineWorld.venues[g.onlineGroundIdx].name),
-                        const SizedBox(height: 14),
-                        PBtn('Close room', _cancel, secondary: true),
-                      ] else ...[
-                        const Padding(padding: EdgeInsets.only(top: 4, bottom: 10), child: Center(child: BallBounce(size: 34))),
-                        Text(_busyMsg,
-                            textAlign: TextAlign.center, style: TextStyle(color: p.text, fontWeight: FontWeight.w700)),
-                        const SizedBox(height: 14),
-                        PBtn('Cancel', _cancel, secondary: true),
-                      ],
-                      if (_today != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(
-                            _limitReached
-                                ? 'You have played all ${Backend.maxOnlineMatchesPerDay} online matches for today. '
-                                    'Come back tomorrow!'
-                                : 'Online matches today: $_today/${Backend.maxOnlineMatchesPerDay}',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.muted),
-                          ),
-                        ),
-                      if (_error != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: SelectableText(_error!, style: TextStyle(color: p.red)),
-                        ),
+                      SetupBar('Play Online',
+                          end: _signedIn && _today != null ? '$_today of $most played today' : '', color: side.solid),
+                      if (_signedIn)
+                        _ClubRow(g, _name,
+                            onName: _searching ? null : _editName, onMarket: _searching ? null : _openTransfers),
                     ],
                   ),
+                ),
+                if (_signedIn) ..._play(g, side) else ..._signIn(p, side),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: SelectableText(_error!,
+                        textAlign: _signedIn ? TextAlign.start : TextAlign.center, style: TextStyle(color: p.red)),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _signIn(Pal p, PageSide side) => [
+        const SizedBox(height: 56),
+        Icon(Icons.public, size: 60, color: p.bowlMark),
+        const SizedBox(height: 12),
+        Center(child: tvFit(tvCaps('Sign in to play online', tvTitle(24, p.text, 28)), Alignment.center)),
+        const SizedBox(height: 8),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text(
+            'Your Google account keeps your club: its squad and balance. Play it against online '
+            'opponents or the System, and buy and sell players in the Transfer Market.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: p.muted, height: 1.4),
+          ),
+        ),
+        const SizedBox(height: 22),
+        TvButton(_googleBusy ? 'Signing in…' : 'Sign in with Google', _googleBusy ? null : _google,
+            icon: Icons.login_rounded, main: true, side: side.solid, height: 50, iconSize: 25),
+      ];
+
+  List<Widget> _play(GameController g, PageSide side) {
+    final p = context.pal, ground = g.onlineWorld.venues[g.onlineGroundIdx];
+    final problem = g.clubOrNull == null && !g.clubBusy ? g.clubError : '';
+    final blocked = _name.loading || _name.saving || _limitReached;
+    const gap = SizedBox(height: 10);
+    return [
+      for (final e in [if (_name.loadError != null) _name.loadError!, if (problem.isNotEmpty) problem])
+        Padding(
+          padding: const EdgeInsets.only(top: 8, left: 2),
+          child: Text(e, style: tvText(13, p.red, w5, 1.3)),
+        ),
+      const SizedBox(height: 14),
+      const SetupHead('Match'),
+      Opacity(
+        opacity: _searching ? .5 : 1,
+        child: _MatchStrip(g, side, onStadium: _searching ? null : () => _pickStadium(g), enabled: !_searching),
+      ),
+      const SizedBox(height: 16),
+      if (!_searching) ...[
+        const SetupHead('Play'),
+        _WayPlate(
+          side,
+          Icons.public,
+          _limitReached
+              ? 'Daily limit reached'
+              : (g.overs == 20 ? 'A random player online' : 'A random player · no prize money'),
+          'Find opponent',
+          prize: g.overs == 20 ? fmtMoney(winReward) : '',
+          main: true,
+          onTap: blocked ? null : () => _find(g),
+        ),
+        gap,
+        _WayPlate(side, Icons.group_rounded, _limitReached ? 'Daily limit reached' : 'Make a room or join with a code',
+            'Play with a friend',
+            onTap: blocked ? null : () => _friend(g)),
+        gap,
+        _WayPlate(side, Icons.shield_rounded, g.clubBusy ? 'Loading your squad…' : 'Practice with your squad',
+            'My Club v System',
+            onTap: g.clubBusy ? null : () => _playClub(g)),
+        if (_limitReached)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(
+              'You have played all ${Backend.maxOnlineMatchesPerDay} online matches for today. Come back tomorrow!',
+              textAlign: TextAlign.center,
+              style: tvText(13, p.muted, w5, 1.3),
+            ),
+          ),
+      ] else if (_roomCode != null) ...[
+        _RoomCard(code: _roomCode!, overs: g.overs, ground: groundName(ground)),
+        const SizedBox(height: 12),
+        TvButton('Close room', _cancel, icon: Icons.close_rounded, iconSize: 24),
+      ] else ...[
+        tvCard(
+          p,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 20),
+            child: Column(
+              children: [
+                const BallBounce(size: 34),
+                const SizedBox(height: 14),
+                Text(_busyMsg, textAlign: TextAlign.center, style: tvText(16, p.text, w7, 1.3)),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TvButton('Cancel', _cancel, icon: Icons.close_rounded, iconSize: 24),
+      ],
+    ];
+  }
+}
+
+/// The team name with its Save button; closes itself once the name is saved.
+class _NameSheet extends StatefulWidget {
+  final TeamName name;
+  const _NameSheet(this.name);
+  @override
+  State<_NameSheet> createState() => _NameSheetState();
+}
+
+class _NameSheetState extends State<_NameSheet> {
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.name.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    widget.name.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    final n = widget.name;
+    if (n.saving) {
+      _saving = true;
+    } else if (_saving) {
+      _saving = false;
+      if (n.msgOk && mounted && (ModalRoute.of(context)?.isCurrent ?? false)) Navigator.pop(context);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Your opponents see this name. No two players can have the same one.',
+              style: tvText(13.5, context.pal.muted, w5, 1.35)),
+          const SizedBox(height: 10),
+          TeamNameField(widget.name),
+        ],
+      );
+}
+
+/// The club on one row: the team name (a tap changes it), the squad's size, the purse, and the way to the Transfer
+/// Market.
+class _ClubRow extends StatelessWidget {
+  final GameController g;
+  final TeamName name;
+  final VoidCallback? onName, onMarket;
+  const _ClubRow(this.g, this.name, {required this.onName, required this.onMarket});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal, side = PageSide.online(p), k = largeText(context);
+    final c = g.clubOrNull;
+    final none = g.clubBusy ? '…' : '–';
+    final team = TeamName.tidy(name.text.text);
+    final shown = name.loading ? 'Loading…' : (team.isEmpty ? 'No name yet' : team);
+    Widget col(String label, String value, double w) => SizedBox(
+          width: w,
+          child: MergeSemantics(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                tvFit(Text(label, style: tvText(12, p.muted, w5, 1.15)), Alignment.center),
+                const SizedBox(height: 3),
+                tvFit(Text(value, style: tvText(17, p.text, w7, 1.15)), Alignment.center),
+              ],
+            ),
+          ),
+        );
+    return SizedBox(
+      height: 62 * k,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Semantics(
+              button: true,
+              label: 'Team name: $shown. Change it',
+              excludeSemantics: true,
+              onTap: onName,
+              child: Material(
+                color: side.solid,
+                child: InkWell(
+                  onTap: onName,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 12, right: 6, bottom: 3),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (shown.length <= 14)
+                          tvFit(tvCaps(shown, tvTitle(21, Colors.white, 23)))
+                        else // a long name takes two lines
+                          Flexible(
+                            child: Text(shown.toUpperCase(),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: tvTitle(15.5, Colors.white, 17)),
+                          ),
+                        const SizedBox(height: 2),
+                        tvFit(Row(mainAxisSize: MainAxisSize.min, children: [
+                          const Icon(Icons.edit, size: 13, color: Colors.white),
+                          const SizedBox(width: 4),
+                          Text('Team name', style: tvText(12.5, Colors.white, w5, 1.2)),
+                        ])),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          col('Squad', c == null ? none : '${c.squad.length}', 46),
+          col('Purse', c == null ? none : (g.wallet.balance < .005 ? '₹0' : fmtMoney(g.wallet.balance)), 68),
+          Semantics(
+            button: true,
+            child: Material(
+              color: side.fill,
+              child: InkWell(
+                onTap: onMarket,
+                child: SizedBox(
+                  width: 88,
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 9),
+                      Expanded(child: tvFit(Text('TRANSFER\nMARKET',
+                              semanticsLabel: 'Transfer Market', style: tvTitle(14, p.text, 16)))),
+                      Icon(Icons.chevron_right_rounded, size: 22, color: p.text),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The match on one line: the overs change right there, and a tap on the stadium opens the list of them.
+class _MatchStrip extends StatelessWidget {
+  final GameController g;
+  final PageSide side;
+  final bool enabled;
+  final VoidCallback? onStadium;
+  const _MatchStrip(this.g, this.side, {required this.enabled, required this.onStadium});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal, w = g.onlineWorld, v = w.venues[g.onlineGroundIdx];
+    final (word, _) = groundSuits(v, w.leaguePar);
+    final name = groundName(v), avg = groundAverage(v);
+    Widget overs(int n) {
+      final on = g.overs == n, tap = enabled ? () => g.setOvers(n) : null;
+      return Semantics(
+        button: true,
+        selected: on,
+        label: '$n overs',
+        excludeSemantics: true,
+        onTap: tap,
+        child: InkWell(
+          onTap: tap,
+          child: Container(
+            width: 46,
+            margin: const EdgeInsets.symmetric(vertical: 5),
+            decoration: BoxDecoration(color: on ? side.solid : null, borderRadius: BorderRadius.circular(8)),
+            alignment: Alignment.center,
+            child: tvFit(Text('$n', style: tvFigure(23, on ? Colors.white : p.muted, 24)), Alignment.center),
+          ),
+        ),
+      );
+    }
+
+    return tvCard(
+      p,
+      SizedBox(
+        height: 56 * largeText(context),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Ink(
+              color: p.panel2,
+              padding: const EdgeInsets.symmetric(horizontal: 5),
+              child: Row(children: [
+                overs(20),
+                overs(5),
+                const SizedBox(width: 6),
+                ExcludeSemantics(child: tvCaps('overs', tvTitle(15, p.text, 18))),
+                const SizedBox(width: 7),
+              ]),
+            ),
+            VerticalDivider(width: 1, thickness: 1, color: p.line),
+            Expanded(
+              child: Semantics(
+                button: true,
+                label: 'Stadium: $name, $word ground, average score $avg. Change it',
+                excludeSemantics: true,
+                onTap: onStadium,
+                child: InkWell(
+                  onTap: onStadium,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(width: 10),
+                      // on a narrow phone or with large text the name needs the flag's room
+                      if (MediaQuery.sizeOf(context).width / largeText(context) >= 340) ...[
+                        Center(child: GroundFlag(v, width: 27)),
+                        const SizedBox(width: 9),
+                      ],
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            tvFit(tvCaps(name, tvTitle(18, p.text, 20))),
+                            tvFit(Text('Avg $avg · $word', style: tvText(12.5, p.muted, w5, 1.2))),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Ink(width: 30, color: side.fill, child: Icon(Icons.expand_more_rounded, size: 22, color: p.text)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A way to play, like the plates of the home page. [main] has the page's colour, and [prize] shows what a win pays.
+class _WayPlate extends StatelessWidget {
+  final PageSide side;
+  final IconData icon;
+  final String line, title, prize;
+  final bool main;
+  final VoidCallback? onTap;
+  const _WayPlate(this.side, this.icon, this.line, this.title, {this.prize = '', this.main = false, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final tile = main ? side.solid : quietTile(p), on = main ? Colors.white : p.text;
+    return Opacity(
+      opacity: onTap == null ? .55 : 1,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: const BorderRadius.all(cardRadius),
+          boxShadow: p.bg.computeLuminance() >= .5
+              ? const [BoxShadow(color: Color(0x1F10321E), blurRadius: 12, offset: Offset(0, 4))]
+              : null,
+        ),
+        child: tvCard(
+          p,
+          edge: main ? side.edge : null,
+          MergeSemantics(
+            child: Semantics(
+              button: true,
+              enabled: onTap != null,
+              child: InkWell(
+                onTap: onTap,
+                child: SizedBox(
+                  height: 76 * largeText(context),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Ink(width: 52, color: tile, child: Icon(icon, size: 28, color: on)),
+                      const SizedBox(width: 11),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            tvFit(Text(line, style: tvText(13, p.muted, w5, 1.2))),
+                            const SizedBox(height: 1),
+                            tvFit(tvCaps(title, tvTitle(22.5, p.text, 26))),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      if (prize.isNotEmpty)
+                        Ink(
+                          width: 74,
+                          color: side.fill,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              tvFit(tvMoney(prize, p.text, 25), Alignment.center),
+                              const SizedBox(height: 2),
+                              tvFit(Text('for a win', style: tvText(12, p.text, w5, 1.2)), Alignment.center),
+                            ],
+                          ),
+                        ),
+                      Ink(width: 28, color: tile, child: Icon(Icons.chevron_right_rounded, size: 24, color: on)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -806,41 +1161,6 @@ class _IconBtn extends StatelessWidget {
             side: secondary ? BorderSide(color: p.line) : BorderSide.none,
           ),
           textStyle: const TextStyle(fontFamily: textFont, fontWeight: FontWeight.w700, fontSize: 14),
-        ),
-      ),
-    );
-  }
-}
-
-/// The club's squad size and balance; opens the Transfer Market. Greyed out when [onTap] is null.
-class _ClubTile extends StatelessWidget {
-  final GameController g;
-  final VoidCallback? onTap;
-  const _ClubTile(this.g, {required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final c = g.clubOrNull;
-    final failed = c == null && !g.clubBusy && g.clubError.isNotEmpty;
-    final sub = c != null
-        ? 'My Club: ${c.squad.length} players · ${fmtMoney(g.wallet.balance)}'
-        : (g.clubBusy ? 'Loading your club…' : (failed ? g.clubError : 'Buy · sell · swap players'));
-    return Opacity(
-      opacity: onTap == null ? .5 : 1,
-      child: Material(
-        color: p.panel,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: p.line)),
-        child: ListTile(
-          onTap: onTap,
-          leading: const Text('💱', style: TextStyle(fontSize: 26)),
-          title: Text('Transfer Market', style: TextStyle(fontWeight: FontWeight.w800, color: p.text)),
-          subtitle: Text(sub,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12.5, color: failed ? p.red : p.muted)),
-          trailing: Icon(Icons.chevron_right, color: p.muted),
         ),
       ),
     );

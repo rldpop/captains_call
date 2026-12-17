@@ -397,7 +397,7 @@ class GameController extends ChangeNotifier {
   }
 
   /// Online keeps its own stadium choice: its indexes refer to the online data's venues.
-  int onlineGroundIdx = 0;
+  late int onlineGroundIdx = offeredGround(onlineWorld.venues, -1); // the first one offered
   void setOnlineGround(int v) {
     onlineGroundIdx = v;
     _n();
@@ -417,8 +417,11 @@ class GameController extends ChangeNotifier {
 
   void setEra(int v) {
     if (v == eraIdx) return;
+    // each era has its own list of grounds: stay at the same one if it has it
+    final was = eraWorlds[eraIdx].venues.elementAtOrNull(groundIdx)?.name;
     eraIdx = v;
-    groundIdx = 0; // each era has its own grounds
+    final to = eraWorlds[v].venues;
+    groundIdx = offeredGround(to, to.indexWhere((t) => t.name == was));
     _n();
   }
 
