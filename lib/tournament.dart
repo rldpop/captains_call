@@ -13,6 +13,10 @@ import 'stadiums.dart';
 /// the purse to play with ([Tournament.budget]); this is for showing what losses took off it.
 const tourPurses = [100.0, 120.0, 140.0];
 
+/// What the System's XI may cost in each challenge, ₹ Cr, for the rules. Each challenge has its own from the server
+/// ([TourChallenge.systemBudget]).
+const tourSystemPurses = [100.0, 130.0, 150.0];
+
 /// One of the day's challenges: the System's team, its XI and purse, and the stadium.
 class TourChallenge {
   final int stage; // 0, 1, 2

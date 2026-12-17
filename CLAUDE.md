@@ -86,16 +86,22 @@ the queue.
 - **The run:** the challenges are played in order, and each opens only when the one before is won (the
   server refuses any other). Each challenge allows 3 tries (`MAX_TRIES`): a loss, a tie or leaving a match
   after the XI is locked uses one, and the player may pick a new XI and retry (Retry on the result panel or
-  on the challenge card). The third failed try ends the run for the day; winning all three makes the player
+  on the page). The third failed try ends the run for the day; winning all three makes the player
   the day's champion. Every player meets the same three System XIs.
 - **Leaderboard:** the day's top 10 (`tournaments/{day}/board`), ranked by wins first (champions with 3
   above players with 2), then by the average net run rate of the three challenges. A player gets a line once they have played all three (won the first two, then played
   the third, won or lost). Each challenge counts its latest try; a latest try that was left keeps them off it. It shows the player's team name and starts
   empty each day.
-- **Explaining the rules:** the Tournament page opens a five-row rules sheet on the first visit (ⓘ
-  reopens it). Hints repeat each rule where it matters: what losses took off the purse, *Win challenge N to unlock*
-  on locked cards, a strip on the squad screen naming the opponent, a confirmation before the XI is locked
-  (leaving after that is a loss and uses a try), the try number on the squad strip and tries dots on each card, the NRR and the next purse on the result card, and an ⓘ on the leaderboard.
+- **The page** (`lib/screens/tournament_screen.dart`), in the match screen's look and old gold, fits on one screen without
+  scrolling. The bar has the time left today (*Ends in 6h 20m*) and an ⓘ. The next challenge is open: its stadium, the
+  tries as dots, *your purse* against *their XI*, and *Play* or *Retry challenge N* at its foot. The other two are a line
+  each: ✓ or ✕ with the score, or a lock with the cost of their XI. When the run is over, a card says *Out of tries* or
+  *Champion today*. Below is the top 3 of the leaderboard (5 on phones over 860 high), with your own line always in it.
+  Sheets open with a tap: their XI, a played match (after a loss, from the tries), the top 10 and the rules.
+- **Explaining the rules:** a short *How it works* sheet opens on the first visit (ⓘ reopens it): the purses of the three
+  challenges as a table and four rows. Elsewhere: a strip on the squad screen naming the opponent and the try, a
+  confirmation before the XI is locked (leaving after that is a loss and uses a try), and the NRR and the next purse on
+  the result card.
 - **Money:** the tournament purse is for the tournament only. It never reaches the club wallet, and it goes
   back to ₹100 Cr at midnight India time with the next day's challenges.
 - **How it runs:** the match is played on the phone, as in Quick Play, with autoplay. The server checks
@@ -336,11 +342,12 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   Condensed for the match screen's large figures. Both are inside the app (`assets/fonts`, Apache licence), so iPhones
   show them too. Roboto comes in four weights: w600 shows as Bold and w800 as Black. Text painted by hand, button text
   styles and the splash must name the font (`textFont`, `figureFont`).
-- The match screen, the home page, player selection, the Transfer Market and the record popup share one look, after TV score cards: condensed capitals, large
+- The match screen, the home page, player selection, the Daily Challenge, the Transfer Market and the record popup share one look, after TV score cards: condensed capitals, large
   figures in solid or tinted blocks, and wide buttons with their icon on a tile. Its parts are in `lib/tv_style.dart`
   (`tvTitle`, `tvFigure`, `tvMoney`, `TvButton` and so on).
-- The home page has three name plates (`_HomePlate` in `lib/lobby_screen.dart`): green Quick Play, gold Daily Challenge
-  and teal Play Online. Each has its icon on a tile, a line over the title, and one live figure in a tinted block: the
+- The home page has three name plates (`_HomePlate` in `lib/lobby_screen.dart`): green Quick Play, old gold Daily
+  Challenge and teal Play Online (`PageSide` in `lib/setup_widgets.dart`). The old gold (`goldSolid`, with dark ink) is softer
+  than a six's gold (`sixBg`). Each has its icon on a tile, a line over the title, and one live figure in a tinted block: the
   ₹100 Cr purse, the challenges won today (*1/3*) and the club purse (*Sign in* when signed out).
 - Choosing a match (shared parts in `lib/setup_widgets.dart`): Quick Play opens as a sheet over the home page
   (`showQuickPlay` in `lib/screens/vs_system_screen.dart`) with the era, the overs, a card for each stadium and *Pick your

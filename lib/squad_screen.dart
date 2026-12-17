@@ -1264,7 +1264,7 @@ class _TourStrip extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(width: 42, color: p.sixBg, child: Icon(Icons.emoji_events, size: 23, color: p.sixFg)),
+          Container(width: 42, color: p.goldSolid, child: Icon(Icons.emoji_events, size: 23, color: p.goldInk)),
           Expanded(
             child: Container(
               color: p.goldFill,

@@ -6,6 +6,7 @@ import 'package:captains_call/models.dart';
 import 'package:captains_call/screens/tournament_screen.dart';
 import 'package:captains_call/squad_screen.dart';
 import 'package:captains_call/theme.dart';
+import 'package:captains_call/tournament.dart';
 import 'package:captains_call/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'club_world.dart';
 import 'fake_club_server.dart';
 import 'match_finders.dart';
+import 'real_fonts.dart';
 
 /// The club server plus the tournament callables, with the rules of functions/src/cc/tournamentRules.ts.
 class FakeTourServer extends FakeClubServer {
@@ -48,7 +50,7 @@ class FakeTourServer extends FakeClubServer {
   /// The leaderboard the server sends.
   List<Map<String, dynamic>> board = [];
 
-  /// While true, tourResult fails as if the connection were down.
+  /// While true, nothing gets through, as if the connection were down.
   bool offline = false;
 
   Map<String, dynamic> get _reply => {
@@ -70,6 +72,7 @@ class FakeTourServer extends FakeClubServer {
     sent.add(data);
     switch (fn) {
       case 'tourGet':
+        if (offline) throw Exception('offline');
         if (status == 'playing') _leave();
       case 'tourStart':
         if (status != 'open' || data['stage'] != stage) throw 'That challenge is not open.';
@@ -110,6 +113,7 @@ class FakeTourServer extends FakeClubServer {
 }
 
 void main() {
+  setUpAll(loadRealFonts); // the page's fit depends on the widths of the app's own fonts
   // The rules sheet has been seen, unless a test says otherwise.
   setUp(() => SharedPreferences.setMockInitialValues({'tour_rules_seen': true}));
   final worlds = loadEraWorlds();
@@ -326,60 +330,106 @@ void main() {
     expect(g.world, same(worlds[g.eraIdx]));
   });
 
+  Future<void> openPage(WidgetTester tester, GameController g,
+      {bool dark = true, Size size = const Size(360, 740), double text = 1}) async {
+    tester.view.physicalSize = size * 2;
+    tester.view.devicePixelRatio = 2;
+    tester.platformDispatcher.textScaleFactorTestValue = text;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await tester.pumpWidget(GameScope(
+      controller: g,
+      child: MaterialApp(theme: buildTheme(dark), home: TournamentScreen(key: UniqueKey())),
+    ));
+    await tester.pumpAndSettle();
+  }
+
+  Map<String, dynamic> played(int stage, String score, double nrr, {bool won = false, String title = ''}) => {
+        'stage': stage, 'won': won, 'tied': false, 'left': false, 'nrr': nrr, 'score': score,
+        if (title.isNotEmpty)
+          'summary': {
+            'title': title,
+            'detail': '',
+            'potm': {'name': 'Jos Buttler', 'team': 'Your XI', 'figures': '84 (49)', 'reason': ''},
+            'moments': [
+              {'icon': '💥', 'title': 'Biggest over', 'text': '22 off Haris Rauf.', 'tag': 'Ov 17 · 1st inns'},
+            ],
+          },
+      };
+
+  /// How far the page itself scrolls.
+  double scrolls(WidgetTester tester) =>
+      tester.stateList<ScrollableState>(find.byType(Scrollable)).first.position.maxScrollExtent;
+
   for (final dark in [false, true]) {
-    testWidgets('the tournament page on a small phone (${dark ? 'dark' : 'light'}): challenges, purse, play',
+    testWidgets('the page on a small phone (${dark ? 'dark' : 'light'}): the next challenge open, the rest a line each',
         (tester) async {
       final (g, server) = await signedIn();
-      server.results.add({'stage': 0, 'won': true, 'tied': false, 'left': false, 'nrr': 1.234, 'score': '181/6 v 150/9'});
-      server.results.add({'stage': 1, 'won': false, 'tied': false, 'left': false, 'nrr': -0.5, 'score': '150/6 v 160/9'});
+      server.results.add(played(0, '181/6 v 150/9', 1.234, won: true, title: 'Your XI won by 31 runs'));
+      server.results.add(played(1, '150/6 v 151/9', -0.5, title: 'Harbour Titans won by 1 wicket'));
       server
         ..stage = 1
         ..board = [
           {'rank': 1, 'name': 'Harbour Heroes', 'avgNrr': 2.512, 'wins': 3, 'me': false},
-          {'rank': 2, 'name': 'A Very Long Team Name Indeed', 'avgNrr': -0.25, 'wins': 2, 'me': true},
+          for (var i = 2; i < 6; i++) {'rank': i, 'name': 'Team $i', 'avgNrr': 1.0, 'wins': 3, 'me': false},
+          {'rank': 6, 'name': 'A Very Long Team Name Indeed', 'avgNrr': -0.25, 'wins': 2, 'me': true},
         ];
-      tester.view.physicalSize = const Size(720, 1520);
-      tester.view.devicePixelRatio = 2;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(GameScope(
-        controller: g,
-        child: MaterialApp(theme: buildTheme(dark), home: const TournamentScreen()),
-      ));
-      await tester.pumpAndSettle();
-      expect(find.text('₹118 Cr'), findsOneWidget);
-      expect(find.textContaining('NRR +1.234'), findsOneWidget);
-      expect(find.text('₹120 Cr − ₹2 Cr for losses at this challenge'), findsOneWidget);
+      await openPage(tester, g, dark: dark);
+      expect(scrolls(tester), 0, reason: 'it all fits');
       expect(find.byType(TourRulesSheet), findsNothing, reason: 'already seen');
-      expect(find.text('WON'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('RETRY'), 200);
-      expect(find.text('RETRY'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('LOCKED'), 200);
-      expect(find.text('LOCKED'), findsOneWidget);
-      expect(find.text('🔒 Win challenge 2 to unlock'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Harbour Heroes'), 200);
-      expect(find.text('+2.512'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^Ends in (\d+h )?\d+m$')), findsOneWidget);
+      // won: one line; next: open, with both purses; locked: one line
+      expect(find.text('181/6 v 150/9'), findsOneWidget);
+      expect(find.text('₹118 Cr'), findsOneWidget);
+      expect(find.text('₹130 Cr'), findsOneWidget);
+      expect(find.text('2 tries left'), findsOneWidget);
+      expect(find.text('₹150 Cr XI'), findsOneWidget);
+      expect(find.byIcon(Icons.lock_rounded), findsOneWidget);
+      // the top three, the last of them being you
+      expect(find.text('Team 2'), findsOneWidget);
+      expect(find.text('Team 3'), findsNothing);
       expect(find.text('A Very Long Team Name Indeed (you)'), findsOneWidget);
-      expect(find.text('-0.250'), findsOneWidget);
-      expect(find.text('WINS'), findsOneWidget);
-      expect(find.text('🏆 3/3'), findsOneWidget);
-      expect(find.text('2/3'), findsOneWidget);
-      await tester.tap(find.byTooltip('How the leaderboard works'));
+      expect(find.text('−0.250'), findsOneWidget);
+
+      Future<void> close() async {
+        await tester.tap(find.byTooltip('Close'));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(said('Today’s top 10'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('won all three (🏆) come first'), findsOneWidget);
-      await tester.tap(find.text('OK'));
+      expect(find.text('Team 4'), findsOneWidget);
+      expect(find.textContaining('Most wins first'), findsOneWidget);
+      await close();
+
+      // a match won, and from it their XI
+      await tester.tap(said('Royal Strikers'));
       await tester.pumpAndSettle();
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, 4000));
+      expect(said('Won by 31 runs'), findsOneWidget);
+      expect(find.text('NRR +1.234'), findsOneWidget);
+      expect(said('Jos Buttler'), findsOneWidget);
+      expect(find.text('Biggest over · Ov 17'), findsOneWidget);
+      await tester.tap(find.text('150/9'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Royal Strikers'), -200);
+      expect(find.textContaining('XI cost ₹'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('See their XI').first);
+      await close();
+
+      // the tries open the match just lost
+      await tester.tap(find.text('2 tries left'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Royal Strikers ·'), findsOneWidget);
-      await tester.tapAt(const Offset(10, 10));
+      expect(said('Lost by 1 wicket'), findsOneWidget);
+      await close();
+
+      // a locked one shows their XI, and a player his record
+      await tester.tap(said('Desert Falcons'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('↻ Retry with ₹118 Cr'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('↻ Retry with ₹118 Cr'));
+      final xi = (server.challenges[2]['xi'] as List).cast<String>();
+      expect(find.bySemanticsLabel(RegExp('^${RegExp.escape(xi.first)}, ')), findsOneWidget);
+      await close();
+
+      await tester.tap(said('Retry challenge 2'));
       await tester.pump();
       expect(g.phase, AppPhase.squad);
       expect(g.purse, 118);
@@ -387,34 +437,98 @@ void main() {
     });
   }
 
+  testWidgets('the page with the longest names, on narrow phones and with large text: nothing overflows', (tester) async {
+    final (g, server) = await signedIn();
+    for (final c in server.challenges) {
+      c['team'] = 'Mountain Warriors';
+      c['stadium'] = 'mount maunganui';
+    }
+    server
+      ..stage = 1
+      ..results.addAll([played(0, '186/10 v 164/10', 1.1, won: true), played(1, '152/8 v 153/4', -.7, title: 'X won by 6 wickets')])
+      ..board = [
+        for (var i = 1; i < 11; i++) {'rank': i, 'name': 'A Very Long Team Name Indeed', 'avgNrr': -1.25, 'wins': 3, 'me': i == 9}
+      ];
+    for (final (size, text) in [(const Size(320, 568), 1.0), (const Size(360, 740), 1.3), (const Size(360, 740), 2.0), (const Size(320, 568), 2.0), (const Size(800, 1200), 1.0)]) {
+      await openPage(tester, g, size: size, text: text);
+      for (final open in [find.byTooltip('How it works'), find.text('2 tries left'), find.text('their XI'), said('Today’s top 10')]) {
+        await tester.ensureVisible(open);
+        await tester.pumpAndSettle();
+        await tester.tap(open);
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Close'), findsOneWidget, reason: '$open at $size');
+        await tester.tap(find.byTooltip('Close'));
+        await tester.pumpAndSettle();
+      }
+    }
+  });
+
+  testWidgets('the page once the run is over, and with a result still to send', (tester) async {
+    final (g, server) = await signedIn();
+    server
+      ..status = 'out'
+      ..results.addAll([for (var i = 0; i < 3; i++) played(0, '150/6 v 160/9', -.5)]);
+    await openPage(tester, g);
+    expect(said('Out of tries'), findsOneWidget);
+    expect(find.textContaining('New challenges in'), findsOneWidget);
+    expect(find.textContaining('Ends in'), findsNothing);
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+    expect(find.text('Nobody yet. Play all three to be first.'), findsOneWidget);
+
+    server
+      ..status = 'champion'
+      ..stage = 3
+      ..results.clear()
+      ..results.addAll([for (var i = 0; i < 3; i++) played(i, '180/6 v 160/9', 1, won: true)]);
+    await openPage(tester, g);
+    expect(said('Champion today'), findsOneWidget);
+    expect(find.byIcon(Icons.check_rounded), findsNWidgets(3));
+
+    // the last match's result never got through: say so, not that the run is over
+    server
+      ..status = 'playing'
+      ..stage = 1
+      ..results.removeRange(1, 3);
+    g.tournament = Tournament.fromServer(server._reply);
+    server.offline = true;
+    await openPage(tester, g);
+    expect(said('Result not sent yet'), findsOneWidget);
+    expect(said('Out of tries'), findsNothing);
+    expect(find.textContaining('Could not reach the server'), findsOneWidget);
+    server
+      ..offline = false
+      ..status = 'open';
+    await tester.tap(said('Result not sent yet'));
+    await tester.pumpAndSettle();
+    expect(said('Play challenge 2'), findsOneWidget);
+    expect(find.textContaining('Could not reach the server'), findsNothing);
+  });
+
+  testWidgets('signed out: only the sign-in button', (tester) async {
+    final g = GameController(eraWorlds: worlds, onlineWorld: clubWorld, clubWorld: clubWorld)
+      ..onlineAvailable = true
+      ..clubApi = FakeClubServer(clubWorld);
+    await openPage(tester, g);
+    expect(said('Sign in with Google'), findsOneWidget);
+    expect(said('Today’s top 10'), findsNothing);
+  });
+
   testWidgets('the rules sheet opens by itself on the first visit only; ⓘ reopens it', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final (g, _) = await signedIn();
-    tester.view.physicalSize = const Size(720, 1520);
-    tester.view.devicePixelRatio = 2;
-    addTearDown(tester.view.reset);
-    Future<void> open() async {
-      await tester.pumpWidget(GameScope(
-        controller: g,
-        child: MaterialApp(theme: buildTheme(false), home: TournamentScreen(key: UniqueKey())),
-      ));
-      await tester.pumpAndSettle();
-    }
-
-    await open();
+    await openPage(tester, g, dark: false);
     expect(find.byType(TourRulesSheet), findsOneWidget);
-    for (final (_, title, _) in TourRulesSheet.rows) {
-      expect(find.text(title), findsOneWidget);
+    for (final (title, more) in TourRulesSheet.rows) {
+      expect(said(title), findsOneWidget);
+      expect(find.text(more), findsOneWidget);
     }
-    await tester.ensureVisible(find.text('Got it'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Got it'));
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
     expect(find.byType(TourRulesSheet), findsNothing);
 
-    await open();
+    await openPage(tester, g, dark: false);
     expect(find.byType(TourRulesSheet), findsNothing, reason: 'second visit');
-    await tester.tap(find.byTooltip('How the tournament works'));
+    await tester.tap(find.byTooltip('How it works'));
     await tester.pumpAndSettle();
     expect(find.byType(TourRulesSheet), findsOneWidget);
   });

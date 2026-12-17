@@ -1,4 +1,4 @@
-// What the Quick Play sheet and the Play Online page share: choosing the match before it starts.
+// What the Quick Play sheet, the Play Online page and the Daily Challenge share: choosing the match before it starts.
 import 'package:flutter/material.dart';
 
 import 'filter_icons.dart';
@@ -8,53 +8,70 @@ import 'stadiums.dart';
 import 'theme.dart';
 import 'tv_style.dart';
 
-/// A page's own colour, as on its home page plate: green for Quick Play, teal for Play Online.
+/// A page's own colour, as on its home page plate: green for Quick Play, teal for Play Online, old gold for the Daily
+/// Challenge. [on] is the ink on [solid].
 class PageSide {
-  final Color solid, fill, tile, edge;
+  final Color solid, on, fill, tile, edge;
   PageSide.quick(Pal p)
       : solid = p.batSolid,
+        on = Colors.white,
         fill = p.batFill,
         tile = p.batTile,
         edge = p.batEdge;
   PageSide.online(Pal p)
       : solid = p.bowlSolid,
+        on = Colors.white,
         fill = p.bowlFill,
         tile = p.bowlTile,
         edge = p.bowlEdge;
+  PageSide.daily(Pal p)
+      : solid = p.goldSolid,
+        on = p.goldInk,
+        fill = p.goldFill,
+        tile = p.goldSolid,
+        edge = p.goldEdge;
 }
 
 /// The bar with the page's or the sheet's name, and a few words at its end. A sheet has a ✕ there instead of the arrow.
+/// [ink] is the words' colour, and [action] a button of the page's own at the end.
 class SetupBar extends StatelessWidget {
   final String title, end;
-  final Color color;
+  final Color color, ink;
   final bool sheet;
-  const SetupBar(this.title, {super.key, this.end = '', required this.color, this.sheet = false});
+  final ({String tip, IconData icon, VoidCallback onTap})? action;
+  const SetupBar(this.title,
+      {super.key, this.end = '', required this.color, this.ink = Colors.white, this.sheet = false, this.action});
 
   @override
   Widget build(BuildContext context) {
-    Widget button(String tip, IconData icon) => SizedBox(
+    Widget button(String tip, IconData icon, [VoidCallback? onTap]) => SizedBox(
           width: 42,
           child: IconButton(
             tooltip: tip,
             padding: EdgeInsets.zero,
-            onPressed: () => Navigator.maybePop(context),
-            icon: Icon(icon, color: Colors.white),
+            onPressed: onTap ?? () => Navigator.maybePop(context),
+            icon: Icon(icon, color: ink),
           ),
         );
-    return Container(
+    return tvCapText(Container(
       height: (sheet ? 44 : 40) * largeText(context),
       color: color,
       child: Row(
         children: [
           if (sheet) const SizedBox(width: 14) else button('Back', Icons.arrow_back_rounded),
           Semantics(
-              header: true, child: tvCaps(title, tvTitle(19, Colors.white, 22).copyWith(letterSpacing: .3))),
+              header: true, child: tvCaps(title, tvTitle(19, ink, 22).copyWith(letterSpacing: .3))),
           const SizedBox(width: 10),
-          Expanded(child: tvFit(Text(end, style: tvText(13, Colors.white, w5, 1.2)), Alignment.centerRight)),
-          if (sheet) button('Close', Icons.close_rounded) else const SizedBox(width: 12),
+          Expanded(child: tvFit(Text(end, style: tvText(13, ink, w5, 1.2)), Alignment.centerRight)),
+          if (sheet)
+            button('Close', Icons.close_rounded)
+          else if (action case final a?)
+            button(a.tip, a.icon, a.onTap)
+          else
+            const SizedBox(width: 12),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -71,7 +88,11 @@ class SetupHead extends StatelessWidget {
 
 /// Opens a sheet with its name on a [color] bar and [children] under it.
 Future<T?> showSetupSheet<T>(BuildContext context,
-        {required String title, String end = '', required Color color, required WidgetBuilder builder}) =>
+        {required String title,
+        String end = '',
+        required Color color,
+        Color ink = Colors.white,
+        required WidgetBuilder builder}) =>
     showModalBottomSheet<T>(
       context: context,
       isScrollControlled: true,
@@ -87,7 +108,7 @@ Future<T?> showSetupSheet<T>(BuildContext context,
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SetupBar(title, end: end, color: color, sheet: true),
+            SetupBar(title, end: end, color: color, ink: ink, sheet: true),
             Flexible(
               child: SingleChildScrollView(
                 padding: EdgeInsets.fromLTRB(12, 12, 12, 12 + MediaQuery.paddingOf(context).bottom),

@@ -8,6 +8,9 @@ import 'theme.dart';
 /// to 1.3. Past that the text in them shrinks to fit.
 double largeText(BuildContext context) => (MediaQuery.textScalerOf(context).scale(16) / 16).clamp(1.0, 1.3);
 
+/// Keeps the text in [child] to what [largeText] makes room for, where many lines share a card of a fixed height.
+Widget tvCapText(Widget child) => MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: child);
+
 // three weights only: labels, names and buttons, figures
 const w5 = FontWeight.w500, w7 = FontWeight.w700, w8 = FontWeight.w800;
 
