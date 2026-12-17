@@ -128,6 +128,18 @@ class World {
     price = prices ?? _buildPrices();
   }
 
+  /// Does player [n] have the specialist tag for [key]: 'powerplay', 'middle' or 'finisher' ('all': anyone)? The
+  /// powerplay takes bat or ball (Powerplay and New-ball Specialists); the middle order and the finishers are batters.
+  bool phaseMatches(String n, String key) {
+    if (key == 'all') return true;
+    final tags = pmap[n]?.phaseTags ?? const <PhaseTag>[];
+    return tags.any((t) => switch (key) {
+          'powerplay' => t.phase == 'powerplay',
+          'middle' => t.phase == 'middle' && !t.bowling,
+          _ => t.phase == 'death' && !t.bowling,
+        });
+  }
+
   /// Maps a card name from the online catalog onto a dataset player name (null if unknown).
   String? matchName(String n) {
     if (pmap.containsKey(n)) return n;

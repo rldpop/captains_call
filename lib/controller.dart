@@ -1810,17 +1810,7 @@ class GameController extends ChangeNotifier {
     };
   }
 
-  /// Does player [n] have the specialist tag for [key]? The powerplay takes bat or ball (Powerplay and
-  /// New-ball Specialists); the middle order and the finishers are batters.
-  bool phaseMatches(String n, String key) {
-    if (key == 'all') return true;
-    final tags = world.pmap[n]?.phaseTags ?? const <PhaseTag>[];
-    return tags.any((t) => switch (key) {
-          'powerplay' => t.phase == 'powerplay',
-          'middle' => t.phase == 'middle' && !t.bowling,
-          _ => t.phase == 'death' && !t.bowling,
-        });
-  }
+  bool phaseMatches(String n, String key) => world.phaseMatches(n, key);
 
   /// How many players in the pool pass the role chip [key].
   int roleCount(String key) => poolSource.where((n) => roleMatches(n, key)).length;

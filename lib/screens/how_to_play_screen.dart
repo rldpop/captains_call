@@ -35,8 +35,8 @@ final _topics = [
         'Friend matches count toward the daily limit and pay no club rewards.',
     'My Club vs System: on the Play Online page, play your club squad against the System. '
         'There is no purse: you already own the players.',
-    'Transfer Market: buy, sell or exchange club players, up to $maxBuysPerDay of each a day. '
-        'Selling pays back the full price; an exchange is for a player of the same price or cheaper.',
+    'Transfer Market: buy, sell or swap club players, up to $maxBuysPerDay of each a day. '
+        'Selling pays back the full price; a swap is for a player of the same price or cheaper.',
     'Rewards: a full 20-over online match pays ${fmtMoney(winReward)} for a win and ${fmtMoney(lossReward)} '
         'for a loss. 5-over matches and matches with a friend pay nothing.',
   ]),

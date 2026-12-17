@@ -229,7 +229,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   _Stat('Balance', fmtMoney(g.wallet.balance)),
                   _Stat('Buys today', '${w.buys}/$maxBuysPerDay'),
                   _Stat('Sells today', '${w.sells}/$maxSellsPerDay'),
-                  _Stat('Exchanges today', '${w.exchanges}/$maxExchangesPerDay'),
+                  _Stat('Swaps today', '${w.exchanges}/$maxExchangesPerDay'),
                   if (_today != null) _Stat('Online matches today', '$_today/${Backend.maxOnlineMatchesPerDay}'),
                 ],
               ),

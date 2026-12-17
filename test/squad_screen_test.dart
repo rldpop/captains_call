@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:captains_call/controller.dart';
 import 'package:captains_call/engine.dart';
 import 'package:captains_call/models.dart';
+import 'package:captains_call/player_plate.dart';
 import 'package:captains_call/squad_screen.dart';
 import 'package:captains_call/theme.dart';
 import 'package:captains_call/tv_style.dart';
@@ -134,7 +135,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsOneWidget);
     expect(g.selected[0], isEmpty);
-    await tester.tap(find.text('Close'));
+    await tester.tap(said('Close'));
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNothing);
 

@@ -5,9 +5,11 @@ import 'engine.dart';
 import 'flags.dart';
 import 'match_model.dart';
 import 'models.dart';
+import 'player_plate.dart';
 import 'settings.dart';
 import 'squad_screen.dart' show PlayerPhoto;
 import 'theme.dart';
+import 'tv_style.dart';
 
 /// Gives every screen access to the game controller.
 class GameScope extends InheritedNotifier<GameController> {
@@ -708,8 +710,8 @@ class BowlCard extends StatelessWidget {
 }
 
 // ======================= player record popup =======================
-/// The player's record: a band with the name, role and price, then for batting, bowling or both a tile for
-/// each phase (the specialist phase, as tagged on the squad screen, is solid green) over four totals.
+/// The player's record: his name plate with the price, then for batting, bowling or both a table with a row for each
+/// phase (the one he is a specialist in, as tagged on the squad screen, is solid) and one overall.
 /// [world] is the data the player comes from (default: the current match's).
 Future<void> showPlayerInfo(BuildContext context, GameController g, String name, {World? world}) => showDialog<void>(
       context: context,
@@ -722,10 +724,7 @@ class _PlayerRecord extends StatelessWidget {
   final World world;
   const _PlayerRecord(this.g, this.name, this.world);
 
-  Widget _fit(Widget child, [Alignment align = Alignment.center]) =>
-      FittedBox(fit: BoxFit.scaleDown, alignment: align, child: child);
-
-  Widget _band(Player? pl) {
+  Widget _band(Pal p, double k, Player? pl) {
     final country = countryByName(world.countryOf(name));
     final about = [
       if (pl != null && pl.role.isNotEmpty) pl.role,
@@ -734,171 +733,168 @@ class _PlayerRecord extends StatelessWidget {
       if (pl != null && pl.matches > 0) '${numStr(pl.matches)} ${pl.matches == 1 ? 'match' : 'matches'}',
     ].join(' · ');
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: const BoxDecoration(color: groundGreen, border: Border(bottom: BorderSide(color: bandGold, width: 3))),
-      child: Row(children: [
-        Stack(clipBehavior: Clip.none, children: [
-          PlayerPhoto(g, name, size: 46, shadow: false, world: world),
-          if (country != null) Positioned(right: -4, bottom: -2, child: CountryFlag(country, width: 18)),
-        ]),
-        const SizedBox(width: 13),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Semantics(
-              header: true,
-              child: Text(name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 18, height: 1.2, fontWeight: FontWeight.w800, color: Colors.white)),
+      height: 78 * k,
+      color: p.batSolid,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            width: 54,
+            // a batter's tile is the green of the band, so a line parts them
+            foregroundDecoration: const BoxDecoration(border: Border(right: BorderSide(color: Color(0x55FFFFFF)))),
+            child: RoleGround(roleKey(world, name),
+                icon: 30, below: country == null ? null : CountryFlag(country, width: 20)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(header: true, child: NameLines(world, name, size: 26, ink: Colors.white)),
+                if (about.isNotEmpty) tvFit(Text(about, style: tvText(12, Colors.white, w5, 1.3))),
+              ],
             ),
-            if (about.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(about, style: const TextStyle(fontSize: 12, height: 1.3, color: Color(0xFFBFD6C8))),
-              ),
-          ]),
-        ),
-        const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-          decoration: BoxDecoration(color: bandGold, borderRadius: BorderRadius.circular(99)),
-          child: Text('₹${money(world.priceOf(name))} Cr',
-              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF2B1D00))),
-        ),
-      ]),
-    );
-  }
-
-  /// [count] is how much of the record is in this phase (runs or wickets), so a number that rests on very
-  /// little shows as such.
-  Widget _tile(Pal p, _Tile t, String count, bool special) {
-    final soft = special ? p.onGreen : p.muted;
-    Text small(String s) => Text(s, style: TextStyle(fontSize: 11, height: 1.35, fontWeight: FontWeight.w600, color: soft));
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
-      decoration: BoxDecoration(
-        color: special ? p.green : p.panel2,
-        border: Border.all(color: special ? p.green : p.line),
-        borderRadius: BorderRadius.circular(10),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            width: 80,
+            color: p.batFill,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                tvFit(tvMoney('₹${money(world.priceOf(name))} Cr', p.text, 27), Alignment.center),
+                const SizedBox(height: 2),
+                tvFit(Text('Price', style: tvText(12, p.text, w5, 1.2)), Alignment.center),
+              ],
+            ),
+          ),
+        ],
       ),
-      child: Column(children: [
-        _fit(small(_phaseTitle[t.phase]!)),
-        _fit(Text.rich(
-          TextSpan(children: [
-            TextSpan(text: t.value, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-            TextSpan(text: ' ${t.unit}', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: soft)),
-          ]),
-          style: TextStyle(height: 1.25, color: special ? p.onGreen : p.text),
-        )),
-        _fit(small(t.sub)),
-        _fit(small(count)),
-      ]),
     );
   }
 
-  Widget _section(Pal p, String title, String style, PhaseTag? tag,
-          {required List<(_Tile, String)> tiles, required List<(String, String)> totals}) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-          const SizedBox(width: 10),
-          Expanded(child: _fit(Text(style, style: TextStyle(fontSize: 12, color: p.muted)), Alignment.centerRight)),
-        ]),
-        if (tag != null)
-          Text(tag.label, style: TextStyle(fontSize: 12, height: 1.35, fontWeight: FontWeight.w700, color: p.green)),
-        const SizedBox(height: 7),
-        Row(children: [
-          for (final (i, (t, count)) in tiles.indexed) ...[
-            if (i > 0) const SizedBox(width: 6),
-            Expanded(child: _tile(p, t, count, t.phase == tag?.phase)),
-          ],
-        ]),
-        const SizedBox(height: 10),
-        Row(children: [
-          for (final (value, label) in totals)
-            Expanded(
-              child: Column(children: [
-                _fit(Text(value, style: const TextStyle(fontSize: 16, height: 1.25, fontWeight: FontWeight.w800))),
-                _fit(Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: p.muted))),
-              ]),
+  /// [cols] over a row for each phase and one for the whole record. [tag] is the phase he is a specialist in.
+  Widget _table(Pal p, double k, String title, String style, PhaseTag? tag,
+      {required bool ball, required List<String> cols, required List<String> Function(String phase) row}) {
+    final head = tvText(12, p.text);
+    Widget line(Widget first, List<String> cells, TextStyle style, {double height = 32, Color? color, bool top = true}) =>
+        Container(
+          height: height * k,
+          decoration: BoxDecoration(color: color, border: top ? Border(top: BorderSide(color: p.line)) : null),
+          padding: const EdgeInsets.only(left: 12, right: 6),
+          child: Row(
+            children: [
+              Expanded(child: tvFit(first)),
+              const SizedBox(width: 6),
+              for (final c in cells)
+                SizedBox(
+                  width: 49,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: tvFit(Text(c, style: style), Alignment.center),
+                  ),
+                ),
+            ],
+          ),
+        );
+    return tvCard(
+      p,
+      Column(
+        children: [
+          line(
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                tvCaps(title, tvTitle(18, p.text, 20)),
+                if (style.isNotEmpty) Text(style, style: tvText(12, p.text, w5, 1.2)),
+              ],
             ),
-        ]),
-      ]);
-
-  Widget _batting(Pal p, Player pl, PhaseTag? tag) {
-    final b = pl.batting;
-    if (b.balls <= 0) return Text('No batting data.', style: TextStyle(color: p.muted));
-    return _section(p, 'Batting', g.batHandOf(name), tag, tiles: [
-      for (final k in _phaseTitle.keys)
-        (
-          (phase: k, value: _f(batPhaseRow(pl, k).sr, 0), unit: 'SR', sub: 'Avg ${_f(batPhaseRow(pl, k).avg, 1)}'),
-          '${numStr(pl.phase(k).runs)} runs'
-        ),
-    ], totals: [
-      (numStr(b.runs), 'Runs'),
-      (_f(b.strikeRate, 1), 'Strike rate'),
-      (_f(b.average, 1), 'Average'),
-      ('${numStr(b.fours)} / ${numStr(b.sixes)}', '4s / 6s'),
-    ]);
+            cols,
+            head,
+            height: style.isEmpty ? 32 : 42,
+            color: ball ? p.bowlFill : p.batFill,
+            top: false,
+          ),
+          for (final (key, label) in const [('powerplay', 'Powerplay'), ('middle', 'Middle'), ('death', 'Death')])
+            () {
+              final on = key == tag?.phase, ink = on ? Colors.white : p.text;
+              return line(
+                Text.rich(TextSpan(children: [
+                  TextSpan(text: label, style: tvText(14, ink, on ? w7 : w5)),
+                  if (on) TextSpan(text: '  ${tag!.mark}', style: tvText(12, ink)),
+                ])),
+                row(key),
+                tvText(16, ink, w7),
+                color: on ? (ball ? p.bowlSolid : p.batSolid) : null,
+              );
+            }(),
+          line(Text('Overall', style: tvText(14, p.text, w7)), row('all'), tvText(16, p.text, w7),
+              height: 34, color: p.panel2),
+        ],
+      ),
+    );
   }
 
-  Widget _bowling(Pal p, Player pl, PhaseTag? tag) {
-    final b = pl.bowling;
-    if (b.balls <= 0) return Text('No bowling data.', style: TextStyle(color: p.muted));
-    return _section(p, 'Bowling', g.bowlStyleOf(name), tag, tiles: [
-      for (final k in _phaseTitle.keys)
-        (
-          (phase: k, value: _f(bowlPhaseRow(pl, k).eco, 2), unit: 'eco', sub: 'SR ${_f(bowlPhaseRow(pl, k).sr, 1)}'),
-          '${numStr(pl.phase(k).wickets)} wkts'
-        ),
-    ], totals: [
-      (numStr(b.wickets), 'Wickets'),
-      (_f(b.economy, 2), 'Economy'),
-      (_f(bowlPhaseRow(pl, 'all').sr, 1), 'Strike rate'),
-      (fmtOvers(b.balls.round()), 'Overs'),
-    ]);
+  Widget _batting(Pal p, double k, Player pl, PhaseTag? tag) {
+    if (pl.batting.balls <= 0) return Text('No batting data.', style: tvText(14, p.muted));
+    return _table(p, k, 'Batting', g.batHandOf(name), tag, ball: false, cols: const ['SR', 'Avg', 'Runs'], row: (ph) {
+      final r = batPhaseRow(pl, ph);
+      return [_f(r.sr, 0), _f(r.avg, 1), numStr(ph == 'all' ? pl.batting.runs : pl.phase(ph).runs)];
+    });
+  }
+
+  Widget _bowling(Pal p, double k, Player pl, PhaseTag? tag) {
+    if (pl.bowling.balls <= 0) return Text('No bowling data.', style: tvText(14, p.muted));
+    return _table(p, k, 'Bowling', g.bowlStyleOf(name), tag, ball: true, cols: const ['Eco', 'SR', 'Wkts'], row: (ph) {
+      final r = bowlPhaseRow(pl, ph);
+      return [_f(r.eco, 2), _f(r.sr, 1), numStr(ph == 'all' ? pl.bowling.wickets : pl.phase(ph).wickets)];
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
+    final p = context.pal, k = largeText(context);
     final pl = world.pmap[name];
     final tags = pl?.phaseTags ?? const <PhaseTag>[];
     final bat = tags.where((t) => !t.bowling).firstOrNull, bowl = tags.where((t) => t.bowling).firstOrNull;
     return Dialog(
       backgroundColor: p.panel,
       surfaceTintColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: p.line)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: p.line)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _band(pl),
+            _band(p, k, pl),
             // an all-rounder on a small phone (or a large text size) scrolls; Close stays in view
             Flexible(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (pl == null)
-                      Text('No detailed records available for this player.', style: TextStyle(color: p.muted))
+                      Text('No detailed records available for this player.', style: tvText(14, p.muted))
                     else ...[
-                      if (pl.role != 'Bowler') _batting(p, pl, bat),
-                      if (pl.role == 'All-rounder') Divider(height: 25, color: p.line),
-                      if (pl.role == 'Bowler' || pl.role == 'All-rounder') _bowling(p, pl, bowl),
+                      if (pl.role != 'Bowler') _batting(p, k, pl, bat),
+                      if (pl.role == 'All-rounder') const SizedBox(height: 10),
+                      if (pl.role == 'Bowler' || pl.role == 'All-rounder') _bowling(p, k, pl, bowl),
                     ],
                   ],
                 ),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(14),
-              child: PBtn('Close', () => Navigator.pop(context)),
+              padding: const EdgeInsets.all(12),
+              child: TvButton('Close', () => Navigator.pop(context),
+                  icon: Icons.close_rounded, iconSize: 24, height: 46 * k),
             ),
           ],
         ),

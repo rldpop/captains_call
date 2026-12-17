@@ -101,6 +101,13 @@ class PhaseTag {
   /// The label without "Specialist", for tight spaces.
   String get short => label.replaceAll(' Specialist', '');
 
+  /// Beside the name of the phase, as in the player's record: "Death · Finisher".
+  String get mark => switch ((bowling, phase)) {
+        (false, 'death') => 'Finisher',
+        (true, 'powerplay') => 'New-ball',
+        _ => 'Specialist',
+      };
+
   String get stat => '${bowling ? 'SR' : 'avg'} ${value.toStringAsFixed(1)}';
 
   String get spoken {

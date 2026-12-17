@@ -264,7 +264,16 @@ class GroundScaffold extends StatelessWidget {
     this.resizeToAvoidBottomInset,
   });
   @override
-  Widget build(BuildContext context) => Ground(
+  Widget build(BuildContext context) {
+    final page = _page();
+    if (appBar != null) return page;
+    // no app bar to set it: the phone's clock and icons dark on the light page, and light on the dark one
+    final light = Theme.of(context).brightness == Brightness.light;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: light ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light, child: page);
+  }
+
+  Widget _page() => Ground(
         child: Scaffold(
           backgroundColor: Colors.transparent,
           appBar: appBar,

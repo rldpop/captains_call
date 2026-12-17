@@ -367,8 +367,8 @@ void main() {
     // His full record is a tap away.
     await tester.tap(plate(named));
     await tester.pumpAndSettle();
-    expect(find.text('Close'), findsOneWidget);
-    await tester.tap(find.text('Close'));
+    expect(said('Close'), findsOneWidget);
+    await tester.tap(said('Close'));
     await tester.pumpAndSettle();
 
     final playing = g.playOver();
@@ -493,7 +493,7 @@ void main() {
       expect(caption, contains('${m.finished[0].runs}/${m.finished[0].wickets}'));
       expect(caption, contains('${m.finished[1].runs}/${m.finished[1].wickets}'));
       expect(find.text('📤 Share image'), findsOneWidget);
-      await tester.tap(find.text('Close'));
+      await tester.tap(said('Close'));
       await tester.pumpAndSettle();
       expect(find.byType(ShareScoreCard), findsNothing);
 

@@ -7,13 +7,13 @@ import 'models.dart' show PhaseTag;
 import 'controller.dart';
 import 'engine.dart';
 import 'online_widgets.dart';
+import 'player_plate.dart';
 import 'theme.dart';
 import 'tv_style.dart';
 import 'game_screen.dart';
 import 'widgets.dart';
 import 'ball_loader.dart';
 import 'confirm_dialog.dart';
-import 'filter_icons.dart';
 
 Future<void> _confirmLeave(BuildContext context, GameController g) async {
   final ok = await confirmDialog(
@@ -25,93 +25,6 @@ Future<void> _confirmLeave(BuildContext context, GameController g) async {
     cancel: 'Stay',
   );
   if (ok) g.backToLobby();
-}
-
-/// Text role tags (BAT / BWL / AR / WK): read the same on every device and by screen readers.
-/// [world] is the data the player comes from (default: the current match's).
-class RoleTags extends StatelessWidget {
-  final GameController g;
-  final String name;
-  final double size;
-  final World? world;
-  const RoleTags(this.g, this.name, {super.key, this.size = 9.5, this.world});
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final w = world ?? g.world;
-    final r = w.roleOf(name);
-    final tags = <(String, Color, String)>[
-      if (r == 'Bowler' || r == 'Bowling option')
-        ('BWL', p.red, 'Bowler')
-      else if (r == 'All-rounder')
-        ('AR', p.lime, 'All-rounder')
-      else
-        ('BAT', p.blue, 'Batter'),
-      if (w.isKeeper(name)) ('WK', p.green, 'Wicketkeeper'),
-    ];
-    return Wrap(
-      spacing: 3,
-      runSpacing: 2,
-      children: [
-        for (final t in tags)
-          Semantics(
-            label: t.$3,
-            excludeSemantics: true,
-            child: Container(
-              padding: EdgeInsets.symmetric(horizontal: size * .45, vertical: 0.5),
-              decoration: BoxDecoration(
-                color: t.$2.withValues(alpha: .14),
-                border: Border.all(color: t.$2.withValues(alpha: .55)),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Text(t.$1,
-                  style: TextStyle(fontSize: size, fontWeight: FontWeight.w800, color: t.$2, height: 1.25)),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-/// The player's specialist phases (Powerplay Specialist · avg 39.8, Death Specialist · SR 10.0).
-/// One line, with the short labels when there are two. Empty when the player has none.
-class PhaseTags extends StatelessWidget {
-  final GameController g;
-  final String name;
-
-  /// The data the player comes from (default: the current match's).
-  final World? world;
-  const PhaseTags(this.g, this.name, {super.key, this.world});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final tags = (world ?? g.world).pmap[name]?.phaseTags ?? const <PhaseTag>[];
-    if (tags.isEmpty) return const SizedBox.shrink();
-    const size = 11.0;
-    final strong = p.text, soft = p.muted;
-    TextSpan span(PhaseTag t, String label) => TextSpan(children: [
-          TextSpan(text: label, style: TextStyle(fontWeight: FontWeight.w700, color: strong)),
-          TextSpan(text: ' · ${t.stat}', style: TextStyle(color: soft, fontWeight: FontWeight.w600)),
-        ]);
-    final spoken = tags.map((t) => t.spoken).join('. ');
-    final two = tags.length > 1;
-    return Semantics(
-      label: spoken,
-      excludeSemantics: true,
-      child: Text.rich(
-        TextSpan(children: [
-          for (final (i, t) in tags.indexed) ...[
-            if (i > 0) TextSpan(text: '   ', style: TextStyle(color: soft)),
-            span(t, two ? t.short : t.label),
-          ],
-        ]),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: size, height: 1.2),
-      ),
-    );
-  }
 }
 
 /// Squad selection: the purse and the rules on top, the filters and the players below, and your XI with its button at
@@ -229,7 +142,7 @@ class _Header extends StatelessWidget {
     final small = tvText(12, p.text, w5, 1.2);
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-      child: _card(
+      child: tvCard(
         p,
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -326,16 +239,6 @@ class _Header extends StatelessWidget {
     );
   }
 }
-
-/// A card of this screen; [edge] is the thicker line round a player in your XI.
-Widget _card(Pal p, Widget child, {Color? edge}) => Material(
-      color: p.panel,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-          borderRadius: const BorderRadius.all(cardRadius),
-          side: BorderSide(color: edge ?? p.line, width: edge == null ? 1 : 2)),
-      child: child,
-    );
 
 /// One of the XI's rules: how many of those it needs are in, with a tick once that is enough.
 class _Rule extends StatelessWidget {
@@ -511,7 +414,15 @@ class _FiltersState extends State<_Filters> {
             const SizedBox(height: 8),
           ],
           if (!g.poolLimited)
-            _IconFilters(g)
+            IconFilters(
+              role: g.roleFilter,
+              phase: g.phaseFilter,
+              country: g.countryFilter,
+              onAll: g.showAllRoles,
+              onRole: g.setRole,
+              onPhase: g.togglePhase,
+              onCountry: () => _showCountrySheet(context),
+            )
           else
             Row(
               children: [
@@ -536,180 +447,6 @@ class _FiltersState extends State<_Filters> {
               ],
             ),
         ],
-      ),
-    );
-  }
-}
-
-/// vs the System: the role filters, the specialists and the country, as icon chips with a tiny label. They share the
-/// width, so all of them show without scrolling.
-class _IconFilters extends StatelessWidget {
-  final GameController g;
-  const _IconFilters(this.g);
-
-  static const _roles = [
-    ('all', 'All', 'All players'),
-    ('bat', 'BAT', 'Batters'),
-    ('bowl', 'BWL', 'Bowlers'),
-    ('ar', 'AR', 'All-rounders'),
-    ('wk', 'WK', 'Wicketkeepers'),
-  ];
-  static const _phases = [
-    ('powerplay', 'PP', 'Powerplay'),
-    ('middle', 'MID', 'Middle order'),
-    ('finisher', 'FIN', 'Finishers'),
-  ];
-
-  /// The name of the specialist filter that is on; null when none is.
-  static String? phaseName(String key) {
-    for (final e in _phases) {
-      if (e.$1 == key) return e.$3;
-    }
-    return null;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final country = countryByName(g.countryFilter);
-    final line = Container(
-        width: 1.5, height: 26, margin: const EdgeInsets.symmetric(horizontal: 4), color: context.pal.line);
-    return Row(
-      children: [
-        for (final (i, e) in _roles.indexed) ...[
-          if (i > 0) const SizedBox(width: 4),
-          Expanded(
-            // All is everyone: it lights only with no specialist filter on, and clears that too
-            child: _IconChip(e,
-                sel: g.roleFilter == e.$1 && (e.$1 != 'all' || g.phaseFilter == 'all'),
-                onTap: e.$1 == 'all' ? g.showAllRoles : () => g.setRole(e.$1)),
-          ),
-        ],
-        line,
-        for (final (i, e) in _phases.indexed) ...[
-          if (i > 0) const SizedBox(width: 4),
-          Expanded(child: _IconChip(e, sel: g.phaseFilter == e.$1, onTap: () => g.togglePhase(e.$1))),
-        ],
-        line,
-        SizedBox(
-          width: 44,
-          child: _IconChip(
-            country == null
-                ? const ('country', 'Country', 'Filter by country')
-                : ('country', country.code, 'Country: ${country.name}'),
-            sel: country != null,
-            onTap: () => _showCountrySheet(context),
-            flag: country,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// A filter as a small plan card: its icon on a tile, deep green when it is on, over its label.
-class _IconChip extends StatelessWidget {
-  /// The icon's key, the label under it and the full name.
-  final (String, String, String) filter;
-  final bool sel;
-  final VoidCallback onTap;
-
-  /// Shown in place of the icon: the country picked.
-  final FilterCountry? flag;
-  const _IconChip(this.filter, {required this.sel, required this.onTap, this.flag});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal, k = largeText(context);
-    final (key, label, name) = filter;
-    final bg = sel ? p.batTile : quietTile(p), fg = sel ? Colors.white : p.text.withValues(alpha: .9);
-    return Tooltip(
-      message: name,
-      excludeFromSemantics: true,
-      child: Semantics(
-        button: true,
-        selected: sel,
-        label: name,
-        onTap: onTap,
-        excludeSemantics: true,
-        child: Material(
-          color: p.panel2,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-              side: BorderSide(color: sel ? p.batEdge : p.line, width: sel ? 2 : 1)),
-          child: InkWell(
-            onTap: onTap,
-            child: SizedBox(
-              height: 29 + 18 * k,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Ink(
-                    height: 29,
-                    color: bg,
-                    child: Center(
-                      child: switch (key) {
-                        'all' => Icon(Icons.groups, size: 23, color: fg),
-                        'country' =>
-                          flag == null ? Icon(Icons.public, size: 20, color: fg) : CountryFlag(flag!, width: 23),
-                        _ => CustomPaint(size: const Size.square(20), painter: FilterIcon(key, fg, bg)),
-                      },
-                    ),
-                  ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: tvFit(
-                          Text(label, style: tvText(label.length > 4 ? 10 : 11, p.text, w7, 1.1)), Alignment.center),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// vs the System: flips the list between dearest first (down arrow) and cheapest first.
-class _PriceSort extends StatelessWidget {
-  final GameController g;
-  const _PriceSort(this.g);
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final up = g.sortBy == 'cheap';
-    return Semantics(
-      button: true,
-      label: 'Sort by price, ${up ? 'cheapest' : 'dearest'} first',
-      onTap: g.flipPriceSort,
-      excludeSemantics: true,
-      child: Material(
-        color: p.panel2,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9), side: BorderSide(color: p.line)),
-        child: InkWell(
-          onTap: g.flipPriceSort,
-          child: SizedBox(
-            height: 32,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(width: 11),
-                tvCaps('Price', tvTitle(14.5, p.text, 17)),
-                const SizedBox(width: 9),
-                Ink(
-                  width: 30,
-                  height: 32,
-                  color: quietTile(p),
-                  child: Icon(up ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, size: 18, color: p.text),
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -809,7 +546,7 @@ class _ListInfo extends StatelessWidget {
     final total = g.poolSource.length;
     final country = g.countryFilter;
     final sys = !g.poolLimited;
-    final phase = country == 'all' ? _IconFilters.phaseName(g.phaseFilter) : null;
+    final phase = country == 'all' ? IconFilters.phaseName(g.phaseFilter) : null;
     final count = shown == total ? '$total players' : '$shown of $total players';
     return Container(
       height: 42, // the same with or without the country chip, so the list does not jump
@@ -823,7 +560,7 @@ class _ListInfo extends StatelessWidget {
                 Flexible(child: tvFit(tvCaps(phase == null ? count : '$phase · $count', tvTitle(15, p.text, 17)))),
                 if (country != 'all') ...[
                   const SizedBox(width: 8),
-                  Flexible(child: _countryChip(p, country)),
+                  Flexible(child: CountryClear(country, () => g.setCountry('all'))),
                 ] else if (phase == null) ...[
                   const SizedBox(width: 8),
                   Flexible(child: tvFit(Text('Tap an icon for stats', style: tvText(13, p.muted, w5, 1.2)))),
@@ -831,35 +568,11 @@ class _ListInfo extends StatelessWidget {
               ],
             ),
           ),
-          if (sys) ...[const SizedBox(width: 8), _PriceSort(g)],
+          if (sys) ...[const SizedBox(width: 8), PriceSort(up: g.sortBy == 'cheap', onTap: g.flipPriceSort)],
         ],
       ),
     );
   }
-
-  Widget _countryChip(Pal p, String country) => Semantics(
-        button: true,
-        label: 'Clear country filter, $country',
-        excludeSemantics: true,
-        onTap: () => g.setCountry('all'),
-        child: Material(
-          color: p.batFill,
-          borderRadius: BorderRadius.circular(8),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => g.setCountry('all'),
-            child: Container(
-              height: 28,
-              padding: const EdgeInsets.only(left: 9, right: 6),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Flexible(child: tvFit(Text(country, style: tvText(13, p.text, w7)))),
-                const SizedBox(width: 3),
-                Icon(Icons.close_rounded, size: 16, color: p.text),
-              ]),
-            ),
-          ),
-        ),
-      );
 }
 
 class _PoolList extends StatelessWidget {
@@ -951,186 +664,13 @@ void _pick(BuildContext context, GameController g, String name, _Pick st) {
   }
 }
 
-// ---- roles ----
-
-String _roleKey(World w, String n) {
-  if (w.isKeeper(n)) return 'wk';
-  final r = w.roleOf(n);
-  if (r == 'Bowler' || r == 'Bowling option') return 'bowl';
-  return r == 'All-rounder' ? 'ar' : 'bat';
-}
-
-const _roleNames = {'wk': 'Wicketkeeper', 'bowl': 'Bowler', 'ar': 'All-rounder', 'bat': 'Batter'};
-
-/// A role's icon on its colour, as on the match screen: green with the bat, teal with the ball, half of each for an
-/// all-rounder, and gold for the keeper, whom the XI can't do without. [lit] false is the plain tile of someone you
-/// can't have.
-class _RoleGround extends StatelessWidget {
-  final String role;
-  final double icon;
-  final bool lit;
-
-  /// Below the icon: the flag.
-  final Widget? below;
-  const _RoleGround(this.role, {required this.icon, this.lit = true, this.below});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final (bg, fg) = !lit
-        ? (p.panel2, Color.alphaBlend(p.muted.withValues(alpha: .75), p.panel2))
-        : switch (role) {
-            'bowl' => (p.bowlSolid, Colors.white),
-            'wk' => (p.sixBg, p.sixFg),
-            _ => (p.batSolid, Colors.white),
-          };
-    final both = lit && role == 'ar';
-    return CustomPaint(
-      painter: _RolePaint(bg, both ? p.bowlSolid : null),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          // the ball's seam is cut out of it, and an all-rounder's ball is on the teal half
-          CustomPaint(size: Size.square(icon), painter: FilterIcon(role, fg, both ? p.bowlSolid : bg)),
-          if (below != null) ...[const SizedBox(height: 6), below!],
-        ],
-      ),
-    );
-  }
-}
-
-class _RolePaint extends CustomPainter {
-  final Color color;
-
-  /// The right half, for an all-rounder, along a line that slopes through the middle.
-  final Color? half;
-  const _RolePaint(this.color, this.half);
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = color);
-    if (half == null) return;
-    final w = size.width, h = size.height, slope = math.min(w, h) / 2;
-    canvas.drawPath(
-      Path()..addPolygon([Offset(w / 2 + slope, 0), Offset(w, 0), Offset(w, h), Offset(w / 2 - slope, h)], true),
-      Paint()..color = half!,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_RolePaint old) => old.color != color || old.half != half;
-}
-
-/// The front of a name plate: the role's icon over the flag. A tap opens the player's record; the rest of the plate
-/// picks him.
-class RoleTile extends StatelessWidget {
-  final GameController g;
-  final String name;
-  final double width, icon;
-  final bool lit;
-  const RoleTile(this.g, this.name, {super.key, this.width = 44, this.icon = 24, this.lit = true});
-
-  @override
-  Widget build(BuildContext context) {
-    void open() => showPlayerInfo(context, g, name);
-    final c = countryByName(g.world.countryOf(name));
-    return Semantics(
-      button: true,
-      label: 'Stats for $name',
-      onTap: open,
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: open,
-        child: SizedBox(
-          width: width,
-          child: _RoleGround(
-            _roleKey(g.world, name),
-            icon: icon,
-            lit: lit,
-            below: c == null ? null : Opacity(opacity: lit ? 1 : .6, child: CountryFlag(c, width: 20)),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The two figures that sum a player up: strike rate and average with the bat, economy and strike rate with the ball,
-/// and one of each for an all-rounder.
-List<(String, String)> _record(World w, String name) {
-  final pl = w.pmap[name];
-  if (pl == null) return const [];
-  String n(double v, int digits) => v.isFinite && v > 0 ? v.toStringAsFixed(digits) : '–';
-  final sr = ('SR', n(pl.batting.strikeRate, 0)), eco = ('Eco', n(pl.bowling.economy, 2));
-  return switch (_roleKey(w, name)) {
-    'bowl' => [eco, ('SR', n(pl.bowling.strikeRate, 0))],
-    'ar' => [sr, eco],
-    _ => [sr, ('Avg', n(pl.batting.average, 0))],
-  };
-}
-
-/// A label over its figure.
-class _Figure extends StatelessWidget {
-  final String label, value;
-  const _Figure(this.label, this.value);
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2.5),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          tvFit(Text(label, style: tvText(12, p.muted, w5, 1.15)), Alignment.center),
-          const SizedBox(height: 2),
-          tvFit(Text(value, style: tvText(16, p.text, w7, 1.15)), Alignment.center),
-        ],
-      ),
-    );
-  }
-}
-
-/// First name, surname in large capitals and, with [tag], the player's specialist phase.
-class _NameLines extends StatelessWidget {
-  final World world;
-  final String name;
-  final double size;
-  final bool tag;
-  final Color? ink;
-  const _NameLines(this.world, this.name, {this.size = 20, this.tag = false, this.ink});
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final (first, last) = tvName(name);
-    final t = tag ? world.pmap[name]?.phaseTags.firstOrNull : null;
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (first.isNotEmpty)
-          ExcludeSemantics(child: tvFit(Text(first, style: tvText(12, ink ?? p.muted, w5, 1.15)))),
-        tvFit(Text(last, semanticsLabel: name, style: tvTitle(size, ink ?? p.text, size + 1)), const Alignment(-1, .58)),
-        if (t != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: tvFit(Text.rich(TextSpan(children: [
-              TextSpan(text: t.short, style: tvText(12, p.text, w7, 1.2)),
-              TextSpan(text: '  ${t.stat}', style: tvText(12, p.muted, w5, 1.2)),
-            ]))),
-          ),
-      ],
-    );
-  }
-}
-
 /// The colours of the mark on a player in your XI: lime in the dark theme, deep green in the light one.
 (Color, Color) _mineTone(Pal p) => identical(p, Pal.light) ? (p.batSolid, Colors.white) : (p.lime, p.onLime);
 
 /// What a screen reader says of a pool player.
 String _spoken(GameController g, String name, _Pick st) => [
       name,
-      _roleNames[_roleKey(g.world, name)]!,
+      roleNames[roleKey(g.world, name)]!,
       for (final t in g.world.pmap[name]?.phaseTags ?? const <PhaseTag>[]) t.spoken,
       '₹${money(g.world.priceOf(name))} crore',
       st.spoken(g, name),
@@ -1170,7 +710,7 @@ class _PlayerRow extends StatelessWidget {
     // A blocked player dims only what is on the card, so the card itself stays solid.
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-      child: _card(
+      child: tvCard(
         p,
         edge: st.mine ? p.batEdge : null,
         InkWell(
@@ -1196,10 +736,10 @@ class _PlayerRow extends StatelessWidget {
                           opacity: st.lit ? 1 : .62,
                           child: Row(
                             children: [
-                              Expanded(child: _NameLines(g.world, name, tag: true)),
+                              Expanded(child: NameLines(g.world, name, tag: true)),
                               const SizedBox(width: 4),
-                              for (final (label, value) in _record(g.world, name))
-                                SizedBox(width: 41, child: _Figure(label, value)),
+                              for (final (label, value) in playerRecord(g.world, name))
+                                SizedBox(width: 41, child: TvFigure(label, value)),
                               const SizedBox(width: 4),
                             ],
                           ),
@@ -1247,10 +787,10 @@ class _PlayerCard extends StatelessWidget {
     final p = context.pal, k = largeText(context), st = _Pick(g, name);
     final (mineBg, mineFg) = _mineTone(p);
     final ink = st.mine ? mineFg : p.text;
-    final role = _roleKey(g.world, name), c = countryByName(g.world.countryOf(name));
+    final role = roleKey(g.world, name), c = countryByName(g.world.countryOf(name));
     void stats() => showPlayerInfo(context, g, name);
     void tap() => _pick(context, g, name, st);
-    return _card(
+    return tvCard(
       p,
       edge: st.mine ? p.batEdge : null,
       InkWell(
@@ -1272,7 +812,7 @@ class _PlayerCard extends StatelessWidget {
                   height: 34,
                   child: Stack(
                     children: [
-                      Positioned.fill(child: _RoleGround(role, icon: 22, lit: st.lit)),
+                      Positioned.fill(child: RoleGround(role, icon: 22, lit: st.lit)),
                       if (c != null)
                         Positioned(
                           right: 8,
@@ -1303,14 +843,14 @@ class _PlayerCard extends StatelessWidget {
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 8),
                                 child: Align(
-                                    alignment: Alignment.centerLeft, child: _NameLines(g.world, name, size: 18)),
+                                    alignment: Alignment.centerLeft, child: NameLines(g.world, name, size: 18)),
                               ),
                             ),
                             Padding(
                               padding: const EdgeInsets.only(bottom: 5),
                               child: Row(children: [
-                                for (final (label, value) in _record(g.world, name))
-                                  Expanded(child: _Figure(label, value)),
+                                for (final (label, value) in playerRecord(g.world, name))
+                                  Expanded(child: TvFigure(label, value)),
                               ]),
                             ),
                           ],
@@ -1343,43 +883,6 @@ class _PlayerCard extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The Transfer Market's avatar: it opens the player's record, and the rest of the card picks the player. [world] is the
-/// data the player comes from (default: the current match's).
-class AvatarButton extends StatelessWidget {
-  final GameController g;
-  final String name;
-  final double size;
-  final EdgeInsets padding;
-  final World? world;
-  const AvatarButton(this.g, this.name, {super.key, required this.size, this.padding = EdgeInsets.zero, this.world});
-  @override
-  Widget build(BuildContext context) {
-    void open() => showPlayerInfo(context, g, name, world: world);
-    return Semantics(
-      button: true,
-      label: 'Stats for $name',
-      onTap: open,
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: open,
-        child: Padding(
-          padding: padding,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              PlayerPhoto(g, name, size: size, ringWidth: 0, shadow: false, world: world),
-              // Country flag on the circle's lower-right edge, as on the transfer market cards.
-              if (countryByName((world ?? g.world).countryOf(name)) case final c?)
-                Positioned(right: -4, bottom: -2, child: CountryFlag(c, width: size >= 46 ? 18 : 16)),
-            ],
-          ),
         ),
       ),
     );
@@ -1705,7 +1208,7 @@ class _SlotCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(height: 27, child: _RoleGround(_roleKey(g.world, name), icon: 17)),
+          SizedBox(height: 27, child: RoleGround(roleKey(g.world, name), icon: 17)),
           Expanded(
             child: Container(
               color: p.batFill,
@@ -1997,7 +1500,7 @@ class _SlotRow extends StatelessWidget {
                 _SlotNumber(i + 1, p.text),
                 RoleTile(g, n, width: 40, icon: 20),
                 const SizedBox(width: 10),
-                Expanded(child: _NameLines(g.world, n, size: 18)),
+                Expanded(child: NameLines(g.world, n, size: 18)),
                 if (!g.poolLimited)
                   Padding(
                     padding: const EdgeInsets.only(left: 6),
@@ -2141,8 +1644,8 @@ class _SlotPicker extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _NameLines(g.world, name, size: 21, ink: Colors.white),
-                      tvFit(Text(_record(g.world, name).map((r) => '${r.$1} ${r.$2}').join(' · '),
+                      NameLines(g.world, name, size: 21, ink: Colors.white),
+                      tvFit(Text(playerRecord(g.world, name).map((r) => '${r.$1} ${r.$2}').join(' · '),
                           style: tvText(13, Colors.white, w5, 1.3))),
                     ],
                   ),

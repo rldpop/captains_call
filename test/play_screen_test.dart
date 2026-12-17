@@ -445,13 +445,13 @@ void main() {
     await show(tester, g);
     await tester.tap(plate(g.match!.inn.non));
     await tester.pumpAndSettle();
-    expect(find.text('Close'), findsOneWidget);
-    await tester.tap(find.text('Close'));
+    expect(said('Close'), findsOneWidget);
+    await tester.tap(said('Close'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Change bowler'));
     await tester.pumpAndSettle();
     expect(find.text('Select the bowler'), findsOneWidget);
-    await tester.tap(find.text('Close'));
+    await tester.tap(said('Close'));
     await tester.pumpAndSettle();
 
     startOver(g);

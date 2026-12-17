@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'club_world.dart';
+import 'match_finders.dart';
 import 'real_fonts.dart';
 
 /// Set to a folder to save a picture of each popup there (`--dart-define=SHOTS=...`).
@@ -20,7 +21,7 @@ void main() {
   final key = GlobalKey();
 
   setUpAll(() async {
-    if (_shots.isNotEmpty) await loadRealFonts();
+    await loadRealFonts();
   });
 
   Future<void> open(WidgetTester tester, String name,
@@ -53,7 +54,7 @@ void main() {
   }
 
   Future<void> close(WidgetTester tester) async {
-    await tester.tap(find.text('Close'));
+    await tester.tap(said('Close'));
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNothing);
   }
@@ -77,14 +78,19 @@ void main() {
       await open(tester, 'HH Pandya', dark: dark);
       await shot(tester, 'allrounder_$label');
       for (final t in [
-        'All-rounder · India · 48 matches', '₹15 Cr', 'Batting', 'Right-hand bat', '501 runs', '958', '77 / 51', //
-        'Bowling', 'Right-arm medium-fast', '17 wkts', '8.64', '138.0',
+        'All-rounder · India · 48 matches', '₹15 Cr', 'Right-hand bat', '501', '958', //
+        'Right-arm medium-fast', '17', '8.64', '19.3',
       ]) {
         expect(find.text(t), findsOneWidget, reason: t);
       }
+      for (final t in ['HH Pandya', 'Batting', 'Bowling']) {
+        expect(said(t), findsOneWidget, reason: t);
+      }
+      // the rows line up: both columns of figures are as far from the edge
+      expect(tester.getCenter(find.text('Avg')).dx, tester.getCenter(find.text('958')).dx - 49);
       expect(find.text('Powerplay'), findsNWidgets(2));
       // the same tags as the squad screen
-      expect(find.text('Middle-overs Specialist'), findsNWidgets(2));
+      expect(find.text('Middle  Specialist'), findsNWidgets(2));
       expect(scrollable(tester), 0);
       await close(tester);
     });
@@ -93,20 +99,20 @@ void main() {
   testWidgets('a bowler shows bowling only, a batter batting only', (tester) async {
     await open(tester, 'JJ Bumrah');
     await shot(tester, 'bowler');
-    expect(find.text('Bowling'), findsOneWidget);
-    expect(find.text('Batting'), findsNothing);
+    expect(said('Bowling'), findsOneWidget);
+    expect(said('Batting'), findsNothing);
     await close(tester);
     await open(tester, 'HC Brook', dark: true);
     await shot(tester, 'batter');
-    expect(find.text('Batting'), findsOneWidget);
-    expect(find.text('Bowling'), findsNothing);
+    expect(said('Batting'), findsOneWidget);
+    expect(said('Bowling'), findsNothing);
   });
 
   testWidgets('a small phone with large text scrolls and keeps Close in view', (tester) async {
     await open(tester, 'HH Pandya', size: const Size(320, 568), text: 1.3);
     await shot(tester, 'small_large_text');
     expect(scrollable(tester), greaterThan(0));
-    expect(find.text('Close').hitTestable(), findsOneWidget);
+    expect(said('Close').hitTestable(), findsOneWidget);
   });
 
   testWidgets('every player of every era opens without overflowing', (tester) async {

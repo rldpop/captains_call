@@ -120,13 +120,14 @@ the queue.
   large capitals, the specialist phase, two figures (SR and Avg, Eco and SR, or SR and Eco for an all-rounder) and the
   price in a block, with *+ Add*, *TAKEN*, what he costs over the purse, or his batting number. Online and My Club show
   the same plate stood on end, three to a row (`_PlayerCard`). Role colours here: green bat, teal ball, both for an
-  all-rounder, gold keeper (`_RoleGround`), so red means only *can't afford*. A tap on the tile opens the player's
-  record. The Transfer Market, the record popup and the team sheets keep the initials avatar.
+  all-rounder, gold keeper (`RoleGround`), so red means only *can't afford*. A tap on the tile opens the player's
+  record. The plate's parts and the icon filters are in `lib/player_plate.dart`, shared with the Transfer Market and the
+  record popup. The team sheets keep the initials avatar.
 - **Tools:** role chips and a country filter. In Quick Play and the tournament the chips are cricket icons with
-  tiny labels (`_IconFilters` in `lib/squad_screen.dart`, drawn in `lib/filter_icons.dart`), all on one row:
+  tiny labels (`IconFilters` in `lib/player_plate.dart`, drawn in `lib/filter_icons.dart`), all on one row:
   All, BAT, BWL, AR and WK, then the specialists PP (powerplay, with bat or ball), MID (middle-order batters)
   and FIN (finishers), which combine with the role and country and turn off on a second tap
-  (`phaseMatches` in `lib/controller.dart`), and the country. A *Price* button there flips between dearest and cheapest
+  (`phaseMatches` in `lib/engine.dart`), and the country. A *Price* button there flips between dearest and cheapest
   first. Online and My Club keep text chips with counts. Search is built but hidden (`_showSearch`).
   Picking a player opens a sheet of the 11 batting slots: tapping an open slot puts them there (the open
   slots before it stay open, and the match bats the XI in slot order with the gaps closed), and *Place by
@@ -266,6 +267,13 @@ the app only displays them.
   owned player for a market player of the same price or cheaper. No money changes hands, so swapping down
   gives up the difference.
 - **Daily limits:** 5 buys, 5 sells and 5 exchanges, reset at midnight India time.
+- **The page** (`lib/transfer_screen.dart`), in the match screen's look; an exchange is called *Swap* there. On top: the
+  balance as a score, the batters, bowlers and keepers in the squad over their minimums (orange when short), and the buys,
+  sells and swaps left today. Its tabs are *My squad* (*17/25*, dearest first) and *Buy players* (cheapest first, so the
+  ones a new club can pay for lead). Each player has a name plate with its buttons at the end: *Swap* and *Sell*, or
+  *Buy*, under the price. A blocked one says why in a few words (*₹50 L short*, *Min 15*, *Keep 2 WK*), and a tap gives the
+  reason in full; a tap anywhere else on the plate opens the player's record. The filters are the icons of Quick Play's
+  player selection, then a search button and the *Price* sort. Swap opens a sheet of the players who fit (`_SwapSheet`).
 - **The market:** the 119 players of the 2023–26 era, on their 2023–26 stats (online play and My Club use
   the same data), at the tournament prices: ₹5.5–20 Cr (median ₹10 Cr), 11 at ₹15 Cr or more, 28 at
   ₹12–14.5 Cr and 80 under ₹12 Cr.
@@ -328,7 +336,7 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   Condensed for the match screen's large figures. Both are inside the app (`assets/fonts`, Apache licence), so iPhones
   show them too. Roboto comes in four weights: w600 shows as Bold and w800 as Black. Text painted by hand, button text
   styles and the splash must name the font (`textFont`, `figureFont`).
-- The match screen, the home page and player selection share one look, after TV score cards: condensed capitals, large
+- The match screen, the home page, player selection, the Transfer Market and the record popup share one look, after TV score cards: condensed capitals, large
   figures in solid or tinted blocks, and wide buttons with their icon on a tile. Its parts are in `lib/tv_style.dart`
   (`tvTitle`, `tvFigure`, `tvMoney`, `TvButton` and so on).
 - The home page has three name plates (`_HomePlate` in `lib/lobby_screen.dart`): green Quick Play, gold Daily Challenge
@@ -415,7 +423,7 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   screen. The phone vibrates lightly. Every effect ends before the next ball (`_flashFor` and `pauseAfter` in
   `lib/controller.dart`). The old full-screen six effect is still in `lib/effects.dart` but is not played.
 - Batters who reach 50, 100, 150 and so on get a milestone card with confetti. The over waits for it.
-- Outside player selection, player cards show an initials avatar in team colours and a country flag. Stadium cards show photos of the grounds.
+- Elsewhere (the team sheets, the pickers in a match), player cards show an initials avatar in team colours and a country flag. Stadium cards show photos of the grounds.
 - The full scorecard is one tap away during a match: batting, extras, fall of wickets and bowling figures.
 - An innings-break card shows the first-innings total against par, the top 3 batters and bowlers, the target
   and the required rate.
@@ -450,10 +458,10 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
     call, the biggest. It is worked out on the phone and stored nowhere. Code: `lib/captain_report.dart`,
     `lib/captain_report_screen.dart`.
 - The player record popup (`showPlayerInfo` in `lib/widgets.dart`, opened from an avatar or name in team
-  selection, matches, the market and the tournament) has the green title band with the avatar, role, country,
-  matches and price. Batting, bowling or both follow by role: a tile per phase (strike rate and average, or
-  economy and strike rate, then the runs or wickets there), with the phase of the player's specialist tag
-  (`phaseTags`) in solid green, over four totals. An all-rounder fits without scrolling at 360 × 740.
+  selection, matches, the market and the tournament) has the player's name plate on top: the role's icon and flag, the
+  name, role, country and matches, and the price in a block. Batting, bowling or both follow by role, each a table: a row
+  per phase and one overall, with SR, Avg and Runs, or Eco, SR and Wkts. The row of the player's specialist tag
+  (`phaseTags`) is solid green with the bat and teal with the ball. An all-rounder fits without scrolling at 360 × 740.
 - Every confirm popup (leave a match or the squad screen, lock the tournament XI, buy, sell, exchange, sign
   out, delete account, exit) and the leaderboard info popup use one design: a title band in the app bars'
   green with a gold line and icon, or red for a risky action (`lib/confirm_dialog.dart`).
