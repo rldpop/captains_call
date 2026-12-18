@@ -283,6 +283,105 @@ void main() {
     await leave(tester, g);
   });
 
+  group('milestones show under the ball that brought them', () {
+    /// An over in play before which the batters of [chase] have put on 45: 24 off 14 and 19 off 13, and two wides.
+    GameController stand() {
+      final g = chase(bat: true);
+      final s = g.match!.inn, a = s.striker, b = s.non;
+      final since = [
+        for (var i = 0; i < 14; i++) ball('x', '', i < 10 ? 2 : 1, a),
+        for (var i = 0; i < 13; i++) ball('x', '', i < 6 ? 2 : 1, b),
+        for (var i = 0; i < 2; i++)
+          BallEvent(outcome: 'wide', desc: 'Wd', runs: 1, legal: false, wicket: false, batter: a, freeHit: false, how: ''),
+      ];
+      s.overHistory
+        ..clear()
+        ..add(OverRecord(12, 45, 1, s.bowl.last, 'balanced', 'attacking',
+            [ball('four', '4', 4, a), ball('wicket', 'W', 0, s.used.first), ...since]));
+      s.fow.last = '59-3 (${s.used[2]}, 7.3 ov)'; // 104 now, off 27 balls
+      return g;
+    }
+
+    test('what each batter made of a stand is counted from the last wicket, extras apart', () {
+      final g = stand();
+      final s = g.match!.inn;
+      final (shares, extras) = standShares(s, [ball('four', '4', 4, s.non)]);
+      expect(shares, {s.striker: (runs: 24, balls: 14), s.non: (runs: 23, balls: 14)});
+      expect(extras, 2);
+      expect(partnership(s), (45, 27));
+    });
+
+    testWidgets('a fifty, a partnership and a wicket', (tester) async {
+      for (final size in [const Size(360, 740), const Size(412, 936)]) {
+        for (final what in ['fifty', 'stand', 'wicket']) {
+          final g = stand();
+          final s = g.match!.inn, a = s.striker, b = s.non;
+          await show(tester, g, size: size);
+          startOver(g);
+          final e = what == 'wicket'
+              ? BallEvent(
+                  outcome: 'wicket', desc: 'W', runs: 0, legal: true, wicket: true, batter: a, freeHit: false, how: 'c Root b Archer')
+              : ball('four', '4', 4, what == 'fifty' ? a : b);
+          g.match!.pending!.events.add(e);
+          s.legal++;
+          if (what == 'wicket') {
+            s.wickets++;
+            s.fow.add('104-4 ($a, 12.1 ov)');
+          } else {
+            // the stand stood at 47 before the four that takes it past 50
+            s.runs += what == 'stand' ? 6 : 4;
+            s.batStats[e.batter]!
+              ..runs += 4
+              ..balls += 1
+              ..fours += 1;
+          }
+          final places = tester.getRect(find.byType(PlayPanel));
+          g.showBall(e, g.match!.pending!);
+          g.notifyListeners();
+          await tester.pump();
+          if (what == 'wicket') {
+            expect(find.text('OUT'), findsOneWidget);
+            expect(find.text('$a 47 (31)'), findsOneWidget);
+            expect(find.text('c Root b Archer  ·  Stand of 45 ends'), findsOneWidget);
+            await tester.pump(Duration(milliseconds: g.ballMs));
+            expect(find.text('OUT'), findsOneWidget);
+          } else {
+            expect(find.text('FOUR'), findsOneWidget, reason: 'the ball itself comes first');
+            expect(g.pauseAfter, g.ballMs + GameController.newsMs, reason: 'the over waits for the news');
+            await tester.pump(Duration(milliseconds: g.ballMs));
+            expect(find.text('FOUR'), findsNothing);
+            if (what == 'fifty') {
+              expect(find.text('FIFTY'), findsOneWidget);
+              expect(find.text('$a 51 (32)'), findsOneWidget);
+              expect(find.text('6 fours, 1 six'), findsOneWidget);
+            } else {
+              expect(find.text('50 STAND'), findsOneWidget);
+              expect(find.textContaining('  24 (14)', findRichText: true), findsOneWidget);
+              expect(find.textContaining('  23 (14)', findRichText: true), findsOneWidget);
+              expect(find.text('51 runs off 28 balls, 2 extras'), findsOneWidget);
+            }
+          }
+          expect(tester.getRect(find.byType(PlayPanel)), places, reason: 'nothing moves');
+          if (_shots.isNotEmpty) {
+            await tester.pump(const Duration(milliseconds: 1500));
+            await tester.runAsync(() async {
+              final box = tester.renderObject<RenderRepaintBoundary>(
+                  find.ancestor(of: find.byType(GameScreen), matching: find.byType(RepaintBoundary)).first);
+              final bytes = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+              File('$_shots/news_${what}_${size.width.round()}.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+            });
+          }
+          // the next ball's own words take over
+          g.shownBalls = [...g.shownBalls, ball('dot', '·', 0, b)];
+          g.notifyListeners();
+          await tester.pump();
+          expect(find.text('NO RUN'), findsOneWidget);
+          await leave(tester, g);
+        }
+      }
+    });
+  });
+
   testWidgets('the bowler shows overs, runs and wickets, and the overs he has left', (tester) async {
     for (final bat in [true, false]) {
       final g = chase(bat: bat);

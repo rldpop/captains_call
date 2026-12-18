@@ -1,10 +1,10 @@
 import 'package:captains_call/controller.dart';
 import 'package:captains_call/game_screen.dart';
 import 'package:captains_call/match_awards.dart';
-import 'package:captains_call/milestone_popup.dart';
 import 'package:captains_call/play_widgets.dart';
 import 'package:captains_call/theme.dart';
 import 'package:captains_call/widgets.dart';
+import 'package:captains_call/win_confetti.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -115,7 +115,6 @@ void main() {
     expect(problems, isEmpty, reason: 'every banner has gone by the next ball');
     expect(checked, greaterThan(5));
     expect(boundaries, greaterThan(0), reason: 'an innings brings a boundary');
-    expect(g.fxKind, isNot('six'), reason: 'the full-screen six effect is not played');
     await tester.pump(const Duration(seconds: 5));
   });
 

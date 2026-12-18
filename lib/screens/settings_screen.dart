@@ -56,8 +56,7 @@ class SettingsScreen extends StatelessWidget {
                 subtitle: Text(
                   phoneCalm
                       ? "Your phone's reduce-motion setting is on, so effects are already reduced."
-                      : 'No full-screen six and wicket effects, screen shake or confetti. The FOUR!, SIX! and '
-                          'WICKET! banners and the milestone card stay.',
+                      : 'No confetti when you win, and the score, the balls and the strike line change at once.',
                   style: sub,
                 ),
                 value: s.reducedMotion || phoneCalm,

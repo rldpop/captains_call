@@ -37,8 +37,8 @@ void main() {
   });
 
   /// Plays a whole 5-over match against the System ball by ball (not autoplay, which is silent), with
-  /// the player batting first. Counts the full-screen effects fired (wickets only).
-  Future<(GameController, int)> playMatch(WidgetTester tester) async {
+  /// the player batting first.
+  Future<GameController> playMatch(WidgetTester tester) async {
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
       if (call.method == 'HapticFeedback.vibrate') haptics.add(call.arguments.toString());
@@ -52,15 +52,10 @@ void main() {
     g.tossWinner = 0;
     await g.chooseToss('bat');
     g.closeTeamSheet();
-    var effects = 0, lastFx = g.fxSeq;
     g.addListener(() {
       final o = g.batterOpts;
       if (o != null) g.chooseBatter(o.first);
       if (g.replanBatter != null) g.confirmReplan();
-      if (g.fxSeq != lastFx) {
-        effects++;
-        lastFx = g.fxSeq;
-      }
     });
     for (var over = 0; over < 12 && !g.match!.done; over++) {
       if (g.inningsBreak != null) g.dismissInningsBreak();
@@ -73,7 +68,7 @@ void main() {
     }
     expect(g.match!.done, isTrue);
     await tester.pump(const Duration(seconds: 3)); // let the last flash and milestone timers run out
-    return (g, effects);
+    return g;
   }
 
   int wicketsIn(GameController g) => g.match!.finished.fold(0, (n, s) => n + s.wickets);
@@ -95,12 +90,11 @@ void main() {
     expect([s.sound, s.vibrate, s.reducedMotion, s.speed], [false, false, true, BallSpeed.fast]);
   });
 
-  testWidgets('with everything on: sounds, effects and vibration follow the balls', (tester) async {
-    final (g, effects) = await playMatch(tester);
+  testWidgets('with everything on: sounds and vibration follow the balls', (tester) async {
+    final g = await playMatch(tester);
     final wk = wicketsIn(g), sixes = sixesIn(g);
     expect(sfx.played.where((x) => x == Sfx.wicket).length, wk);
     expect(sfx.played.where((x) => x == Sfx.six).length, sixes);
-    expect(effects, wk, reason: 'a full-screen effect for each wicket; a six shows only its SIX pill');
     final results = sfx.played.where((x) => x == Sfx.win || x == Sfx.lose || x == Sfx.tie).toList();
     expect(results, hasLength(1), reason: 'the result sound plays once');
     final a = g.match!.finished[0].runs, b = g.match!.finished[1].runs;
@@ -112,14 +106,13 @@ void main() {
     await AppSettings.instance.setSound(false);
     await AppSettings.instance.setVibrate(false);
     await AppSettings.instance.setReducedMotion(true);
-    var (g, effects) = await playMatch(tester);
+    var g = await playMatch(tester);
     while (wicketsIn(g) == 0) {
-      (g, effects) = await playMatch(tester); // now and then a short match passes without a wicket
+      g = await playMatch(tester); // now and then a short match passes without a wicket
     }
     expect(sfx.played, isEmpty);
     expect(haptics, isEmpty);
-    expect(effects, 0, reason: 'no full-screen six or wicket effects');
-    expect(g.wicketMs, 900, reason: 'no wait for a wicket animation that does not play');
+    expect(g.wicketMs, 1500, reason: 'time to read who is out, whatever the setting');
   });
 
   testWidgets('fast ball speed shortens the wait between balls', (tester) async {

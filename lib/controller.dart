@@ -5,7 +5,6 @@ import 'dart:math';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 import 'club.dart';
-import 'effects.dart' show wicketFxMs;
 import 'settings.dart';
 import 'sounds.dart';
 import 'engine.dart';
@@ -44,11 +43,21 @@ const bowlPlans = {
   'contain': 'Contain runs',
 };
 
-/// A batter reaching 50 / 100 / 150 / 200…  Shown by MilestonePopup.
-class Milestone {
-  final String name;
-  final int mark, runs, balls, fours, sixes;
-  const Milestone(this.name, this.mark, this.runs, this.balls, this.fours, this.sixes);
+/// What a ball brought besides its runs: a batter's 50, 100, 150… or a partnership's. It takes the place of the ball's
+/// own words in the panel (_OverStrip in play_widgets.dart) for as long as [ball] is the newest one.
+class BallNews {
+  final BallEvent ball;
+
+  /// "FIFTY" or "50 STAND".
+  final String title;
+  final String note;
+
+  /// The batter and his score, for a batter's milestone.
+  final String who;
+
+  /// What each batter at the crease made of a partnership.
+  final Map<String, StandShare> shares;
+  const BallNews(this.ball, this.title, {this.who = '', this.note = '', this.shares = const {}});
 }
 
 class AiChoice {
@@ -204,35 +213,60 @@ class GameController extends ChangeNotifier {
   String countryFilter = 'all';
 
   // ---- milestones (50 / 100 …) ----
-  Milestone? milestone;
-  int msSeq = 0;
-  final Map<String, int> _msSeen = {}; // 'innings|batter' -> highest mark already announced
-  Timer? _msT;
+  BallNews? news;
+  Timer? _newsT;
 
-  /// Call for every ball with the batter's running totals AFTER that ball.
-  void _checkMilestone(BallEvent e, int runs, int balls, int fours, int sixes) {
-    if (!e.legal || e.wicket || e.runs <= 0) return;
-    final mark = (runs ~/ 50) * 50;
-    final key = '${match?.innings ?? 0}|${e.batter}';
-    if (mark < 50 || mark <= (_msSeen[key] ?? 0)) return;
-    _msSeen[key] = mark; // always record, so autoplay can't cause a late/wrong popup
+  /// Call for every ball once its runs are on the score, with the balls of its over so far. The ball's own words show
+  /// first, for one ball gap; then the news takes their place, and the over waits for it ([pauseAfter]).
+  void _checkNews(BallEvent e, Iterable<BallEvent> over) {
     if (autoOn || _skip) return;
-    final m = Milestone(e.batter, mark, runs, balls, fours, sixes);
-    _msT?.cancel();
-    // after the ball's own banner; the over waits for the card ([pauseAfter])
-    _holdMs = milestoneMs + 100;
-    _msT = Timer(Duration(milliseconds: ballMs), () {
-      milestone = m;
-      msSeq++;
-      Sounds.instance.play(mark >= 100 ? Sfx.century : Sfx.fifty);
+    final s = match?.inn;
+    final n = s == null ? null : _newsOf(e, s, over);
+    if (n == null) return;
+    _holdMs = newsMs;
+    _newsT?.cancel();
+    _newsT = Timer(Duration(milliseconds: ballMs), () {
+      news = n.$1;
+      Sounds.instance.play(n.$2 >= 100 ? Sfx.century : Sfx.fifty);
+      if (AppSettings.instance.vibrate) HapticFeedback.lightImpact();
       notifyListeners();
     });
   }
 
-  void _resetMilestones() {
-    _msT?.cancel();
-    _msSeen.clear();
-    milestone = null;
+  /// The milestone that [e] reached, and its mark. A batter's goes before his partnership's.
+  static (BallNews, int)? _newsOf(BallEvent e, Innings s, Iterable<BallEvent> over) {
+    if (e.wicket || e.runs <= 0) return null;
+    int? passed(int runs) => runs ~/ 50 > (runs - e.runs) ~/ 50 ? runs ~/ 50 * 50 : null;
+    String count(int n, String one, String many) => '$n ${n == 1 ? one : many}';
+
+    final bx = s.batStats[e.batter];
+    final mark = e.legal && bx != null ? passed(bx.runs) : null;
+    if (mark != null) {
+      return (
+        BallNews(e, switch (mark) { 50 => 'FIFTY', 100 => 'HUNDRED', _ => '$mark' },
+            who: '${e.batter} ${bx!.runs} (${bx.balls})',
+            note: [
+              if (bx.fours > 0) count(bx.fours, 'four', 'fours'),
+              if (bx.sixes > 0) count(bx.sixes, 'six', 'sixes'),
+            ].join(', ')),
+        mark,
+      );
+    }
+    final (runs, balls) = partnership(s);
+    final stand = passed(runs);
+    if (stand == null) return null;
+    final (shares, extras) = standShares(s, over);
+    return (
+      BallNews(e, '$stand STAND',
+          shares: shares,
+          note: '$runs runs off $balls balls${extras == 0 ? '' : ', ${count(extras, 'extra', 'extras')}'}'),
+      stand,
+    );
+  }
+
+  void _resetNews() {
+    _newsT?.cancel();
+    news = null;
   }
 
   // ---- toss ----
@@ -326,9 +360,6 @@ class GameController extends ChangeNotifier {
   String gameMsg = '';
   String? flashText;
   String flashKind = '';
-  // Fires full-screen ball effects (six ball+banners / wicket stumps). Bump seq to replay.
-  int fxSeq = 0;
-  String fxKind = '';
   List<String>? batterOpts;
   /// The next-batter picker also offers the batting approach: balls are left in the over.
   bool planAfterWicket = false;
@@ -339,9 +370,9 @@ class GameController extends ChangeNotifier {
 
   int get ballMs => autoOn ? 120 : (AppSettings.instance.speed == BallSpeed.fast ? 350 : 650);
 
-  /// The pause after a wicket ball before the game moves on: long enough for the stumps animation
-  /// (skipped in autoplay), which would otherwise play on top of the next-batter picker.
-  int get wicketMs => autoOn || AppSettings.instance.reducedMotion ? max(900, ballMs) : wicketFxMs;
+  /// The pause after a wicket ball before the game moves on: long enough to read in the panel who is out, how and what
+  /// the stand was, before the next-batter picker covers it.
+  int get wicketMs => autoOn ? 900 : 1500;
 
   void _n() => notifyListeners();
   Future<void> _wait(int ms) => Future<void>.delayed(Duration(milliseconds: ms));
@@ -374,14 +405,10 @@ class GameController extends ChangeNotifier {
   void skipOver() {
     if (!canSkip) return;
     _skip = true;
-    // whatever the last ball started ends too: its banner, the stumps and a milestone card
+    // whatever the last ball started ends too: its banner and a milestone
     _flashT?.cancel();
     flashText = null;
-    fxKind = '';
-    fxSeq++;
-    _msT?.cancel();
-    milestone = null;
-    msSeq++;
+    _resetNews();
     _endGap();
     _n();
   }
@@ -849,7 +876,7 @@ class GameController extends ChangeNotifier {
     oppPlan = null;
     _dropTeamSheet();
     _seenTimeoutAt = -1;
-    _resetMilestones();
+    _resetNews();
     matchId = id;
     mySide = side;
     clubMode = false;
@@ -1405,29 +1432,12 @@ class GameController extends ChangeNotifier {
     oppPlan = _oppPlanIn(chunk, bowling: userBowling);
     shownBalls = all.take(start).toList();
     gameMsg = '';
-    // Running batter totals for milestone detection (the scoreboard still shows pre-over stats here).
-    final stats = match?.inn.batStats;
-    final rr = <String, int>{}, bb = <String, int>{}, ff = <String, int>{}, ss = <String, int>{};
-    void acc(BallEvent e) {
-      if (!e.legal) return;
-      final b = e.batter, o = stats?[b];
-      final scored = !e.wicket;
-      rr[b] = (rr[b] ?? o?.runs ?? 0) + (scored ? e.runs : 0);
-      bb[b] = (bb[b] ?? o?.balls ?? 0) + 1;
-      ff[b] = (ff[b] ?? o?.fours ?? 0) + (scored && e.runs == 4 ? 1 : 0);
-      ss[b] = (ss[b] ?? o?.sixes ?? 0) + (scored && e.runs == 6 ? 1 : 0);
-    }
-
-    for (final e in all.take(start)) {
-      acc(e);
-    }
     _n();
     for (int i = start; i < all.length; i++) {
       final e = all[i];
-      acc(e);
-      _checkMilestone(e, rr[e.batter] ?? 0, bb[e.batter] ?? 0, ff[e.batter] ?? 0, ss[e.batter] ?? 0);
       final m = match;
       if (m != null) _replayBall(m, bowler, e);
+      _checkNews(e, all.take(i + 1));
       shownBalls = all.take(i + 1).toList();
       _flashFor(e);
       _n();
@@ -1487,12 +1497,8 @@ class GameController extends ChangeNotifier {
     if (e.runs.isOdd) s.swap();
   }
 
-  /// The ball's banner and effects, all over before the next ball ([pauseAfter] waits for them): a
-  /// slim FOUR or SIX pill for one ball gap (not in autoplay, where it would only flicker), the stumps
-  /// effect and a WICKET banner for [wicketMs], and NO BALL for one gap.
-  ///
-  /// The full-screen six effect (effects.dart, kind 'six') is kept but no longer played: the pill does
-  /// its job without holding up the next ball.
+  /// The ball's sound, buzz and [flashText], all over before the next ball ([pauseAfter] waits for them). There is no
+  /// full-screen effect: the panel shows the ball.
   void _flashFor(BallEvent e) {
     if (_skip) return;
     if (e.outcome == 'noBall') {
@@ -1502,10 +1508,6 @@ class GameController extends ChangeNotifier {
     }
     if (e.wicket || e.runs == 6) {
       if (!autoOn) Sounds.instance.play(e.wicket ? Sfx.wicket : Sfx.six);
-      if (e.wicket && !autoOn && !AppSettings.instance.reducedMotion) {
-        fxSeq++;
-        fxKind = 'wkt';
-      }
     }
     if (e.wicket) {
       _flash('${e.freeHit ? 'FREE HIT · ' : ''}WICKET! ${e.batter}  ${e.how}', 'wkt', wicketMs - 200);
@@ -1521,11 +1523,11 @@ class GameController extends ChangeNotifier {
   /// when the next ball lands.
   int get bannerMs => max(150, ballMs - 200);
 
-  /// The milestone card's own length (milestone_popup.dart), during which no ball is bowled.
-  static const milestoneMs = 1500;
+  /// How long a milestone stays in the panel, during which no ball is bowled.
+  static const newsMs = 1200;
   int _holdMs = 0; // extra pause after this ball, set when it brings a milestone
 
-  /// The pause after a ball that is not a wicket: one ball gap, plus the milestone card if one is due.
+  /// The pause after a ball that is not a wicket: one ball gap, plus [newsMs] if it brings a milestone.
   int get pauseAfter {
     final h = _holdMs;
     _holdMs = 0;
@@ -1695,7 +1697,7 @@ class GameController extends ChangeNotifier {
     oppBowler = null;
     midOverBowler = null;
     openersOpen = false;
-    _resetMilestones();
+    _resetNews();
     match = null;
     inningsBreak = null;
     _resultPlayed = false;
@@ -2070,7 +2072,7 @@ class GameController extends ChangeNotifier {
     final firstBat = choice == 'bat' ? tossWinner : 1 - tossWinner;
     final teams = [myTeam, aiName];
     final v = world.venues[groundIdx.clamp(0, world.venues.length - 1)];
-    _resetMilestones();
+    _resetNews();
     inningsBreak = null;
     _resultPlayed = false;
     Sounds.instance.preload();
@@ -2445,7 +2447,7 @@ class GameController extends ChangeNotifier {
       );
       ctx.events.add(ev);
       s.balls.add(ev);
-      _showBall(ev, ctx);
+      showBall(ev, ctx);
       final d = ballMs;
       if (wicket) {
         if (s.wickets >= 10 || s.legal >= m.maxOvers * 6) {
@@ -2601,10 +2603,9 @@ class GameController extends ChangeNotifier {
     });
   }
 
-  void _showBall(BallEvent e, OverCtx ctx) {
+  void showBall(BallEvent e, OverCtx ctx) {
     shownBalls = List.of(ctx.events);
-    final bx = match?.inn.batStats[e.batter];
-    if (bx != null) _checkMilestone(e, bx.runs, bx.balls, bx.fours, bx.sixes);
+    _checkNews(e, ctx.events);
     _flashFor(e);
   }
 

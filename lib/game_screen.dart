@@ -6,13 +6,11 @@ import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:share_plus/share_plus.dart';
 import 'ads.dart';
 import 'controller.dart';
-import 'effects.dart';
 import 'engine.dart';
 import 'captain_report.dart';
 import 'captain_report_screen.dart';
 import 'match_awards.dart';
 import 'match_model.dart';
-import 'milestone_popup.dart';
 import 'online_widgets.dart';
 import 'play_widgets.dart';
 import 'result_widgets.dart';
@@ -24,6 +22,7 @@ import 'screens/settings_screen.dart';
 import 'theme.dart';
 import 'tv_style.dart';
 import 'widgets.dart';
+import 'win_confetti.dart';
 import 'confirm_dialog.dart';
 
 /// Asks before leaving a match (toss, locked XI or in play) for the home page.
@@ -69,10 +68,7 @@ class GameScreen extends StatelessWidget {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            BallEffects(
-          seq: g.fxSeq,
-          kind: g.fxKind,
-          child: SafeArea(
+            SafeArea(
           child: Stack(
             children: [
               Narrow(
@@ -99,11 +95,8 @@ class GameScreen extends StatelessWidget {
               if (g.inningsBreak != null && !m.done) _InningsBreakCard(g, g.inningsBreak!),
             ],
           ),
-          ),
         ),
             if (awards?.winner == 0) const WinConfetti(),
-            // above BallEffects so the six effect never covers the popup
-            MilestonePopup(seq: g.msSeq, data: g.milestone),
           ],
         ),
     ),

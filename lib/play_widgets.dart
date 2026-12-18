@@ -1035,12 +1035,34 @@ class _OverStrip extends StatelessWidget {
   }
 
   /// What came of the newest ball: a four, a six and a wicket in large type, the rest smaller and quieter. Under it the
-  /// two batters, with who faced it marked ([_pair]), or after a wicket the one who is out.
+  /// two batters, with who faced it marked ([_pair]), or after a wicket the one who is out, how, and the stand he ends.
+  /// A fifty or a partnership of 50 takes the place of it all a moment later ([GameController.news]).
   Widget _what(BuildContext context, List<BallEvent> balls) {
     final p = context.pal, e = balls.last;
+    final news = g.news;
+    if (news != null && identical(news.ball, e)) {
+      final shares = [
+        for (final n in atCrease(g.match!.inn))
+          if (news.shares[n] case final s?) (n, s)
+      ];
+      return _words(
+        context,
+        title: news.title,
+        color: p.lime,
+        large: true,
+        under: shares.isEmpty ? _who(p, news.who) : _shares(context, shares),
+        note: news.note,
+        label: [
+          news.title,
+          if (news.who.isNotEmpty) news.who,
+          for (final (n, s) in shares) '$n ${s.runs} off ${s.balls}',
+          if (news.note.isNotEmpty) news.note,
+        ].join('. '),
+      );
+    }
     final facing = e.batter;
     final (what, who, note) = switch (e.outcome) {
-      'wicket' => ('OUT', _score(e.batter), e.how),
+      'wicket' => ('OUT', _score(e.batter), [e.how, if (_ended > 0) 'Stand of $_ended ends'].join('  ·  ')),
       'wide' => ('Wide', facing, 'Extra run'),
       'noBall' => ('No ball', facing, 'Extra run, free hit next'),
       _ => (
@@ -1050,11 +1072,30 @@ class _OverStrip extends StatelessWidget {
         ),
     };
     final event = e.wicket || e.runs == 4 || e.runs == 6;
-    final line = size.text(46);
     final at = atCrease(g.match!.inn);
+    return _words(
+      context,
+      title: what.toUpperCase(),
+      color: e.wicket ? p.red : (event ? p.text : p.muted),
+      large: event,
+      under: !e.wicket && at.contains(e.batter) ? _pair(context, at, e.batter) : _who(p, who),
+      note: note,
+      label: [what, who, if (note.isNotEmpty) note].join('. '),
+    );
+  }
+
+  /// A large [title], [under] it a line about the batters, and a quiet [note]: always in the same places.
+  Widget _words(BuildContext context,
+      {required String title,
+      required Color color,
+      required bool large,
+      required Widget under,
+      required String note,
+      required String label}) {
+    final line = size.text(46);
     return Semantics(
       liveRegion: true,
-      label: [what, who, if (note.isNotEmpty) note].join('. '),
+      label: label,
       excludeSemantics: true,
       child: tvFit(
         Column(
@@ -1063,21 +1104,57 @@ class _OverStrip extends StatelessWidget {
             SizedBox(
               height: line * largeText(context),
               child: Center(
-                child: Text(what.toUpperCase(),
-                    style: tvTitle(size.text(event ? 46 : 32), e.wicket ? p.red : (event ? p.text : p.muted), line)),
+                child: Text(title, style: tvTitle(size.text(large ? 46 : 32), color, line)),
               ),
             ),
             SizedBox(
               height: size.text(15) * 1.35 * largeText(context) + 5,
-              child: !e.wicket && at.contains(e.batter)
-                  ? _pair(context, at, e.batter)
-                  : Text(who, style: tvText(size.text(15), p.text, w7, 1.35)),
+              child: under,
             ),
-            Text(note, style: tvText(size.text(14), p.muted, w5, 1.3)), // an empty line keeps the others in place
+            // an empty line keeps the others in place, and a long one shrinks alone
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: _pairWidth),
+              child: tvFit(Text(note, style: tvText(size.text(14), context.pal.muted, w5, 1.3)), Alignment.center),
+            ),
           ],
         ),
         Alignment.center,
       ),
+    );
+  }
+
+  double get _pairWidth => size.pick(290, 300, 330);
+
+  Widget _who(Pal p, String who) => Text(who, style: tvText(size.text(15), p.text, w7, 1.35));
+
+  /// The stand that the newest wicket ended, in runs.
+  int get _ended {
+    final fow = g.match!.inn.fow;
+    int at(int i) => i < 0 ? 0 : int.tryParse(fow[i].split('-').first) ?? 0;
+    return at(fow.length - 1) - at(fow.length - 2);
+  }
+
+  /// What each batter made of their partnership, side by side: "V Kohli 29 (17)".
+  Widget _shares(BuildContext context, List<(String, StandShare)> shares) {
+    final p = context.pal, names = _pairNames([for (final s in shares) s.$1]);
+    return SizedBox(
+      width: _pairWidth,
+      child: Row(children: [
+        for (final (i, (_, s)) in shares.indexed)
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: tvFit(
+                Text.rich(TextSpan(children: [
+                  TextSpan(text: '${names[i]}  ', style: tvText(size.text(15), p.text, w5, 1.35)),
+                  TextSpan(text: '${s.runs}', style: tvText(size.text(15), p.text, w7, 1.35)),
+                  TextSpan(text: ' (${s.balls})', style: tvText(size.text(15), p.muted, w5, 1.35)),
+                ])),
+                Alignment.center,
+              ),
+            ),
+          ),
+      ]),
     );
   }
 
@@ -1086,7 +1163,7 @@ class _OverStrip extends StatelessWidget {
   Widget _pair(BuildContext context, List<String> at, String faced) {
     final p = context.pal, names = _pairNames(at), first = at.first == faced;
     return SizedBox(
-      width: size.pick(290, 300, 330),
+      width: _pairWidth,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

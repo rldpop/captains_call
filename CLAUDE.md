@@ -415,7 +415,8 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
     Attack*, `oppPlan` in `lib/controller.dart`), as both have chosen by then, and the newest ball is the big one in the row, with *FOUR*, *SIX* or
     *OUT* right below it (dots and singles smaller and grey). Under that are the two batters, in the order of their
     table and without the bowler: the one who faced the ball in bold over a short lime line, which slides across when the
-    strike changes (`_pair`, picked 2026-12-18). After a wicket it is the batter's score and how he got out. With wides or
+    strike changes (`_pair`, picked 2026-12-18). After a wicket it is the batter's score, how he
+    got out and the stand he ends (*Stand of 45 ends*). With wides or
     no-balls the balls shrink just enough to stay on the row.
   - Below the strip: before an over, the plan cards with *Bat over 13* or *Bowl over 13* and a small *Auto* button (not online); while
     it runs, *Skip to the end of the over*; online, who you are waiting for; in autoplay, *Stop autoplay* (the big ball
@@ -466,10 +467,14 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   chase, the runs needed (`_MatchLine`). After a wicket, a red box says who is out, how and for how many
   (`_WicketBox`), and the next batter popup names the batter at the other end.
 - A four, a six, a wicket and a no-ball have no banner: the over strip in the panel shows them. Only news that the online
-  clock ran out gets one (`ClockNews`), over the foot of the cards. A wicket also scatters the stumps and shakes the
-  screen. The phone vibrates lightly. Every effect ends before the next ball (`_flashFor` and `pauseAfter` in
+  clock ran out gets one (`ClockNews`), over the foot of the cards. A wicket has no full-screen effect either (the flying
+  stumps and the shake went 2026-12-18); the next ball or the popup waits 1.5 seconds (`wicketMs`). The phone vibrates lightly. Every effect ends before the next ball (`_flashFor` and `pauseAfter` in
   `lib/controller.dart`). The old full-screen six effect is still in `lib/effects.dart` but is not played.
-- Batters who reach 50, 100, 150 and so on get a milestone card with confetti. The over waits for it.
+- Milestones have no popup (picked 2026-12-18): they show in the panel, in place of the ball's own words. *FOUR* shows
+  first, then *FIFTY*, *HUNDRED* or *150* in lime with the batter's score and his fours and sixes, or *50 STAND* (100, 150
+  and so on) with what each batter made of it, *V Kohli 29 (17)*, over the stand's runs, balls and extras. The over waits
+  1.2 seconds for it (`newsMs`, `BallNews` in `lib/controller.dart`, `standShares` in `lib/match_model.dart`). If one ball
+  brings both, the batter's shows. None in autoplay or after Skip.
 - Elsewhere (the team sheets, the pickers in a match), player cards show an initials avatar in team colours and a country flag.
 - The full scorecard is one tap away during a match: batting, extras, fall of wickets and bowling figures.
 - An innings-break card shows the first-innings total against par, the top 3 batters and bowlers, the target
@@ -513,8 +518,8 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   out, delete account, exit) and the leaderboard info popup use one design: a title band in the app bars'
   green with a gold line and icon, or red for a risky action (`lib/confirm_dialog.dart`).
 - Sound effects for sixes, wickets, fifties, hundreds and the result (`lib/sounds.dart`, `assets/sounds/`).
-- Settings (☰ menu, or ⋮ during a match): sound effects, vibration, reduced animations (no full-screen wicket
-  effect, shake or confetti; the phone's own reduce-motion setting does the same) and ball speed
+- Settings (☰ menu, or ⋮ during a match): sound effects, vibration, reduced animations (no confetti,
+  count-up or sliding strike line; the phone's own reduce-motion setting does the same) and ball speed
   (normal or fast). Stored on the phone (`lib/settings.dart`).
 
 ## Ads

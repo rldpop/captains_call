@@ -5,8 +5,8 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'settings.dart';
 
-/// The game's sound effects, each played with its animation: [six] and [wicket] with BallEffects,
-/// [fifty] (a 50) and [century] (100, 150, 200…) with the milestone card, and [win], [lose] and [tie]
+/// The game's sound effects, [six] and [wicket] as the ball shows,
+/// [fifty] (a 50) and [century] (100, 150, 200…) for a batter or a partnership, and [win], [lose] and [tie]
 /// with the match result. The files are in assets/sounds/.
 enum Sfx { six, wicket, fifty, century, win, lose, tie }
 

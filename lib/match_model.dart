@@ -158,3 +158,23 @@ class MatchState {
   }
   return (runs, balls);
 }
+
+/// What one batter made of a partnership.
+typedef StandShare = ({int runs, int balls});
+
+/// Each batter's part in the current stand, and its extras. Read from the balls since the last wicket: those of the
+/// finished overs, then [over], the ones so far of the over in play.
+(Map<String, StandShare> shares, int extras) standShares(Innings s, Iterable<BallEvent> over) {
+  final shares = <String, StandShare>{for (final n in [s.striker, s.non]) n: (runs: 0, balls: 0)};
+  var extras = 0;
+  for (final e in [for (final o in s.overHistory) ...o.events, ...over].reversed) {
+    if (e.wicket) break;
+    if (!e.legal) {
+      extras += e.runs;
+      continue;
+    }
+    final was = shares[e.batter];
+    if (was != null) shares[e.batter] = (runs: was.runs + e.runs, balls: was.balls + 1);
+  }
+  return (shares, extras);
+}

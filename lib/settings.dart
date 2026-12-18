@@ -22,8 +22,7 @@ class AppSettings extends ChangeNotifier {
   /// The buzz with boundaries, wickets and milestones, and the click on plan cards.
   bool get vibrate => _vibrate;
 
-  /// Reduced animations: no full-screen six and wicket effects, screen shake or confetti, and the score
-  /// changes without counting up. The FOUR!/SIX!/WICKET! banners and the milestone card stay.
+  /// Reduced animations: no confetti, and the score, the balls and the strike line change at once.
   bool get reducedMotion => _reduced;
 
   BallSpeed get speed => _speed;
