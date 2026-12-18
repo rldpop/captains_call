@@ -546,7 +546,7 @@ class _ListInfo extends StatelessWidget {
     final total = g.poolSource.length;
     final country = g.countryFilter;
     final sys = !g.poolLimited;
-    final phase = country == 'all' ? IconFilters.phaseName(g.phaseFilter) : null;
+    final phase = country == 'all' ? IconFilters.phaseName(g.phaseFilter, g.roleFilter) : null;
     final count = shown == total ? '$total players' : '$shown of $total players';
     return Container(
       height: 42, // the same with or without the country chip, so the list does not jump

@@ -237,10 +237,15 @@ class IconFilters extends StatelessWidget {
     ('finisher', 'FIN', 'Finishers'),
   ];
 
-  /// The name of the specialist filter that is on; null when none is.
-  static String? phaseName(String key) {
+  /// With BWL on, MID and FIN pick bowlers at their best in those overs ([World.phaseMatches]); with AR, either.
+  static const _bowlNames = {'middle': 'Middle-overs bowlers', 'finisher': 'Death bowlers'};
+  static const _arNames = {'middle': 'Middle overs', 'finisher': 'Death overs'};
+
+  /// The name of the specialist filter that is on under the [role] filter; null when none is.
+  static String? phaseName(String key, [String role = 'all']) {
+    final names = role == 'bowl' ? _bowlNames : (role == 'ar' ? _arNames : const <String, String>{});
     for (final e in _phases) {
-      if (e.$1 == key) return e.$3;
+      if (e.$1 == key) return names[key] ?? e.$3;
     }
     return null;
   }
@@ -264,7 +269,7 @@ class IconFilters extends StatelessWidget {
         line,
         for (final (i, e) in _phases.indexed) ...[
           if (i > 0) const SizedBox(width: 4),
-          Expanded(child: IconFilterChip(e, sel: phase == e.$1, onTap: () => onPhase(e.$1))),
+          Expanded(child: IconFilterChip((e.$1, e.$2, phaseName(e.$1, role)!), sel: phase == e.$1, onTap: () => onPhase(e.$1))),
         ],
         line,
         SizedBox(

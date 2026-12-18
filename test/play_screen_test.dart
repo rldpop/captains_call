@@ -1,5 +1,8 @@
 // The match screen while an innings is on (lib/play_widgets.dart): it fits the phones it has to, nothing moves as an
 // over starts and ends, the batters keep their places, an over can be skipped, and autoplay asks first.
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:captains_call/controller.dart';
 import 'package:captains_call/game_screen.dart';
 import 'package:captains_call/match_model.dart';
@@ -8,12 +11,16 @@ import 'package:captains_call/theme.dart';
 import 'package:captains_call/tv_style.dart';
 import 'package:captains_call/widgets.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'club_world.dart';
 import 'match_finders.dart';
 import 'real_fonts.dart';
+
+/// Set to a folder to save pictures of the bowling table there (`--dart-define=SHOTS=...`).
+const _shots = String.fromEnvironment('SHOTS');
 
 void main() {
   final worlds = loadEraWorlds();
@@ -308,6 +315,45 @@ void main() {
           }
         }
         expect(scroll(tester), 0);
+      }
+      await leave(tester, g);
+    }
+  });
+
+  testWidgets('the bowling table: figures as overs-runs-wickets, and when to bring on one yet to bowl', (tester) async {
+    expect(bowlFigures(BowlStat()..balls = 18..runs = 22..wickets = 1), '3-22-1');
+    expect(bowlFigures(BowlStat()..balls = 9..runs = 9), '1.3-9-0');
+    for (final bat in [true, false]) {
+      final g = chase(bat: bat);
+      final s = g.match!.inn;
+      // two of them yet to bowl
+      final used = s.overHistory.map((o) => o.bowler).toSet().take(3);
+      for (final n in used) {
+        final overs = s.overHistory.where((o) => o.bowler == n);
+        s.bowlStats[n]!
+          ..balls = overs.length * 6
+          ..runs = overs.fold(0, (a, o) => a + o.runs)
+          ..wickets = overs.fold(0, (a, o) => a + o.wickets);
+      }
+      await show(tester, g, size: const Size(412, 936), top: 0, bottom: 0);
+      await tester.pump();
+      for (final n in BowlingTable.everyone(g)) {
+        final b = s.bowlStats[n]!;
+        final phases = const ['middle', 'death'];
+        final text = b.balls > 0
+            ? bowlFigures(b)
+            : bestPhase(g, n, phases) == 'middle'
+                ? (bat ? 'Best now' : 'Bowl now')
+                : 'Death';
+        expect(find.descendant(of: find.byType(BowlingTable), matching: find.text(text)), findsWidgets, reason: n);
+      }
+      if (_shots.isNotEmpty) {
+        await tester.runAsync(() async {
+          final box = tester.renderObject<RenderRepaintBoundary>(
+              find.ancestor(of: find.byType(BowlingTable), matching: find.byType(RepaintBoundary)).first);
+          final bytes = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+          File('$_shots/bowling_table_${bat ? 'theirs' : 'yours'}.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+        });
       }
       await leave(tester, g);
     }

@@ -129,14 +129,16 @@ class World {
   }
 
   /// Does player [n] have the specialist tag for [key]: 'powerplay', 'middle' or 'finisher' ('all': anyone)? The
-  /// powerplay takes bat or ball (Powerplay and New-ball Specialists); the middle order and the finishers are batters.
-  bool phaseMatches(String n, String key) {
+  /// powerplay takes bat or ball (Powerplay and New-ball Specialists). The middle overs and the death follow the
+  /// [role] filter: with 'bowl' they mean bowlers at their best there, with 'ar' bat or ball, otherwise batters.
+  bool phaseMatches(String n, String key, {String role = 'all'}) {
     if (key == 'all') return true;
     final tags = pmap[n]?.phaseTags ?? const <PhaseTag>[];
+    bool side(PhaseTag t) => switch (role) { 'bowl' => t.bowling, 'ar' => true, _ => !t.bowling };
     return tags.any((t) => switch (key) {
           'powerplay' => t.phase == 'powerplay',
-          'middle' => t.phase == 'middle' && !t.bowling,
-          _ => t.phase == 'death' && !t.bowling,
+          'middle' => t.phase == 'middle' && side(t),
+          _ => t.phase == 'death' && side(t),
         });
   }
 

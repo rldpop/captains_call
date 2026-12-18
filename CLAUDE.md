@@ -133,7 +133,8 @@ the queue.
   tiny labels (`IconFilters` in `lib/player_plate.dart`, drawn in `lib/filter_icons.dart`), all on one row:
   All, BAT, BWL, AR and WK, then the specialists PP (powerplay, with bat or ball), MID (middle-order batters)
   and FIN (finishers), which combine with the role and country and turn off on a second tap
-  (`phaseMatches` in `lib/engine.dart`), and the country. A *Price* button there flips between dearest and cheapest
+  (`phaseMatches` in `lib/engine.dart`). With BWL on, MID and FIN mean bowlers at their best in the middle overs or at
+  the death; with AR, bat or ball, and the country. A *Price* button there flips between dearest and cheapest
   first. Online and My Club keep text chips with counts. Search is built but hidden (`_showSearch`).
   Picking a player opens a sheet of the 11 batting slots: tapping an open slot puts them there (the open
   slots before it stay open, and the match bats the XI in slot order with the gaps closed), and *Place by
@@ -347,6 +348,9 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   (`appTextScale` and `appTextSize`, the app's `MaterialApp.builder`), figures (`tvFigure`) come out at 90% and names,
   plans and buttons (`tvTitle`) at 80% of the size asked for. Tests pump `MaterialApp` without the builder, so their other text is
   the larger 100%.
+  The match screen's live figures (the score, *Need 68*, the batters' runs and the bowler's figures) use `tvScore`:
+  Bold (w700) and 10% under `tvFigure`, as ExtraBold read too thick there (picked 2026-12-18). The score is sized to sit
+  inside its block (about 95 px of 102 on a tall phone) rather than be squeezed into it.
 - The match screen, the home page, player selection, the Daily Challenge, the Transfer Market and the record popup share one look, after TV score cards: bold names, large
   figures in solid or tinted blocks, and wide buttons with their icon on a tile. Its parts are in `lib/tv_style.dart`
   (`tvTitle`, `tvFigure`, `tvMoney`, `TvButton` and so on).
@@ -383,7 +387,7 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   *Captain's* in light type and *Call* in bold gold (green in the light theme), over *T20 Strategy*, all in normal case
   and with no logo (`_BrandHeader` in `lib/lobby_screen.dart`, picked 2026-12-18).
 - A coin-flip animation for the toss, shown whoever wins.
-- During a match a strip at the top in your side's solid colour says *YOU'RE BATTING* (bat) or *YOU'RE BOWLING* (ball),
+- During a match a strip at the top in your side's solid colour says *YOU'RE BATTING* (bat) or *YOU'RE BOWLING* (ball) in Bold,
   with the *Scorecard* button and the match menu, and stays put while the match scrolls (`_RoleBanner` in
   `lib/game_screen.dart`). The score and the heading of the over have the same colour. The row with both team names shows
   only after the result.
@@ -413,8 +417,10 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
     it runs, *Skip to the end of the over*; online, who you are waiting for; in autoplay, *Stop autoplay* (the big ball
     shows only for a wicket). The online clock runs in the heading over the plans, with a thin bar under it, and covers
     nothing. A tap just after the view changes is ignored, so that a double tap can't press the next button.
-  - **Bowling table** (`BowlingTable`): in the room left under the players, the bowlers of the side in the field: a mark
-    for each over bowled, today's figures, and the economy in this phase and those to come, with the lowest of those who
+  - **Bowling table** (`BowlingTable`): in the room left under the players, the bowlers of the side in the field: today's
+    figures as on a scorecard, overs-runs-wickets (*3-22-1*, *1.3-9-0* mid-over, `bowlFigures`), or for one yet to bowl
+    the phase to come that suits him best (`bestPhase`): *Bowl now* (*Best now* for theirs) in your side's colour, or
+    *Mid* or *Death* in grey (picked 2026-12-18). Then the economy in this phase and those to come, with the lowest of those who
     still have overs tinted (30 balls or more there). It lists up to 6 bowlers, *Your bowlers* or *Their bowlers*, on phones
     about 890 high or more. Where they don't all fit it is *Next best*: as many as fit, 2 at least (a 360 × 800 phone),
     without the bowler on the plate above. They are ranked by their record in the phases to come, plus a little for each

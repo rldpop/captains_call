@@ -134,7 +134,7 @@ class ScoreCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       tvFit(_ScoreFigure(
-                          runs: s.runs, wickets: s.wickets, size: size.pick(42, 44, 50), fast: g.autoOn)),
+                          runs: s.runs, wickets: s.wickets, size: size.pick(34, 36, 40), fast: g.autoOn)),
                       const SizedBox(height: 2),
                       // a long team name shrinks by itself, not the score with it
                       tvFit(Text(chase ? '${fmtOvers(s.legal)} overs' : m.teams[m.batTeam],
@@ -205,7 +205,7 @@ class ScoreCard extends StatelessWidget {
   }
 
   TextStyle _small(Pal p) => tvText(size.text(12), p.text, w5, 1.2);
-  TextStyle _large(Pal p) => tvFigure(size.pick(30, 30, 34), p.text, size.pick(31, 32, 37));
+  TextStyle _large(Pal p) => tvScore(size.pick(30, 30, 34), p.text, size.pick(31, 32, 37));
 
   /// "Target 172", "Need 68", "off 48 balls".
   List<Widget> _chase(Pal p, int target, int need, int left) => [
@@ -399,7 +399,7 @@ class _ScoreFigureState extends State<_ScoreFigure> with TickerProviderStateMixi
 
   @override
   Widget build(BuildContext context) {
-    final style = tvFigure(widget.size, Colors.white, widget.size - 4);
+    final style = tvScore(widget.size, Colors.white, widget.size - 4);
     return Semantics(
       label: '${widget.runs} for ${widget.wickets}',
       excludeSemantics: true,
@@ -650,7 +650,7 @@ class PlayersCard extends StatelessWidget {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      tvFit(Text(w.figure, style: tvFigure(size.pick(26, 26, 30), p.text, size.pick(25, 25, 29))),
+                      tvFit(Text(w.figure, style: tvScore(size.pick(26, 26, 30), p.text, size.pick(25, 25, 29))),
                           Alignment.center),
                       SizedBox(height: size.short ? 1 : 2),
                       tvFit(Text(w.count, semanticsLabel: w.countSpoken, style: tvText(size.text(12), p.text, w5, 1.15)),
@@ -808,7 +808,7 @@ class BowlingTable extends StatelessWidget {
         child: LayoutBuilder(builder: (context, c) {
           // three phases on a narrow phone: the columns give the names some room
           final slim = phases.length == 3 && c.maxWidth < 380;
-          final wide = (overs: slim ? 48.0 : 54.0, today: slim ? 46.0 : 50.0, eco: slim ? 44.0 : 63.0);
+          final wide = (figures: slim ? 70.0 : 78.0, eco: slim ? 44.0 : 63.0);
           Widget cell(double width, Widget child, [Color? color]) => Container(
               width: width,
               color: color,
@@ -826,8 +826,7 @@ class BowlingTable extends StatelessWidget {
                     child: tvFit(tvLabel(all ? (mine ? 'Your bowlers' : 'Their bowlers') : 'Next best',
                         tvTitle(size.text(14), p.text, 16))),
                   ),
-                  cell(wide.overs, Text('Overs', style: head)),
-                  cell(wide.today, Text('Today', style: head)),
+                  cell(wide.figures, Text('Figures', style: head)),
                   for (final ph in phases)
                     cell(
                         wide.eco,
@@ -866,13 +865,19 @@ class BowlingTable extends StatelessWidget {
     required List<String> phases,
     required Map<String, String?> best,
     required Color tint,
-    required ({double overs, double today, double eco}) wide,
+    required ({double figures, double eco}) wide,
     required Widget Function(double, Widget, [Color?]) cell,
   }) {
     final p = context.pal, s = g.match!.inn, cap = g.bowlCap, mine = g.userBowling;
     final b = s.bowlStats[n] ?? BowlStat(), done = _done(s, n), pl = g.world.pmap[n];
     final mark = mine ? p.bowlMark : p.batEdge;
     final eco = {for (final ph in phases) ph: _figure(pl == null ? null : bowlPhaseRow(pl, ph).eco, 1)};
+    final bowled = b.balls > 0;
+    // overs-runs-wickets, as on a scorecard; one who hasn't bowled gets the phase to come that suits him best
+    final figures = bowled ? bowlFigures(b) : null;
+    final when = bowled ? null : bestPhase(g, n, phases);
+    final now = when == phases.first;
+    final whenText = when == null ? '' : (now ? (mine ? 'Bowl now' : 'Best now') : phaseShort[when]!);
     final (given, last) = tvName(n);
     // two of a name in one side
     final twice = s.bowl.where((o) => tvName(o).$2 == last).length > 1;
@@ -881,7 +886,10 @@ class BowlingTable extends StatelessWidget {
       label: [
         n,
         '$done of $cap over${cap == 1 ? '' : 's'} bowled',
-        if (b.balls > 0) '${b.wickets} for ${b.runs} today',
+        if (bowled)
+          '${fmtOvers(b.balls)} overs, ${b.runs} runs, ${b.wickets} wicket${b.wickets == 1 ? '' : 's'} today'
+        else
+          now ? 'yet to bowl, best now' : 'yet to bowl, best in the ${phaseLabel[when]}',
         for (final ph in phases) '${phaseLabel[ph]} economy ${eco[ph]}',
       ].join(', '),
       excludeSemantics: true,
@@ -907,22 +915,11 @@ class BowlingTable extends StatelessWidget {
                   ])),
                 ),
                 cell(
-                  wide.overs,
-                  Row(mainAxisSize: MainAxisSize.min, children: [
-                    for (var i = 0; i < cap; i++)
-                      Container(
-                        width: 9,
-                        height: 5,
-                        margin: const EdgeInsets.symmetric(horizontal: 1),
-                        decoration: BoxDecoration(
-                            color: i < done ? mark : mark.withValues(alpha: .28), borderRadius: BorderRadius.circular(1.5)),
-                      ),
-                  ]),
-                ),
-                cell(
-                    wide.today,
-                    Text(b.balls == 0 ? '–' : '${b.wickets}/${b.runs}',
-                        style: tvText(size.text(14), b.balls == 0 ? p.muted : p.text, w7))),
+                    wide.figures,
+                    figures != null
+                        ? Text(figures, style: tvText(size.text(14), p.text, w7))
+                        : Text(whenText,
+                            style: tvText(size.text(now ? 13 : 12.5), now ? mark : p.muted, now ? w7 : w5))),
                 for (final ph in phases)
                   cell(wide.eco, Text(eco[ph]!, style: tvText(size.text(14), p.text, best[ph] == n ? w8 : w5)),
                       best[ph] == n ? tint : null),
@@ -933,6 +930,19 @@ class BowlingTable extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A bowler's figures as on a scorecard, overs-runs-wickets: "3-22-1", or "1.3-9-0" in the middle of an over.
+String bowlFigures(BowlStat b) => '${b.balls % 6 == 0 ? '${b.balls ~/ 6}' : fmtOvers(b.balls)}-${b.runs}-${b.wickets}';
+
+/// Of [phases] (this one first, then those to come), the one where [n]'s record is best against the pool's
+/// ([World.bowlRating]): when to bring on a bowler who hasn't bowled.
+String bestPhase(GameController g, String n, List<String> phases) {
+  var best = phases.first;
+  for (final ph in phases.skip(1)) {
+    if (g.world.bowlRating(n, ph) > g.world.bowlRating(n, best)) best = ph;
+  }
+  return best;
 }
 
 // ======================= the over =======================

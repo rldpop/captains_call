@@ -331,8 +331,8 @@ class _RoleBanner extends StatelessWidget {
                             maxLines: 1,
                             style: const TextStyle(
                                 fontFamily: figureFont,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
                                 letterSpacing: .3,
                                 color: Colors.white),
                           ),

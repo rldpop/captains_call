@@ -712,7 +712,7 @@ class _ClubFilter {
         .where((n) =>
             (q.isEmpty || n.toLowerCase().contains(q)) &&
             roleOk(w, n, role) &&
-            w.phaseMatches(n, phase) &&
+            w.phaseMatches(n, phase, role: role) &&
             (country == 'all' || w.countryOf(n) == country))
         .toList()
       ..sort((a, b) {

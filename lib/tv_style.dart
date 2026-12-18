@@ -62,6 +62,11 @@ TextStyle _condensed(double size, Color color, double height) =>
 /// A large figure, in the narrower font. [height] is its line's height in pixels.
 TextStyle tvFigure(double size, Color color, double height) => _condensed(size * _figureScale, color, height);
 
+/// The match screen's live figures (the score, the runs needed, the batters' runs and the bowler's figures): as [tvFigure],
+/// 10% smaller and in Bold (picked 2026-12-18, as ExtraBold read too thick there).
+TextStyle tvScore(double size, Color color, double height) =>
+    tvFigure(size * .9, color, height * .9).copyWith(fontWeight: w7);
+
 /// A name in the same font: plans, buttons and titles, in SemiBold (picked 2026-12-18 over ExtraBold).
 TextStyle tvTitle(double size, Color color, double height) =>
     _condensed(size * _capsScale, color, height).copyWith(letterSpacing: .1, fontWeight: FontWeight.w600);

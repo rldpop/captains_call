@@ -1813,7 +1813,7 @@ class GameController extends ChangeNotifier {
     };
   }
 
-  bool phaseMatches(String n, String key) => world.phaseMatches(n, key);
+  bool phaseMatches(String n, String key, {String role = 'all'}) => world.phaseMatches(n, key, role: role);
 
   /// How many players in the pool pass the role chip [key].
   int roleCount(String key) => poolSource.where((n) => roleMatches(n, key)).length;
@@ -1986,7 +1986,7 @@ class GameController extends ChangeNotifier {
       final countryOk = countryFilter == 'all' || world.countryOf(n) == countryFilter;
       return (q.isEmpty || n.toLowerCase().contains(q)) &&
           roleMatches(n, roleFilter) &&
-          phaseMatches(n, phaseFilter) &&
+          phaseMatches(n, phaseFilter, role: roleFilter) &&
           countryOk &&
           !(hideTaken && takenByOpponent(n));
     }).toList();
