@@ -315,27 +315,30 @@ void main() {
       expect(find.bySemanticsLabel(label), findsOneWidget);
     }
     for (final text in [
-      'Target 172', 'They need 68', 'off 48 balls', '8.67', '8.50', '4 middle overs left', //
-      'Partnership 28 (14)', 'Last over   14 runs', 'They batted Balanced'
+      '12.0 overs', 'They need 68 off 48', 'Required run rate 8.50', 'Last over   14 runs', 'They batted Balanced', //
     ]) {
       expect(said(text), findsOneWidget);
     }
+    // the rest is on the scorecard
+    await tester.tap(find.text('Scorecard'));
+    await tester.pumpAndSettle();
+    expect(find.text('Target 172 · Run rate 8.67 · Partnership 28 (14)'), findsOneWidget);
     await leave(tester, g);
   });
 
-  testWidgets('batting first, the overs are under the runs and the balls left in the block', (tester) async {
+  testWidgets('batting first, the overs, the run rate and the balls left', (tester) async {
     final g = start(bat: true);
     g.match!.inn
       ..runs = 41
       ..legal = 28;
     await show(tester, g);
-    for (final text in ['4.4 overs', 'First innings', '92', 'balls left']) {
-      expect(find.descendant(of: find.byType(ScoreCard), matching: find.text(text)), findsOneWidget);
+    for (final text in ['4.4 overs', 'Run rate 8.79', '92 balls left']) {
+      expect(find.descendant(of: find.byType(ScoreCard), matching: said(text)), findsOneWidget);
     }
     await leave(tester, g);
   });
 
-  testWidgets('their bowlers: everyone on a tall phone, the best two on a smaller one, none without room',
+  testWidgets('their bowlers: everyone on a tall phone, the best three on a smaller one, none without room',
       (tester) async {
     {
       final g = chase(bat: true);
@@ -355,7 +358,7 @@ void main() {
       for (final (height, all, rows) in [
         (936.0, true, pool.length.clamp(0, BowlingTable.most)),
         (871.0, true, pool.length.clamp(0, BowlingTable.most)),
-        (756.0, false, 2),
+        (756.0, false, 3),
         (696.0, false, 0),
         (936.0, true, pool.length.clamp(0, BowlingTable.most)),
       ]) {
@@ -365,8 +368,8 @@ void main() {
         expect(said('Their bowlers'), all ? findsOneWidget : findsNothing, reason: '$height');
         expect(s.bowl.where((n) => row(n).evaluate().isNotEmpty), hasLength(rows), reason: '$height');
         if (all) expect(row(done), findsOneWidget);
-        if (rows == 2) {
-          for (final n in next.take(2)) {
+        if (!all) {
+          for (final n in next.take(rows)) {
             expect(row(n), findsOneWidget);
           }
         }

@@ -154,10 +154,22 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
           ],
         );
 
+    final (standRuns, standBalls) = partnership(s);
     final border = TableBorder(horizontalInside: BorderSide(color: p.line.withOpacity(.6)), bottom: BorderSide(color: p.line));
     return [
       Text('${team.split(',')[0]} ${s.runs}/${s.wickets} (${fmtOvers(s.legal)} ov)${live ? '' : ' · innings complete'}',
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+      if (s.legal > 0)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+              [
+                if (s.target != null) 'Target ${s.target}',
+                'Run rate ${(s.runs * 6 / s.legal).toStringAsFixed(2)}',
+                if (live && s.wickets < 10) 'Partnership $standRuns ($standBalls)',
+              ].join(' · '),
+              style: TextStyle(fontSize: 13, color: p.muted)),
+        ),
       const SizedBox(height: 8),
       Table(
         border: border,

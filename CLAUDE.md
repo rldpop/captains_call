@@ -349,8 +349,7 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   plans and buttons (`tvTitle`) at 80% of the size asked for. Tests pump `MaterialApp` without the builder, so their other text is
   the larger 100%.
   The match screen's live figures (the score, *Need 68*, the batters' runs and the bowler's figures) use `tvScore`:
-  Bold (w700) and 10% under `tvFigure`, as ExtraBold read too thick there (picked 2026-12-18). The score is sized to sit
-  inside its block (about 95 px of 102 on a tall phone) rather than be squeezed into it.
+  Bold (w700) and 10% under `tvFigure`, as ExtraBold read too thick there (picked 2026-12-18).
 - The match screen, the home page, player selection, the Daily Challenge, the Transfer Market and the record popup share one look, after TV score cards: bold names, large
   figures in solid or tinted blocks, and wide buttons with their icon on a tile. Its parts are in `lib/tv_style.dart`
   (`tvTitle`, `tvFigure`, `tvMoney`, `TvButton` and so on).
@@ -389,18 +388,19 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
 - A coin-flip animation for the toss, shown whoever wins.
 - During a match a strip at the top in your side's solid colour says *YOU'RE BATTING* (bat) or *YOU'RE BOWLING* (ball) in Bold,
   with the *Scorecard* button and the match menu, and stays put while the match scrolls (`_RoleBanner` in
-  `lib/game_screen.dart`). The score and the heading of the over have the same colour. The row with both team names shows
+  `lib/game_screen.dart`). The heading of the over has the same colour. The row with both team names shows
   only after the result.
 - The match screen fits without scrolling on phones from 360 × 740 up, also with a three-button bar at the bottom.
   Keep it that way: `test/play_screen_test.dart` checks it. `PlaySize` picks one of four sizes of text and rows from the
   phone's height. The tallest case is batting in a chase with a tail-ender in, when Shield tail adds a row of plan
   cards.
 - What the match screen shows while an innings is on is in `lib/play_widgets.dart`:
-  - **Score card** (`ScoreCard`): the score in white on your side's colour, with the overs; the run rate (and the
-    required one) in columns; and a tinted block with *Target 172, Need 68, off 48 balls* in a chase or
-    *First innings, 48 balls left*. Below is the phase track (`_PhaseTrack`, picked 2026-12-18 over a bar for every over): a block for
-    each phase, as wide as its overs, with the score made in it (*PP 53/1*, *Middle 51/2*) under a mark for every over, lime
-    for the current one. Then the partnership and *4 middle overs left*. It shows no par or projected score.
+  - **Score card** (`ScoreCard`, picked 2026-12-18 as the one before was too crowded): plain text with no blocks, so the
+    score is the one big figure. On the left the score with *12.0 overs* under it; on the right a small *RR 8.67* over
+    *48 balls left* or, in a chase, *Need 68 off 48* over a small *RRR 8.50*. Below is the phase track (`_PhaseTrack`): a
+    smooth bar for each phase, as wide as its overs, with its score in plain text under it (*PP 53/1*, *Middle 51/2*).
+    Finished phases have your side's colour; the current one is lime and fills ball by ball. The target, the partnership
+    and a chase's run rate are on the scorecard page. It shows no par or projected score.
   - **Players card** (`PlayersCard`): the two batters in a table, as on a TV score card (picked 2026-12-18 over name
     plates): *V Kohli* (`tvShortName`; full names if the two would read the same), runs, balls, 4s and 6s in one colour,
     without SR or Avg. A small lime bat after the name, which is SemiBold, marks who is on strike. Neither row moves when the
@@ -421,9 +421,9 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   - **Bowling table** (`BowlingTable`): in the room left under the players, the bowlers of the side in the field, named as
     in the tables above (*J Bumrah*): today's figures as on a scorecard, overs-runs-wickets (*3-22-1*, *1.3-9-0* mid-over, `bowlFigures`), or for one yet to bowl
     the phase to come that suits him best (`bestPhase`): *Bowl now* (*Best now* for theirs) in your side's colour, or
-    *Mid* or *Death* in grey (picked 2026-12-18). Then the economy in this phase and those to come, with the lowest of those who
-    still have overs tinted (30 balls or more there). When you bat it lists up to 6, *Their bowlers*, on phones
-    about 880 high or more. Where they don't all fit it is *Next best*: as many as fit, 2 at least (a 360 × 800 phone),
+    *Mid* or *Death* in grey (picked 2026-12-18). Then the economy in this phase and those to come, all in
+    the same plain text: never highlight one (asked for 2026-12-18). When you bat it lists up to 6, *Their bowlers*, on phones
+    about 880 high or more. Where they don't all fit it is *Next best*: as many as fit, 2 at least (3 on a 360 × 800 phone),
     without the bowler in the table above. They are ranked by their record in the phases to come, plus a little for each
     over left (`nextBest`). With no room for 2 (360 × 740, or Shield tail's row on a small phone) there is none. The largest text
     size (`PlaySize.tall`) starts at 936, where the whole table still fits. Never list earlier overs ball by ball here.

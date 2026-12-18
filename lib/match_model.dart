@@ -140,3 +140,21 @@ class MatchState {
   int get batTeam => innings == 1 ? firstBat : 1 - firstBat;
   bool get inningsOver => inn.isOver || inn.legal >= maxOvers * 6;
 }
+
+/// The current stand: runs and legal balls since the last wicket, read from the fall of wickets
+/// ("54-2 (Name, 7.3 ov)") so it is right after a reconnect too.
+(int runs, int balls) partnership(Innings s) {
+  var runs = s.runs, balls = s.legal;
+  if (s.fow.isNotEmpty) {
+    final f = s.fow.last;
+    final r = int.tryParse(f.split('-').first.trim());
+    final at = f.lastIndexOf(', '), end = f.lastIndexOf(' ov)');
+    if (r != null && at > 0 && end > at) {
+      final parts = f.substring(at + 2, end).split('.');
+      final ov = int.tryParse(parts[0]) ?? 0, b = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
+      runs = s.runs - r;
+      balls = s.legal - (ov * 6 + b);
+    }
+  }
+  return (runs, balls);
+}

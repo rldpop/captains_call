@@ -174,8 +174,8 @@ final _topics = [
     'A player who loses connection for a minute forfeits the match.',
   ]),
   const _Topic('💡', 'Tips', [
-    'In a match, the blocks under the score show the runs and wickets of each phase, with a mark for every over. The '
-        'small bat marks the batter on strike. Tap a player in the two tables for their full record.',
+    'In a match, the bars under the score show the runs and wickets of each phase, and the bar of the current one fills '
+        'as it goes. The small bat marks the batter on strike. Tap a player in the two tables for their full record.',
     'When you bowl, the bowler who bowled the over before last is picked for you while he has overs left. If your '
         'phone has room, tap a name under him to bring on someone else, or hold it for his record. Change bowler shows '
         'everyone who can bowl the over.',
@@ -184,7 +184,8 @@ final _topics = [
     'Skip shows the rest of an over at once. It still stops at a wicket when you have a choice to make.',
     'Against the System, Auto plays the rest of the innings for you and picks every plan and bowler. It asks first, '
         'and Stop autoplay lets you take over again.',
-    'Tap Scorecard at the top of the match screen for the full scorecard. ⋮ starts a new match (or leaves an online one).',
+    'Tap Scorecard at the top of the match screen for the full scorecard, with the target and the partnership. ⋮ starts '
+        'a new match (or leaves an online one).',
   ]),
 ];
 

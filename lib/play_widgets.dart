@@ -93,9 +93,10 @@ Widget sideIcon({required bool bowling, required Color color, required Color on,
 
 // ======================= the score =======================
 
-/// The score on your side's colour, the rates in columns, and what the chase needs (or the balls left) in a tinted
-/// block; then the overs and the score of each phase, and the partnership. It sits right under the role banner, and the
-/// two read as one card.
+/// The score with the overs under it and, at the other end, the run rate and the balls left or, in a chase, what is needed
+/// and the required rate; then the phases. Plain text with no blocks, so that the score is what stands out (picked
+/// 2026-12-18). It sits right under the role banner, and the two read as one card. The target, the partnership and a
+/// chase's run rate are on the scorecard.
 class ScoreCard extends StatelessWidget {
   final GameController g;
   final PlaySize size;
@@ -103,14 +104,18 @@ class ScoreCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal, k = largeText(context), tall = size == PlaySize.tall;
+    final p = context.pal;
     final m = g.match!, s = m.inn, bowling = g.userBowling;
     final chase = s.target != null;
     final need = chase ? math.max(0, s.target! - s.runs) : 0, left = m.maxOvers * 6 - s.legal;
-    final rates = [
-      ('RR', s.legal > 0 ? (s.runs * 6 / s.legal).toStringAsFixed(2) : '0.00'),
-      if (chase) ('RRR', left > 0 && need > 0 ? (need * 6 / left).toStringAsFixed(2) : '—'),
-    ];
+    final small = tvText(size.text(14), p.muted, w5, 1.2);
+    final (label, value) = chase
+        ? ('RRR', left > 0 && need > 0 ? (need * 6 / left).toStringAsFixed(2) : '—')
+        : ('RR', s.legal > 0 ? (s.runs * 6 / s.legal).toStringAsFixed(2) : '—');
+    final rate = Text.rich(TextSpan(children: [
+      TextSpan(text: '$label ', semanticsLabel: chase ? 'Required run rate ' : 'Run rate ', style: small),
+      TextSpan(text: value, style: tvText(size.text(17), p.text, w7, 1.2)),
+    ]));
     return Material(
       color: p.panel,
       clipBehavior: Clip.antiAlias,
@@ -119,81 +124,41 @@ class ScoreCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            height: size.pick(66, 69, 80) * k,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  width: tall ? 122 : 118,
-                  color: bowling ? p.bowlSolid : p.batSolid,
-                  padding: const EdgeInsets.only(left: 12, right: 8, bottom: 3),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      tvFit(_ScoreFigure(
-                          runs: s.runs, wickets: s.wickets, size: size.pick(34, 36, 40), fast: g.autoOn)),
-                      const SizedBox(height: 2),
-                      tvFit(Text('${fmtOvers(s.legal)} overs',
-                          style: tvText(size.text(13), Colors.white, w5, 1.2))),
-                    ],
-                  ),
-                ),
-                // the rates share what is left between the two blocks: little on a narrow phone
-                Expanded(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      for (final (label, rate) in rates)
-                        Flexible(
-                          child: Container(
-                            width: tall ? 50 : 47,
-                            padding: const EdgeInsets.symmetric(horizontal: 2.5),
-                            child: MergeSemantics(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  tvFit(
-                                      Text(label,
-                                          semanticsLabel: label == 'RR' ? 'Run rate' : 'Required run rate',
-                                          style: tvText(size.text(12), p.muted, w5, 1.15)),
-                                      Alignment.center),
-                                  const SizedBox(height: 3),
-                                  tvFit(Text(rate, style: tvText(size.text(17), p.text, w7, 1.15)), Alignment.center),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                Container(
-                  width: 112,
-                  color: bowling ? p.bowlFill : p.batFill,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: MergeSemantics(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        for (final line in chase ? _chase(p, s.target!, need, left) : _first(p, left))
-                          tvFit(line, Alignment.center),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: 12, vertical: size.pick(5, 7, 10)),
+            padding: EdgeInsets.fromLTRB(12, size.pick(8, 10, 13), 12, size.pick(8, 10, 12)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                _Ends(
+                  align: CrossAxisAlignment.end,
+                  left: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _ScoreFigure(runs: s.runs, wickets: s.wickets, size: size.pick(42, 44, 50), fast: g.autoOn),
+                      SizedBox(height: size.pick(4, 6, 7)),
+                      Text('${fmtOvers(s.legal)} overs', style: tvText(size.text(17), p.text, FontWeight.w600, 1.2)),
+                    ],
+                  ),
+                  right: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      if (chase)
+                        need == 0
+                            ? Text('Target reached', style: tvText(size.text(15), p.text, w7))
+                            : Text.rich(TextSpan(children: [
+                                TextSpan(text: bowling ? 'They need ' : 'Need ', style: tvText(size.text(15), p.text, w7)),
+                                TextSpan(text: '$need', style: tvScore(size.pick(35, 36, 40), p.text, size.pick(37, 39, 44))),
+                                TextSpan(text: ' off $left', style: small),
+                              ]))
+                      else
+                        rate,
+                      SizedBox(height: size.pick(2, 3, 4)),
+                      chase ? rate : Text('$left ball${left == 1 ? '' : 's'} left', style: small),
+                    ],
+                  ),
+                ),
+                SizedBox(height: size.pick(8, 11, 14)),
                 _PhaseTrack(m, size, bowling: bowling),
-                SizedBox(height: size.pick(3, 4, 6)),
-                _standLine(p, m),
               ],
             ),
           ),
@@ -201,70 +166,10 @@ class ScoreCard extends StatelessWidget {
       ),
     );
   }
-
-  TextStyle _small(Pal p) => tvText(size.text(12), p.text, w5, 1.2);
-  TextStyle _large(Pal p) => tvScore(size.pick(30, 30, 34), p.text, size.pick(31, 32, 37));
-
-  /// "Target 172", "Need 68", "off 48 balls".
-  List<Widget> _chase(Pal p, int target, int need, int left) => [
-        Text('Target $target', style: _small(p)),
-        need == 0
-            ? Text('Target reached', style: tvText(size.text(15), p.text, w7))
-            : Text.rich(TextSpan(children: [
-                TextSpan(text: g.userBowling ? 'They need ' : 'Need ', style: tvText(size.text(14), p.text, w7)),
-                TextSpan(text: '$need', style: _large(p)),
-              ])),
-        Text('off $left ball${left == 1 ? '' : 's'}', style: _small(p)),
-      ];
-
-  /// "First innings", "48", "balls left".
-  List<Widget> _first(Pal p, int left) => [
-        Text('First innings', style: _small(p)),
-        Text('$left', style: _large(p)),
-        Text('ball${left == 1 ? '' : 's'} left', style: _small(p)),
-      ];
-
-  /// "Partnership 28 (14)" and "4 middle overs left".
-  Widget _standLine(Pal p, MatchState m) {
-    final small = tvText(size.text(13), p.muted, w5, 1.2);
-    final now = math.min(m.maxOvers - 1, m.inn.overHistory.length), phase = phaseOf(now, m.maxOvers);
-    var left = 1; // the over about to be bowled
-    while (now + left < m.maxOvers && phaseOf(now + left, m.maxOvers) == phase) {
-      left++;
-    }
-    final (runs, balls) = _partnership(m.inn);
-    return _Ends(
-      left: Text.rich(TextSpan(children: [
-        TextSpan(text: 'Partnership ', style: small),
-        TextSpan(text: '$runs', style: tvText(size.text(14), p.text, w7, 1.2)),
-        TextSpan(text: ' ($balls)', style: small),
-      ])),
-      right: Text('$left $phase over${left == 1 ? '' : 's'} left', style: small),
-    );
-  }
 }
 
-/// The current stand: runs and legal balls since the last wicket, read from the fall of wickets
-/// ("54-2 (Name, 7.3 ov)") so it is right after a reconnect too.
-(int runs, int balls) _partnership(Innings s) {
-  var runs = s.runs, balls = s.legal;
-  if (s.fow.isNotEmpty) {
-    final f = s.fow.last;
-    final r = int.tryParse(f.split('-').first.trim());
-    final at = f.lastIndexOf(', '), end = f.lastIndexOf(' ov)');
-    if (r != null && at > 0 && end > at) {
-      final parts = f.substring(at + 2, end).split('.');
-      final ov = int.tryParse(parts[0]) ?? 0, b = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
-      runs = s.runs - r;
-      balls = s.legal - (ov * 6 + b);
-    }
-  }
-  return (runs, balls);
-}
-
-/// The innings phase by phase: a block for each, as wide as its overs, with the score made in it. On top of it is a mark
-/// for every over: your side's colour once bowled, lime for the one being bowled (or about to be), flat for those to
-/// come. The phase that is on has a lime outline.
+/// The innings phase by phase: a bar for each, as wide as its overs, with the score made in it underneath. A finished
+/// phase has your side's colour; the one that is on is lime and fills ball by ball.
 class _PhaseTrack extends StatelessWidget {
   final MatchState m;
   final PlaySize size;
@@ -298,45 +203,31 @@ class _PhaseTrack extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(
-              height: size.pick(5, 6, 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (j, i) in overs[ph]!.indexed)
-                    Expanded(
-                      child: Container(
-                        margin: EdgeInsets.only(left: j == 0 ? 0 : 1.5),
-                        decoration: BoxDecoration(
-                          color: i < done
-                              ? (bowling ? p.bowlEdge : p.batEdge)
-                              : i == now
-                                  ? p.lime
-                                  : p.line,
-                          borderRadius: BorderRadius.circular(1.5),
-                        ),
-                      ),
-                    ),
-                ],
+            ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: SizedBox(
+                height: size.pick(5, 5, 6),
+                child: ColoredBox(
+                  color: p.line,
+                  child: FractionallySizedBox(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: on
+                        ? ((s.legal / 6 - overs[ph]!.first) / overs[ph]!.length).clamp(0.0, 1.0)
+                        : started ? 1 : 0,
+                    child: ColoredBox(color: on ? p.lime : (bowling ? p.bowlEdge : p.batEdge)),
+                  ),
+                ),
               ),
             ),
-            const SizedBox(height: 2),
-            Container(
-              height: size.pick(17, 18, 22) * k,
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              decoration: BoxDecoration(
-                color: p.panel2,
-                borderRadius: BorderRadius.circular(4),
-                border: on ? Border.all(color: p.lime) : null,
-              ),
-              child: tvFit(
-                  Text.rich(TextSpan(children: [
-                    TextSpan(
-                        text: ph == 'middle' ? 'Middle' : phaseShort[ph], style: tvText(size.text(12), p.muted, w5, 1.15)),
-                    if (started)
-                      TextSpan(text: '  $runs/$wickets', style: tvText(size.text(13), p.text, w7, 1.15)),
-                  ])),
-                  Alignment.center),
+            const SizedBox(height: 4),
+            SizedBox(
+              height: 17 * k,
+              child: tvFit(Text.rich(TextSpan(children: [
+                TextSpan(
+                    text: ph == 'middle' ? 'Middle' : phaseShort[ph],
+                    style: tvText(size.text(13), on ? p.lime : p.muted, w5, 1.15)),
+                if (started) TextSpan(text: '  $runs/$wickets', style: tvText(size.text(14), p.text, w7, 1.15)),
+              ]))),
             ),
           ],
         ),
@@ -354,7 +245,7 @@ class _PhaseTrack extends StatelessWidget {
   }
 }
 
-/// The big runs/wickets figure, white on your side's colour. Runs count up to a new total instead of jumping to it, and when a
+/// The big runs/wickets figure. Runs count up to a new total instead of jumping to it, and when a
 /// wicket falls the wickets figure swells and flashes red, then settles. A lower total (the second
 /// innings starting), autoplay ([fast]) and reduced animations show the new score at once.
 class _ScoreFigure extends StatefulWidget {
@@ -409,7 +300,7 @@ class _ScoreFigureState extends State<_ScoreFigure> with TickerProviderStateMixi
 
   @override
   Widget build(BuildContext context) {
-    final style = tvScore(widget.size, Colors.white, widget.size - 4);
+    final style = tvScore(widget.size, context.pal.text, widget.size - 4);
     return Semantics(
       label: '${widget.runs} for ${widget.wickets}',
       excludeSemantics: true,
@@ -420,7 +311,7 @@ class _ScoreFigureState extends State<_ScoreFigure> with TickerProviderStateMixi
           final pulsing = _pulse.isAnimating;
           // swell fast over the first quarter, then ease back; the red fades out over the whole pulse
           final scale = !pulsing ? 1.0 : (t < .25 ? 1 + .4 * Curves.easeOut.transform(t / .25) : 1 + .4 * (1 - Curves.easeInOut.transform((t - .25) / .75)));
-          final color = pulsing ? Color.lerp(const Color(0xFFFFB0B4), Colors.white, Curves.easeIn.transform(t)) : Colors.white;
+          final color = pulsing ? Color.lerp(context.pal.red, context.pal.text, Curves.easeIn.transform(t)) : context.pal.text;
           return Row(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -781,7 +672,7 @@ class _BowlingTableState extends State<BowlingTable> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal, k = largeText(context), s = g.match!.inn, mine = g.userBowling;
+    final p = context.pal, k = largeText(context), mine = g.userBowling;
     final rowsRoom = (widget.room - BowlingTable._gap(size)) / k - BowlingTable._head(size);
     final fits = rowsRoom ~/ (mine ? BowlingTable._tapRow.least : BowlingTable._row(size));
     final everyone = BowlingTable.everyone(g), all = !mine && fits >= everyone.length;
@@ -798,7 +689,6 @@ class _BowlingTableState extends State<BowlingTable> {
     final open = mine && !g.busy && !g.autoOn;
     const order = ['powerplay', 'middle', 'death'];
     final phases = order.sublist(order.indexOf(g.curPhase));
-    final best = {for (final ph in phases) ph: _best(s, {...everyone, ...names}, ph)};
     final tint = mine ? p.bowlFill : p.batFill;
     final head = tvText(size.text(12), p.text, w5, 1.15);
     return Padding(
@@ -811,9 +701,8 @@ class _BowlingTableState extends State<BowlingTable> {
           // three phases on a narrow phone: the columns give the names some room
           final slim = phases.length == 3 && c.maxWidth < 380;
           final wide = (figures: slim ? 70.0 : 78.0, eco: slim ? 44.0 : 63.0);
-          Widget cell(double width, Widget child, [Color? color]) => Container(
+          Widget cell(double width, Widget child) => Container(
               width: width,
-              color: color,
               padding: const EdgeInsets.symmetric(horizontal: 2),
               child: tvFit(child, Alignment.center));
           return Column(
@@ -839,25 +728,12 @@ class _BowlingTableState extends State<BowlingTable> {
                 ]),
               ),
               for (final (i, n) in names.indexed)
-                _bowler(context, n, height: row, open: open, first: i == 0, phases: phases, best: best, tint: tint, wide: wide, cell: cell),
+                _bowler(context, n, height: row, open: open, first: i == 0, phases: phases, wide: wide, cell: cell),
             ],
           );
         }),
       ),
     );
-  }
-
-  /// Who of [names] has the lowest economy in [phase] and still has overs: over 30 balls there at least, so that a lucky
-  /// over or two doesn't count.
-  String? _best(Innings s, Iterable<String> names, String phase) {
-    double eco(String n) => g.world.pmap[n]!.phase(phase).economy;
-    String? best;
-    for (final n in names) {
-      final pl = g.world.pmap[n];
-      if (pl == null || BowlingTable._done(s, n) >= g.bowlCap || pl.phase(phase).bowlBalls < 30) continue;
-      if (best == null || eco(n) < eco(best)) best = n;
-    }
-    return best;
   }
 
   Widget _bowler(
@@ -867,10 +743,8 @@ class _BowlingTableState extends State<BowlingTable> {
     required bool open,
     required bool first,
     required List<String> phases,
-    required Map<String, String?> best,
-    required Color tint,
     required ({double figures, double eco}) wide,
-    required Widget Function(double, Widget, [Color?]) cell,
+    required Widget Function(double, Widget) cell,
   }) {
     final p = context.pal, s = g.match!.inn, cap = g.bowlCap, mine = g.userBowling;
     final b = s.bowlStats[n] ?? BowlStat(), done = BowlingTable._done(s, n), pl = g.world.pmap[n];
@@ -938,8 +812,7 @@ class _BowlingTableState extends State<BowlingTable> {
                         : Text(whenText,
                             style: tvText(size.text(now ? 13 : 12.5), now ? mark : p.muted, now ? w7 : w5))),
                 for (final ph in phases)
-                  cell(wide.eco, Text(eco[ph]!, style: tvText(size.text(14), p.text, best[ph] == n ? w8 : w5)),
-                      best[ph] == n ? tint : null),
+                  cell(wide.eco, Text(eco[ph]!, style: tvText(size.text(14), p.text))),
               ],
             ),
           ),
