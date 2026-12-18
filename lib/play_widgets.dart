@@ -347,6 +347,20 @@ List<String> atCrease(Innings s) {
   return s.used.indexOf(s.striker) <= s.used.indexOf(s.non) ? [s.striker, s.non] : [s.non, s.striker];
 }
 
+/// The batter marked as on strike. While an over runs it is the one who faced the newest ball, so that the marks move
+/// only as the next ball comes and a single never looks like the other batter's; otherwise the one to face next.
+String strikerShown(GameController g) {
+  final s = g.match!.inn, e = g.shownBalls.lastOrNull;
+  final faced = g.midOver && e != null && !e.wicket && (e.batter == s.striker || e.batter == s.non);
+  return faced ? e.batter : s.striker;
+}
+
+/// The two batters as *V Kohli*, or by their full names if those would read the same.
+List<String> _pairNames(List<String> at) {
+  final short = [for (final n in at) tvShortName(n)];
+  return short.toSet().length < short.length ? at : short;
+}
+
 String _figure(double? v, int decimals) => v == null || !v.isFinite || v <= 0 ? '—' : v.toStringAsFixed(decimals);
 
 /// The two batters in a table of today's runs, balls, fours and sixes, as on a TV score card, with a small bat after the
@@ -409,9 +423,7 @@ class PlayersCard extends StatelessWidget {
       );
 
   Widget _batters(BuildContext context, Innings s) {
-    final p = context.pal, at = atCrease(s);
-    final short = [for (final n in at) tvShortName(n)];
-    final same = short.toSet().length < short.length; // two who share it keep their full names
+    final p = context.pal, at = atCrease(s), names = _pairNames(at);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -419,7 +431,7 @@ class PlayersCard extends StatelessWidget {
             (style) => [for (final h in const ['R', 'B', '4s', '6s']) Text(h, style: style)]),
         for (final (i, n) in at.indexed) ...[
           if (i > 0) Container(height: 1, color: p.line),
-          SizedBox(height: _row(context), child: _batter(context, s, n, same ? n : short[i])),
+          SizedBox(height: _row(context), child: _batter(context, s, n, names[i])),
         ],
       ],
     );
@@ -501,7 +513,7 @@ class PlayersCard extends StatelessWidget {
 
   Widget _batter(BuildContext context, Innings s, String n, String shown) {
     final p = context.pal, b = s.batStats[n] ?? BatStat(), known = g.world.pmap[n] != null;
-    final strike = n == s.striker && !b.out;
+    final strike = n == strikerShown(g) && !b.out;
     return MergeSemantics(
       key: plateKey(n),
       child: Semantics(
@@ -1022,10 +1034,11 @@ class _OverStrip extends StatelessWidget {
     );
   }
 
-  /// What came of the newest ball: a four, a six and a wicket in large type, the rest smaller and quieter.
+  /// What came of the newest ball: a four, a six and a wicket in large type, the rest smaller and quieter. Under it the
+  /// two batters, with who faced it marked ([_pair]), or after a wicket the one who is out.
   Widget _what(BuildContext context, List<BallEvent> balls) {
     final p = context.pal, e = balls.last;
-    final facing = '${g.bowlerNow ?? ''} to ${e.batter}';
+    final facing = e.batter;
     final (what, who, note) = switch (e.outcome) {
       'wicket' => ('OUT', _score(e.batter), e.how),
       'wide' => ('Wide', facing, 'Extra run'),
@@ -1038,6 +1051,7 @@ class _OverStrip extends StatelessWidget {
     };
     final event = e.wicket || e.runs == 4 || e.runs == 6;
     final line = size.text(46);
+    final at = atCrease(g.match!.inn);
     return Semantics(
       liveRegion: true,
       label: [what, who, if (note.isNotEmpty) note].join('. '),
@@ -1053,11 +1067,65 @@ class _OverStrip extends StatelessWidget {
                     style: tvTitle(size.text(event ? 46 : 32), e.wicket ? p.red : (event ? p.text : p.muted), line)),
               ),
             ),
-            Text(who, style: tvText(size.text(15), p.text, w7, 1.35)),
+            SizedBox(
+              height: size.text(15) * 1.35 * largeText(context) + 5,
+              child: !e.wicket && at.contains(e.batter)
+                  ? _pair(context, at, e.batter)
+                  : Text(who, style: tvText(size.text(15), p.text, w7, 1.35)),
+            ),
             Text(note, style: tvText(size.text(14), p.muted, w5, 1.3)), // an empty line keeps the others in place
           ],
         ),
         Alignment.center,
+      ),
+    );
+  }
+
+  /// The two batters in the order of their table, the one who [faced] the ball in bold over a short lime line. The line
+  /// slides across when the strike has changed.
+  Widget _pair(BuildContext context, List<String> at, String faced) {
+    final p = context.pal, names = _pairNames(at), first = at.first == faced;
+    return SizedBox(
+      width: size.pick(290, 300, 330),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Row(children: [
+              for (final (i, n) in at.indexed)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: tvFit(
+                      Text(names[i],
+                          style: n == faced
+                              ? tvText(size.text(15), p.text, w7, 1.35)
+                              : tvText(size.text(15), p.muted, w5, 1.35)),
+                      Alignment.center,
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+          const SizedBox(height: 2),
+          AnimatedAlign(
+            key: strikeLine,
+            alignment: Alignment(first ? -1 : 1, 0),
+            duration: AppSettings.calm(context) ? Duration.zero : const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+            child: FractionallySizedBox(
+              widthFactor: .5,
+              child: Center(
+                heightFactor: 1,
+                child: Container(
+                  width: 56,
+                  height: 3,
+                  decoration: BoxDecoration(color: p.lime, borderRadius: BorderRadius.circular(2)),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1068,6 +1136,9 @@ class _OverStrip extends StatelessWidget {
     return b == null ? batter : '$batter ${b.runs} (${b.balls})';
   }
 }
+
+/// The line under the batter who faced the newest ball, so that a test can find it.
+const strikeLine = ValueKey('strike line');
 
 /// A ball of the over still to be bowled: an empty dashed ring.
 class _DashedRing extends CustomPainter {

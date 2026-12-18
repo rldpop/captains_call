@@ -242,6 +242,47 @@ void main() {
     await leave(tester, g);
   });
 
+  testWidgets('under the ball, a line marks the batter who faced it, and moves only with the next ball', (tester) async {
+    final g = chase(bat: true);
+    final s = g.match!.inn;
+    final a = s.striker, b = s.non;
+    await show(tester, g);
+    startOver(g);
+    bool bat(String n) => find.descendant(of: plate(n), matching: find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'on strike')).evaluate().isNotEmpty;
+    double line() => tester
+        .getCenter(find.descendant(of: find.byKey(strikeLine), matching: find.byType(Container)))
+        .dx;
+    Future<void> bowl(BallEvent e) async {
+      g.shownBalls = [...g.shownBalls, e];
+      g.notifyListeners();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    await bowl(ball('four', '4', 4, a));
+    final his = line();
+    expect(his < 180, atCrease(s).first == a, reason: 'the names are in the order of the table');
+    expect(find.textContaining('${g.bowlerNow} to '), findsNothing, reason: 'the bowler is in his table');
+
+    s.swap(); // a single: b faces next
+    await bowl(ball('one', '1', 1, a));
+    expect(line(), his, reason: 'the run is a’s');
+    expect((bat(a), bat(b)), (true, false), reason: 'the table agrees with the line');
+
+    await bowl(ball('dot', '·', 0, b));
+    expect(line(), closeTo(360 - his, 1));
+    expect((bat(a), bat(b)), (false, true));
+
+    await bowl(ball('wicket', 'W', 0, b));
+    expect(find.byKey(strikeLine), findsNothing, reason: 'who is out, with his score');
+
+    g.match!.pending = null;
+    g.notifyListeners();
+    await tester.pump();
+    expect((bat(a), bat(b)), (false, true), reason: 'between overs, the one to face next');
+    await leave(tester, g);
+  });
+
   testWidgets('the bowler shows overs, runs and wickets, and the overs he has left', (tester) async {
     for (final bat in [true, false]) {
       final g = chase(bat: bat);

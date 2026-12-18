@@ -404,7 +404,8 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   - **Players card** (`PlayersCard`): the two batters in a table, as on a TV score card (picked 2026-12-18 over name
     plates): *V Kohli* (`tvShortName`; full names if the two would read the same), runs, balls, 4s and 6s in one colour,
     without SR or Avg. A small lime bat after the name, which is SemiBold, marks who is on strike. Neither row moves when the
-    strike changes (`atCrease`). The bowler has a table like it: his overs, runs and wickets (*3*, *12*, *3*), lined up
+    strike changes (`atCrease`). While an over runs, the bat and the line in the panel stay with the batter who faced the
+    newest ball and move as the next one comes (`strikerShown`), so a single never looks like the other batter's. The bowler has a table like it: his overs, runs and wickets (*3*, *12*, *3*), lined up
     under the batters' R, B and 4s, and a small ball after his name, without Eco or SR. A tap on a row opens the player's record, the only place here with the T20I
     figures of those three. When bowling, a row under him says *1 over left* and has *Change bowler*.
   - **Panel** (`PlayPanel`): one height in every view, so the cards above never move. At its top is the **over strip**
@@ -412,7 +413,9 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
     overs it has the last over's balls on one row, under its runs and the plan the other side used (*Last over 14
     RUNS*, *They bowled ATTACK*), in a band of your side's colour. While an over runs, the other side's plan shows there from the first ball (*They bowl
     Attack*, `oppPlan` in `lib/controller.dart`), as both have chosen by then, and the newest ball is the big one in the row, with *FOUR*, *SIX* or
-    *OUT* right below it (dots and singles smaller and grey), the two players and how he got out. With wides or
+    *OUT* right below it (dots and singles smaller and grey). Under that are the two batters, in the order of their
+    table and without the bowler: the one who faced the ball in bold over a short lime line, which slides across when the
+    strike changes (`_pair`, picked 2026-12-18). After a wicket it is the batter's score and how he got out. With wides or
     no-balls the balls shrink just enough to stay on the row.
   - Below the strip: before an over, the plan cards with *Bat over 13* or *Bowl over 13* and a small *Auto* button (not online); while
     it runs, *Skip to the end of the over*; online, who you are waiting for; in autoplay, *Stop autoplay* (the big ball
