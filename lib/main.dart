@@ -53,6 +53,7 @@ Future<void> main() async {
       World(featured.isEmpty ? modern : Dataset(modern.players, featured, modern.leaguePar), prices: tourPrices);
   final theme = await ThemeController.load();
   await AppSettings.instance.load();
+  await AppSettings.instance.countLaunch();
   Sounds.instance.preload(); // in the background, so the first six isn't silent
   final controller =
       GameController(eraWorlds: eraWorlds, onlineWorld: onlineWorld, clubWorld: clubWorld, tourWorld: tourWorld);

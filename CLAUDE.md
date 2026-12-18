@@ -355,10 +355,19 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   purse, Transfer Market), the overs and stadium on one line, whose stadium opens a list, and a plate for each way to
   play: *Find opponent* with what a win pays, *Play with a friend* and *My Club v System*. Every stadium card has its
   average score inside it.
-- The home page has a batter on the grass below the cards. Tapping the grass plays the shot that sends the
-  ball that way: straight, cover and on drives, flick, leg glance, cut, late cut and pull. He is drawn in
-  code (`lib/home_batter.dart`), with a random kit colour and shirt number each launch, and stays still when
-  animations are reduced.
+- The grass below the home page's cards has one of two scenes, taking turns one launch each, the captain first
+  (`homeCaptain` and `countLaunch` in `lib/settings.dart`). Both are drawn in code from one shaded figure rig
+  (`lib/home_rig.dart`), tick only while something moves, and with animations reduced show the result of a tap at once.
+  - **The captain** (`lib/home_captain.dart`): your captain, seen from behind at mid-off, with his field round the
+    ground. Tapping the grass makes him point there, the nearest fielder runs to the spot and it is named (`spotName`,
+    for a right-hander); then a ball is bowled. The first is always caught; after that a ball is caught, stopped, or
+    goes for four through the widest gap. Tapping the captain makes him clap. The home page leaves out its own pitch
+    strip under this scene.
+  - **The batter** (`lib/home_batter.dart`): in a T20 stance, bat up. Tapping the grass plays the shot that sends the
+    ball that way: straight, cover and on drives, flick, leg glance, cut, late cut and pull (`shotForAngle`). Each ball
+    goes for six, four, two, one, a dot or bowled (the first is a six) and fills a strip of six balls, with the over's
+    runs and the best over. His shirt number is random each launch. The blade is painted in three pieces at their own
+    depths, so on leg-side shots it goes behind his body.
 - On opening, the splash (`lib/splash_intro.dart`) shows the logo (a green C holding the stumps, on gold),
   *CAPTAIN'S CALL* and *Read the game. Make the call.* together on deep green, with no animation. It is the
   app's first frame and stays while the game data loads, for at least 1.1 seconds. The system launch screen

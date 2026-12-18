@@ -6,6 +6,8 @@ import 'club.dart';
 import 'controller.dart';
 import 'engine.dart' show teamBudget;
 import 'home_batter.dart';
+import 'home_captain.dart';
+import 'settings.dart';
 import 'theme.dart';
 import 'tv_style.dart';
 import 'screens/app_menu.dart';
@@ -80,7 +82,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
           fit: StackFit.expand,
           children: [
             // the ground stays put while the cards scroll over it
-            RepaintBoundary(child: CustomPaint(painter: _PitchPainter(light: light))),
+            RepaintBoundary(child: CustomPaint(painter: _PitchPainter(light: light, pitch: !AppSettings.instance.homeCaptain))),
             CustomScrollView(
               slivers: [
                 SliverPadding(padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top + 12)),
@@ -127,15 +129,17 @@ class _LobbyScreenState extends State<LobbyScreen> {
                     ),
                   ),
                 )),
-                // the batter on the grass below the cards, never under them; on a short screen he scrolls up
-                // with them
+                // the captain and his field, or the batter, on the grass below the cards (never under them),
+                // one launch each; on a short screen the scene scrolls up with them
                 SliverFillRemaining(
                   hasScrollBody: false,
                   // at least 260 tall (a fixed height answers the sliver's size query without asking the
-                  // batter, which lays out to whatever space it gets)
+                  // scene, which lays out to whatever space it gets)
                   child: SizedBox(
                     height: 260,
-                    child: HomeBatter(light: light, bottomInset: MediaQuery.paddingOf(context).bottom),
+                    child: AppSettings.instance.homeCaptain
+                        ? HomeCaptain(light: light, bottomInset: MediaQuery.paddingOf(context).bottom)
+                        : HomeBatter(light: light, bottomInset: MediaQuery.paddingOf(context).bottom),
                   ),
                 ),
               ],
@@ -209,12 +213,16 @@ class _HomeHeader extends StatelessWidget {
 }
 
 /// The home page's background, the whole screen: a mown outfield seen from behind the bowler's arm, the
-/// stripes narrowing toward the far boundary, and the pitch down the middle (the batter draws the creases).
+/// stripes narrowing toward the far boundary, and, under the batter, the pitch down the middle (he draws the
+/// creases; the captain's field has its own pitch).
 /// In the light theme the stripes and the pitch start only below the cards, so the words stand on a plain page.
 class _PitchPainter extends CustomPainter {
   /// The light theme's fresh green ground instead of the deep green one.
   final bool light;
-  const _PitchPainter({this.light = false});
+
+  /// The batter's pitch down the middle; the captain's field draws its own.
+  final bool pitch;
+  const _PitchPainter({this.light = false, this.pitch = true});
 
   /// The far end of the light theme's ground.
   static const farLight = Color(0xFFE1F2DE);
@@ -274,21 +282,23 @@ class _PitchPainter extends CustomPainter {
     final pw = math.min(w * .2, 110.0);
     final far = h * (light ? .61 : .12);
     final clay = light ? const Color(0xFFEEDFB6) : const Color(0xFFD8C08A);
-    final pitch = Path()
+    final strip = Path()
       ..moveTo(w / 2 - pw / 2, h)
       ..lineTo(w / 2 + pw / 2, h)
       ..lineTo(xAt(w / 2 + pw / 2, far), far)
       ..lineTo(xAt(w / 2 - pw / 2, far), far)
       ..close();
-    canvas.drawPath(
-      pitch,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [clay.withValues(alpha: 0), clay.withValues(alpha: light ? .96 : .28)],
-        ).createShader(Rect.fromLTRB(0, far, w, h)),
-    );
+    if (pitch) {
+      canvas.drawPath(
+        strip,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [clay.withValues(alpha: 0), clay.withValues(alpha: light ? .96 : .28)],
+          ).createShader(Rect.fromLTRB(0, far, w, h)),
+      );
+    }
     if (light) return;
 
     // a soft vignette so the edges fall away: an ellipse the shape of the screen (drawn as a circle in a
@@ -310,7 +320,7 @@ class _PitchPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_PitchPainter old) => old.light != light;
+  bool shouldRepaint(_PitchPainter old) => old.light != light || old.pitch != pitch;
 }
 
 /// The menu icon: three stumps turned on their side like the lines of ☰, the bail standing down the left.

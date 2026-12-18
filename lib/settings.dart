@@ -11,6 +11,7 @@ class AppSettings extends ChangeNotifier {
   static final AppSettings instance = AppSettings._();
 
   static const _kSound = 'cc-sound', _kVibrate = 'cc-vibrate', _kReduced = 'cc-reduced-motion', _kSpeed = 'cc-ball-speed';
+  static const _kLaunch = 'cc-home-launch';
 
   bool _sound = true, _vibrate = true, _reduced = false;
   BallSpeed _speed = BallSpeed.normal;
@@ -26,6 +27,22 @@ class AppSettings extends ChangeNotifier {
   bool get reducedMotion => _reduced;
 
   BallSpeed get speed => _speed;
+
+  bool _captain = true;
+
+  /// The scene on the home page's grass this launch: the captain and his field, or the batter. They take
+  /// turns, one launch each, the captain first ([countLaunch]).
+  bool get homeCaptain => _captain;
+
+  /// Called once as the app starts: picks this launch's home scene and counts the launch.
+  Future<void> countLaunch() async {
+    try {
+      final sp = await SharedPreferences.getInstance();
+      final n = sp.getInt(_kLaunch) ?? 0;
+      _captain = n.isEven;
+      await sp.setInt(_kLaunch, n + 1);
+    } catch (_) {}
+  }
 
   /// True when the full-screen effects should be skipped: the setting, or the phone's own reduce-motion
   /// setting.
