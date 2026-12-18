@@ -188,7 +188,7 @@ class NameLines extends StatelessWidget {
       children: [
         if (first.isNotEmpty)
           ExcludeSemantics(child: tvFit(Text(first, style: tvText(12, ink ?? p.muted, w5, 1.15)))),
-        tvFit(Text(last, semanticsLabel: name, style: tvTitle(size, ink ?? p.text, size + 1)), const Alignment(-1, .58)),
+        tvFit(Text(last, semanticsLabel: name, style: tvPlayerName(size, ink ?? p.text, size + 1)), const Alignment(-1, .58)),
         if (t != null)
           Padding(
             padding: const EdgeInsets.only(top: 1),

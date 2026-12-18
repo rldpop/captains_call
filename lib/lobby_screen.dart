@@ -352,8 +352,8 @@ class _StumpsMenuPainter extends CustomPainter {
   bool shouldRepaint(_StumpsMenuPainter old) => old.color != color;
 }
 
-/// The "CAPTAIN'S CALL" title with a gold C, as on the splash (green on the light theme's grass), over
-/// "T20 STRATEGY" between two gold rules. No logo: the player has just seen it on the launcher and the splash.
+/// The "Captain's Call" title, "Captain's" in light type and "Call" bold in gold (green on the light theme's grass), over
+/// "T20 Strategy" (picked 2026-12-18). No logo: the player has just seen it on the launcher and the splash.
 class _BrandHeader extends StatelessWidget {
   const _BrandHeader();
 
@@ -361,11 +361,10 @@ class _BrandHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final light = p.bg.computeLuminance() >= .5;
-    final rule = light ? const Color(0xFFDE9E12) : bandGold;
-    final first = light ? const Color(0xFF08834A) : bandGold;
+    final call = light ? const Color(0xFF08834A) : bandGold;
     final ink = light ? p.text : Colors.white;
     final sub = light ? p.muted : Colors.white.withValues(alpha: .75);
-    const title = TextStyle(fontSize: 27, fontWeight: FontWeight.w900, letterSpacing: .8, height: 1);
+    const title = TextStyle(fontSize: 32, letterSpacing: -.6, height: 1);
     return FittedBox(
       fit: BoxFit.scaleDown,
       child: Column(
@@ -373,25 +372,12 @@ class _BrandHeader extends StatelessWidget {
         children: [
           Text.rich(
             TextSpan(children: [
-              TextSpan(text: 'C', style: title.copyWith(color: first)),
-              TextSpan(text: 'APTAIN’S CALL', style: title.copyWith(color: ink)),
+              TextSpan(text: 'Captain’s ', style: title.copyWith(fontWeight: FontWeight.w400, color: ink)),
+              TextSpan(text: 'Call', style: title.copyWith(fontWeight: FontWeight.w800, color: call)),
             ]),
-            semanticsLabel: 'Captain’s Call',
           ),
           const SizedBox(height: 6),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(width: 18, height: 2, color: rule),
-              const SizedBox(width: 8),
-              Text(
-                'T20 STRATEGY',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 2.4, color: sub),
-              ),
-              const SizedBox(width: 8),
-              Container(width: 18, height: 2, color: rule),
-            ],
-          ),
+          Text('T20 Strategy', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: sub)),
         ],
       ),
     );

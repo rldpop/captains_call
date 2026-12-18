@@ -785,7 +785,7 @@ class _XIRow extends StatelessWidget {
                         Text(given, style: tvText(12, p.muted, w5, 1.15)),
                         const SizedBox(width: 5),
                       ],
-                      Text(last, style: tvTitle(19, p.text, 21)),
+                      Text(last, style: tvPlayerName(19, p.text, 21)),
                     ],
                   )),
                 ),

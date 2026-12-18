@@ -62,9 +62,13 @@ TextStyle _condensed(double size, Color color, double height) =>
 /// A large figure, in the narrower font. [height] is its line's height in pixels.
 TextStyle tvFigure(double size, Color color, double height) => _condensed(size * _figureScale, color, height);
 
-/// A name in the same font: surnames, plans and buttons.
+/// A name in the same font: plans, buttons and titles, in SemiBold (picked 2026-12-18 over ExtraBold).
 TextStyle tvTitle(double size, Color color, double height) =>
-    _condensed(size * _capsScale, color, height).copyWith(letterSpacing: .1);
+    _condensed(size * _capsScale, color, height).copyWith(letterSpacing: .1, fontWeight: FontWeight.w600);
+
+/// A player's name on a plate or in a list: as [tvTitle], in Regular.
+TextStyle tvPlayerName(double size, Color color, double height) =>
+    tvTitle(size, color, height).copyWith(fontWeight: FontWeight.w400);
 
 /// The corners of the cards.
 const cardRadius = Radius.circular(12);

@@ -621,7 +621,7 @@ class PlayersCard extends StatelessWidget {
                       if (first.isNotEmpty)
                         ExcludeSemantics(child: tvFit(Text(first, style: tvText(size.text(12), p.muted, w5, 1.15)))),
                       // a long surname shrinks on its own line
-                      tvFit(Text(last, semanticsLabel: w.name, style: tvTitle(size.text(20), p.text, size.text(22))),
+                      tvFit(Text(last, semanticsLabel: w.name, style: tvPlayerName(size.text(20), p.text, size.text(22))),
                           const Alignment(-1, .58)),
                     ],
                   ),
@@ -903,7 +903,7 @@ class BowlingTable extends StatelessWidget {
                       sideIcon(bowling: true, color: mine ? mark : p.orange, on: p.panel, size: 12),
                       const SizedBox(width: 5),
                     ],
-                    Text(twice && given.isNotEmpty ? '${given[0]} $last' : last, style: tvTitle(size.text(15.5), p.text, 17)),
+                    Text(twice && given.isNotEmpty ? '${given[0]} $last' : last, style: tvPlayerName(size.text(15.5), p.text, 17)),
                   ])),
                 ),
                 cell(

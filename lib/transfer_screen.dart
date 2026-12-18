@@ -604,7 +604,7 @@ class _SwapSheetState extends State<_SwapSheet> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         tvFit(Text('SWAP OUT $first'.trim(), style: tvText(12, Colors.white, w5, 1.15))),
-                        tvFit(Text(last, style: tvTitle(23, Colors.white, 25))),
+                        tvFit(Text(last, style: tvPlayerName(23, Colors.white, 25))),
                       ],
                     ),
                   ),

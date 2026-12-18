@@ -379,8 +379,9 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   before it shows a picture of the same logo and words at the same size, so the screen is never blank green and the
   logo never shows alone. Android 12+ shows only a 192 dp circle there, so everything must fit it (`SplashLockup`).
   After changing the splash, draw the pictures again:
-  `flutter test test/splash_intro_test.dart --dart-define=SPLASH_IMAGES=true`. `tool/make_icons.py` draws the app icons. The home page shows the title with a
-  gold C (green in the light theme), with no logo.
+  `flutter test test/splash_intro_test.dart --dart-define=SPLASH_IMAGES=true`. `tool/make_icons.py` draws the app icons. The home page shows the title as
+  *Captain's* in light type and *Call* in bold gold (green in the light theme), over *T20 Strategy*, all in normal case
+  and with no logo (`_BrandHeader` in `lib/lobby_screen.dart`, picked 2026-12-18).
 - A coin-flip animation for the toss, shown whoever wins.
 - During a match a strip at the top in your side's solid colour says *YOU'RE BATTING* (bat) or *YOU'RE BOWLING* (ball),
   with the *Scorecard* button and the match menu, and stays put while the match scrolls (`_RoleBanner` in
@@ -425,7 +426,8 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
 - Play is white in both themes; in the light theme it has an outline and an arrow tile in your side's colour. The plan you
   picked has that colour only behind its icon, and a thin line of it round the card.
 - Names, plans and buttons are in normal case (*Sharma*, *Rotate strike*, *Bat over 13*; picked 2026-12-18, `tvLabel`
-  and `tvName`). Only short banners and labels stay in capitals: *YOU'RE BATTING*, *BEST NOW*, the big *FOUR*, *SIX* and
+  and `tvName`). Plans, buttons and titles are SemiBold (`tvTitle`); player names on plates, in the bowling table and the
+  XI slots are Regular (`tvPlayerName`); large figures stay ExtraBold (`tvFigure`). Only short banners and labels stay in capitals: *YOU'RE BATTING*, *BEST NOW*, the big *FOUR*, *SIX* and
   *OUT*, small section labels (`SmallLabel`), the scorecard's column heads and the result headings. In tests, find
   texts with `said()` and `plate()` from `test/match_finders.dart`.
 - The plan cards (in the panel, and smaller in the popups after a wicket) say in a few words what each plan does, and

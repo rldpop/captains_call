@@ -1213,7 +1213,7 @@ class _SlotCard extends StatelessWidget {
             child: Container(
               color: p.batFill,
               padding: const EdgeInsets.symmetric(horizontal: 1),
-              child: tvFit(Text(shortName(name), style: tvTitle(9, p.text, 11)), Alignment.center),
+              child: tvFit(Text(shortName(name), style: tvPlayerName(9, p.text, 11)), Alignment.center),
             ),
           ),
         ],
