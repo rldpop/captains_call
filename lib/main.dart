@@ -16,6 +16,7 @@ import 'squad_screen.dart';
 import 'stadiums.dart';
 import 'theme.dart';
 import 'toss_screen.dart';
+import 'tv_style.dart' show appTextSize;
 import 'widgets.dart';
 import 'confirm_dialog.dart';
 
@@ -84,6 +85,7 @@ class CaptainsCallApp extends StatelessWidget {
           title: 'Captain’s Call',
           debugShowCheckedModeBanner: false,
           theme: buildTheme(themeCtl.dark),
+          builder: appTextSize,
           home: _Root(themeCtl: themeCtl),
         ),
       ),

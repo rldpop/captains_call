@@ -185,13 +185,36 @@ final _topics = [
   ]),
 ];
 
-/// How to play, from the ☰ menu: the modes, the rules and the calls you make in a match.
-class HowToPlayScreen extends StatelessWidget {
+/// How to play, from the ☰ menu: the modes, the rules and the calls you make in a match. Each topic is a header that
+/// opens its points; one is open at a time, so the page starts as a short list of topics.
+class HowToPlayScreen extends StatefulWidget {
   const HowToPlayScreen({super.key});
+
+  @override
+  State<HowToPlayScreen> createState() => _HowToPlayScreenState();
+}
+
+class _HowToPlayScreenState extends State<HowToPlayScreen> {
+  static const _open = Duration(milliseconds: 220);
+  int? _openTopic;
+  final _keys = [for (final _ in _topics) GlobalKey()];
+
+  void _toggle(int i) {
+    setState(() => _openTopic = _openTopic == i ? null : i);
+    if (_openTopic != i) return;
+    // once the topic that was open has closed, scroll this one's header to the top, so its points show below it
+    // (a topic near the end goes as high as the list allows)
+    Future.delayed(_open + const Duration(milliseconds: 30), () {
+      final c = _keys[i].currentContext;
+      if (!mounted || c == null || !c.mounted) return;
+      Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
+    final reduce = MediaQuery.of(context).disableAnimations;
     return GroundScaffold(
       appBar: AppBar(title: const Text('How to play')),
       body: SafeArea(
@@ -200,28 +223,72 @@ class HowToPlayScreen extends StatelessWidget {
           child: ListView.separated(
             padding: const EdgeInsets.all(16),
             itemCount: _topics.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 12),
+            separatorBuilder: (_, __) => const SizedBox(height: 8),
             itemBuilder: (_, i) {
               final t = _topics[i];
+              final open = _openTopic == i;
               return Panel(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                key: _keys[i],
+                padding: EdgeInsets.zero,
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('${t.icon}  ${t.title}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 6),
-                    if (t.table case final table?) _TableView(table),
-                    for (final s in t.points)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('•  ', style: TextStyle(color: p.green, fontWeight: FontWeight.w800, height: 1.4)),
-                            Expanded(child: Text(s, style: TextStyle(color: p.text, height: 1.4))),
-                          ],
+                    Semantics(
+                      button: true,
+                      expanded: open,
+                      child: Material(
+                        type: MaterialType.transparency, // the tap's ripple shows on the card, not under it
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => _toggle(i),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text('${t.icon}  ${t.title}',
+                                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                                ),
+                                AnimatedRotation(
+                                  turns: open ? .5 : 0,
+                                  duration: reduce ? Duration.zero : _open,
+                                  child: Icon(Icons.expand_more, color: open ? p.green : p.muted),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
+                    ),
+                    AnimatedSize(
+                      duration: reduce ? Duration.zero : _open,
+                      curve: Curves.easeOut,
+                      alignment: Alignment.topCenter,
+                      child: !open
+                          ? const SizedBox(width: double.infinity)
+                          : Padding(
+                              padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (t.table case final table?) _TableView(table),
+                                  for (final s in t.points)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: Row(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text('•  ',
+                                              style:
+                                                  TextStyle(color: p.green, fontWeight: FontWeight.w800, height: 1.4)),
+                                          Expanded(child: Text(s, style: TextStyle(color: p.text, height: 1.4))),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                    ),
                   ],
                 ),
               );

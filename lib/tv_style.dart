@@ -8,6 +8,34 @@ import 'theme.dart';
 /// to 1.3. Past that the text in them shrinks to fit.
 double largeText(BuildContext context) => (MediaQuery.textScalerOf(context).scale(16) / 16).clamp(1.0, 1.3);
 
+/// All the app's text is this much smaller than the phone's own text setting makes it (picked 2026-12-18: capitals and
+/// figures read too large on phones). [tvTitle] and [tvFigure] take off more of their own.
+const appTextScale = .92;
+
+/// [MaterialApp.builder]: makes the text under it [appTextScale] smaller.
+Widget appTextSize(BuildContext context, Widget? child) {
+  final mq = MediaQuery.of(context);
+  return MediaQuery(data: mq.copyWith(textScaler: _Smaller(mq.textScaler)), child: child!);
+}
+
+class _Smaller extends TextScaler {
+  final TextScaler phone;
+  const _Smaller(this.phone);
+
+  @override
+  double scale(double fontSize) => phone.scale(fontSize) * appTextScale;
+
+  @override
+  // ignore: deprecated_member_use
+  double get textScaleFactor => phone.textScaleFactor * appTextScale;
+
+  @override
+  bool operator ==(Object other) => other is _Smaller && other.phone == phone;
+
+  @override
+  int get hashCode => phone.hashCode;
+}
+
 /// Keeps the text in [child] to what [largeText] makes room for, where many lines share a card of a fixed height.
 Widget tvCapText(Widget child) => MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: child);
 
@@ -24,12 +52,19 @@ TextStyle tvText(double size, Color color, [FontWeight weight = w5, double? heig
     letterSpacing: 0,
     fontFeatures: const [FontFeature.tabularFigures()]);
 
-/// A large figure, in the narrower font. [height] is its line's height in pixels.
-TextStyle tvFigure(double size, Color color, double height) =>
+/// How large the figures and the names in capitals are drawn against the size asked for: in all, with [appTextScale],
+/// 90% and 80%.
+const _figureScale = .90 / appTextScale, _capsScale = .80 / appTextScale;
+
+TextStyle _condensed(double size, Color color, double height) =>
     tvText(size, color, w8, height / size).copyWith(fontFamily: figureFont, letterSpacing: -.3);
 
+/// A large figure, in the narrower font. [height] is its line's height in pixels.
+TextStyle tvFigure(double size, Color color, double height) => _condensed(size * _figureScale, color, height);
+
 /// A name in the same font: surnames, plans and buttons, in capitals.
-TextStyle tvTitle(double size, Color color, double height) => tvFigure(size, color, height).copyWith(letterSpacing: .1);
+TextStyle tvTitle(double size, Color color, double height) =>
+    _condensed(size * _capsScale, color, height).copyWith(letterSpacing: .1);
 
 /// The corners of the cards.
 const cardRadius = Radius.circular(12);

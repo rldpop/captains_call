@@ -342,6 +342,10 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   Condensed for the match screen's large figures. Both are inside the app (`assets/fonts`, Apache licence), so iPhones
   show them too. Roboto comes in four weights: w600 shows as Bold and w800 as Black. Text painted by hand, button text
   styles and the splash must name the font (`textFont`, `figureFont`).
+- **Text sizes** (picked 2026-12-18, as capitals read too large on phones): all text is 8% under the phone's own setting
+  (`appTextScale` and `appTextSize`, the app's `MaterialApp.builder`), figures (`tvFigure`) come out at 90% and names in
+  capitals (`tvTitle`) at 80% of the size asked for. Tests pump `MaterialApp` without the builder, so their other text is
+  the larger 100%.
 - The match screen, the home page, player selection, the Daily Challenge, the Transfer Market and the record popup share one look, after TV score cards: condensed capitals, large
   figures in solid or tinted blocks, and wide buttons with their icon on a tile. Its parts are in `lib/tv_style.dart`
   (`tvTitle`, `tvFigure`, `tvMoney`, `TvButton` and so on).
