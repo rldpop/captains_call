@@ -32,14 +32,16 @@ class MatchAwards {
 
   static Potm? _potm(MatchState m, double rate, int? winner) {
     final perBall = rate / 6;
-    final cands = <String, Potm>{};
-    Potm cand(String name) => cands.putIfAbsent(name, () => Potm(name, m.xi[0].contains(name) ? 0 : 1));
+    // Kept by side as well as name: online, the same cricketer can be in both teams, and both phones must agree.
+    final cands = <(int, String), Potm>{};
+    Potm cand(int team, String name) => cands.putIfAbsent((team, name), () => Potm(name, team));
 
-    for (final s in m.finished) {
+    for (final (i, s) in m.finished.indexed) {
+      final batTeam = i == 0 ? m.firstBat : 1 - m.firstBat;
       for (final e in s.batStats.entries) {
         final st = e.value;
         if (st.balls == 0 && st.runs == 0) continue;
-        final c = cand(e.key)..bat = st;
+        final c = cand(batTeam, e.key)..bat = st;
         c.batPts = st.runs + 0.5 * (st.runs - st.balls * perBall) + (st.runs >= 100 ? 10 : (st.runs >= 50 ? 5 : 0));
       }
       final top4 = s.used.take(4).toSet();
@@ -54,7 +56,7 @@ class MatchAwards {
       for (final e in s.bowlStats.entries) {
         final st = e.value;
         if (st.balls == 0) continue;
-        final c = cand(e.key)..bowl = st;
+        final c = cand(1 - batTeam, e.key)..bowl = st;
         c.bowlPts = 20.0 * st.wickets + 5.0 * (topWkts[e.key] ?? 0) + (st.balls * perBall - st.runs);
       }
     }

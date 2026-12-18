@@ -451,7 +451,7 @@ void main() {
       ];
     for (final (size, text) in [(const Size(320, 568), 1.0), (const Size(360, 740), 1.3), (const Size(360, 740), 2.0), (const Size(320, 568), 2.0), (const Size(800, 1200), 1.0)]) {
       await openPage(tester, g, size: size, text: text);
-      for (final open in [find.byTooltip('How it works'), find.text('2 tries left'), find.text('their XI'), said('Today’s top 10')]) {
+      for (final open in [find.byTooltip('How it works'), find.text('2 tries left'), find.text('Their XI'), said('Today’s top 10')]) {
         await tester.ensureVisible(open);
         await tester.pumpAndSettle();
         await tester.tap(open);

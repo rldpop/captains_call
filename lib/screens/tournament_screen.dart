@@ -246,6 +246,9 @@ class _TournamentScreenState extends State<TournamentScreen> {
 
 // ======================= the challenges =======================
 
+/// The room for the plain icon at the start of a line.
+const double _iconW = 42;
+
 /// A challenge that isn't next, on one line. A tap opens the match once it has been played, else their XI.
 class _SlimPlate extends StatelessWidget {
   final GameController g;
@@ -257,11 +260,11 @@ class _SlimPlate extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal, stand = _standOf(t, c), r = t.resultOf(c.stage);
     final dim = stand == _Stand.locked, ink = dim ? p.muted : p.text;
-    final (Color tile, Color on, IconData icon, String word) = switch (stand) {
-      _Stand.won => (p.batSolid, Colors.white, Icons.check_rounded, 'won'),
-      _Stand.lost => (p.wktBg, p.wktFg, Icons.close_rounded, 'lost'),
-      _Stand.unsent => (quietTile(p), p.text, Icons.schedule_rounded, 'played'),
-      _ => (quietTile(p), p.muted, Icons.lock_rounded, 'locked'),
+    final (IconData icon, String word) = switch (stand) {
+      _Stand.won => (Icons.check_rounded, 'won'),
+      _Stand.lost => (Icons.close_rounded, 'lost'),
+      _Stand.unsent => (Icons.schedule_rounded, 'played'),
+      _ => (Icons.lock_rounded, 'locked'),
     };
     final end = switch (stand) {
       _Stand.won || _Stand.lost => r!.score.isEmpty ? 'Left' : r.score,
@@ -282,13 +285,14 @@ class _SlimPlate extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Ink(width: 46, color: tile, child: Icon(icon, size: dim ? 20 : 27, color: on)),
-                const SizedBox(width: 11),
+                SizedBox(
+                    width: _iconW,
+                    child: Icon(icon, size: dim ? 17 : 21, color: stand == _Stand.won ? p.green : p.muted)),
                 Expanded(
                     child: Align(
-                        alignment: Alignment.centerLeft, child: tvFit(tvLabel(c.team, tvTitle(19, ink, 22))))),
+                        alignment: Alignment.centerLeft, child: tvFit(tvLabel(c.team, tvTitle(17.5, ink, 21))))),
                 const SizedBox(width: 8),
-                Center(child: Text(end, style: tvText(14, ink, dim ? w5 : w7, 1.2))),
+                Center(child: Text(end, style: tvText(13, p.muted, w5, 1.2))),
                 const SizedBox(width: 4),
                 Icon(Icons.chevron_right_rounded, size: 22, color: ink),
                 const SizedBox(width: 4),
@@ -301,8 +305,8 @@ class _SlimPlate extends StatelessWidget {
   }
 }
 
-/// The next challenge: who and where with the tries left, your purse against theirs, and the button as its foot. After a
-/// loss, a tap on the tries opens that match.
+/// The next challenge, in plain text as the match screen's score (picked 2026-12-18): who and where with the tries left,
+/// your purse and theirs on one line, and the button. After a loss, a tap on the tries opens that match.
 class _OpenPlate extends StatelessWidget {
   final GameController g;
   final Tournament t;
@@ -312,69 +316,64 @@ class _OpenPlate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal, side = PageSide.daily(p), k = largeText(context);
-    final last = t.resultOf(c.stage);
+    final p = context.pal, k = largeText(context);
+    final small = tvText(13, p.muted, w5, 1.2);
+    final last = t.resultOf(c.stage), seen = last?.summary != null;
     final venues = g.tourWorld.venues;
     final v = venues.isEmpty ? null : venues[c.groundIn(venues)];
-    final where = v == null
-        ? c.stadium
-        : '${groundName(v)} · Avg ${groundAverage(v)} · ${groundSuits(v, g.tourWorld.leaguePar).$1}';
-    final label = '${t.isRetry ? 'Retry' : 'Play'} challenge ${c.stage + 1}';
+    final where = v == null ? c.stadium : '${groundName(v)} · Avg ${groundAverage(v)}';
     final tries = '${t.triesLeft} ${t.triesLeft == 1 ? 'try' : 'tries'} left';
+    final chevron = Icon(Icons.chevron_right_rounded, size: 16, color: p.muted);
 
     final Widget left = Padding(
-      padding: const EdgeInsets.only(left: 8),
+      padding: EdgeInsets.fromLTRB(8, 11, seen ? 4 : 12, 10),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.end,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: _TryDots(t.triesAt(c.stage), t.maxTries, size: 12),
+            padding: EdgeInsets.only(right: seen ? 8 : 0),
+            child: _TryDots(t.triesAt(c.stage), t.maxTries, size: 9),
           ),
-          const SizedBox(height: 5),
-          Padding(
-            padding: EdgeInsets.only(right: last?.summary == null ? 12 : 2),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Text(tries, style: tvText(12.5, p.text, w5, 1.2)),
-              if (last?.summary != null) Icon(Icons.chevron_right_rounded, size: 16, color: p.text),
-            ]),
-          ),
+          const SizedBox(height: 6),
+          Row(mainAxisSize: MainAxisSize.min, children: [Text(tries, style: small), if (seen) chevron]),
         ],
       ),
     );
 
+    Widget purse(String label, double amount) => Row(mainAxisSize: MainAxisSize.min, children: [
+          Text(label, style: small),
+          const SizedBox(width: 7),
+          Text('₹${fmtCr(amount)} Cr', style: tvText(15, p.text, w7, 1.2)),
+        ]);
+
     return tvCard(
       p,
-      edge: side.edge,
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            height: 70 * k,
+          IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  width: 46,
-                  color: side.solid,
-                  alignment: Alignment.center,
-                  child: Text('${c.stage + 1}',
-                      semanticsLabel: 'Challenge ${c.stage + 1}', style: tvFigure(34, side.on, 35)),
-                ),
-                const SizedBox(width: 11),
                 Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      tvFit(Text(where, style: tvText(13, p.muted, w5, 1.2))),
-                      const SizedBox(height: 1),
-                      tvFit(tvLabel(c.team, tvTitle(25, p.text, 28))),
-                    ],
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 11, 0, 10),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        tvFit(Text.rich(TextSpan(children: [
+                          TextSpan(text: 'Challenge ${c.stage + 1}', style: small.copyWith(color: p.lime)),
+                          TextSpan(text: ' · $where', style: small),
+                        ]))),
+                        const SizedBox(height: 3),
+                        tvFit(tvLabel(c.team, tvTitle(20, p.text, 23))),
+                      ],
+                    ),
                   ),
                 ),
-                if (last?.summary == null)
+                if (!seen)
                   left
                 else
                   Semantics(
@@ -387,49 +386,49 @@ class _OpenPlate extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 2),
-          _Versus(
-            mine: '₹${fmtCr(t.budget)} Cr',
-            under: 'your purse',
-            theirs: '₹${fmtCr(c.systemBudget)} Cr',
-            solid: side.solid,
-            on: side.on,
-            fill: side.fill,
-            onTheirs: () => _showXI(context, g, c),
-          ),
-          const SizedBox(height: 2),
-          Semantics(
-            button: true,
-            enabled: onPlay != null,
-            child: Material(
-              color: p.playBg,
-              child: InkWell(
-                onTap: onPlay,
-                child: SizedBox(
-                  height: 52 * k,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          child: tvFit(
-                              tvLabel(
-                                  label,
-                                  tvTitle(22, p.playFg.withValues(alpha: onPlay == null ? .45 : 1), 24)
-                                      .copyWith(letterSpacing: .4)),
-                              Alignment.center),
-                        ),
-                      ),
-                      Ink(
-                          width: 50,
-                          color: side.solid,
-                          child: Icon(Icons.arrow_forward_rounded, size: 27, color: side.on)),
-                    ],
+          Container(height: 1, margin: const EdgeInsets.symmetric(horizontal: 12), color: p.line),
+          SizedBox(
+            height: 42 * k,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: MergeSemantics(
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 12),
+                      child: tvFit(purse('Your purse', t.budget)),
+                    ),
                   ),
                 ),
-              ),
+                Expanded(
+                  child: MergeSemantics(
+                    child: Semantics(
+                      button: true,
+                      child: InkWell(
+                        onTap: () => _showXI(context, g, c),
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 8, right: 8),
+                          child: tvFit(
+                              Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [purse('Their XI', c.systemBudget), chevron]),
+                              Alignment.centerRight),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
+            child: TvButton('${t.isRetry ? 'Retry' : 'Play'} challenge ${c.stage + 1}', onPlay,
+                icon: Icons.arrow_forward_rounded,
+                main: true,
+                side: PageSide.daily(p).edge,
+                height: 44 * k,
+                iconSize: 22),
           ),
         ],
       ),
@@ -437,77 +436,54 @@ class _OpenPlate extends StatelessWidget {
   }
 }
 
-/// You against them, as a TV match-up: the two purses, or the two scores once it has been played. A tap on their half opens
-/// their XI.
-class _Versus extends StatelessWidget {
-  final String mine, under, theirs;
-  final Color solid, on, fill;
+/// The two scores of a played match, in plain text. A tap on theirs opens their XI.
+class _Scores extends StatelessWidget {
+  final String mine, theirs;
   final VoidCallback onTheirs;
-  const _Versus(
-      {required this.mine,
-      required this.under,
-      required this.theirs,
-      required this.solid,
-      required this.on,
-      required this.fill,
-      required this.onTheirs});
+  const _Scores({required this.mine, required this.theirs, required this.onTheirs});
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
-    Widget half(String figure, String unit, Color ink, {bool more = false}) => MergeSemantics(
+    final p = context.pal, small = tvText(13, p.muted, w5, 1.2);
+    Widget half(String score, String who, {bool more = false}) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: more ? CrossAxisAlignment.end : CrossAxisAlignment.start,
             children: [
-              tvFit(tvMoney(figure, ink, 29), Alignment.center),
+              tvFit(Text(score, style: tvScore(25, p.text, 27))),
               const SizedBox(height: 2),
               Row(mainAxisSize: MainAxisSize.min, children: [
-                if (more) const SizedBox(width: 12),
-                Text(unit, style: tvText(13, ink, w5, 1.2)),
-                if (more) Icon(Icons.chevron_right_rounded, size: 17, color: ink),
+                Text(who, style: small),
+                if (more) Icon(Icons.chevron_right_rounded, size: 16, color: p.muted),
               ]),
             ],
           ),
         );
-    return SizedBox(
-      height: 62 * largeText(context),
-      child: Stack(
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: ColoredBox(color: solid, child: half(mine, under, on))),
-              Expanded(
+    return tvCard(
+      p,
+      SizedBox(
+        height: 58 * largeText(context),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: MergeSemantics(child: half(mine, 'You'))),
+            Expanded(
+              child: MergeSemantics(
                 child: Semantics(
                   button: true,
-                  child: Material(
-                    color: fill,
-                    child: InkWell(onTap: onTheirs, child: half(theirs, 'their XI', p.text, more: true)),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          IgnorePointer(
-            child: ExcludeSemantics(
-              child: Center(
-                child: Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(color: p.panel, shape: BoxShape.circle),
-                  alignment: Alignment.center,
-                  child: Text('v', textScaler: TextScaler.noScaling, style: tvText(15, p.text, w7, 1)),
+                  child: InkWell(onTap: onTheirs, child: half(theirs, 'Their XI', more: true)),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
-/// Tries at a challenge as dots: red for each one used, hollow for those left.
+/// Tries at a challenge as dots: filled for each one used, hollow for those left.
 class _TryDots extends StatelessWidget {
   final int used, max;
   final double size;
@@ -526,8 +502,8 @@ class _TryDots extends StatelessWidget {
             margin: EdgeInsets.only(left: i == 0 ? 0 : 4),
             decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: i < used ? p.wktBg : null,
-                border: Border.all(color: i < used ? p.wktBg : p.text.withValues(alpha: .75), width: 1.6)),
+                color: i < used ? p.muted : null,
+                border: Border.all(color: p.muted, width: 1.5)),
           ),
       ],
     );
@@ -558,17 +534,13 @@ class _RunCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Ink(
-                  width: 46,
-                  color: t.champion ? side.solid : quietTile(p),
-                  child: Icon(icon, size: 26, color: t.champion ? side.on : p.text)),
-              const SizedBox(width: 11),
+              SizedBox(width: _iconW, child: Icon(icon, size: 22, color: t.champion ? side.edge : p.muted)),
               Expanded(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    tvFit(tvLabel(title, tvTitle(19, p.text, 21))),
+                    tvFit(tvLabel(title, tvTitle(17.5, p.text, 20))),
                     tvFit(Text(
                         !over
                             ? 'Check your connection, then tap to send it'
@@ -627,7 +599,7 @@ class _BoardColumns extends StatelessWidget {
   }
 }
 
-/// The first [rows] of the leaderboard: the place on a tile, the team, its wins and its average net run rate. Your own
+/// The first [rows] of the leaderboard: the place, the team, its wins and its average net run rate. Your own
 /// line always shows, in place of the last one if you are further down.
 class _Board extends StatelessWidget {
   final Tournament t;
@@ -669,23 +641,17 @@ class _Board extends StatelessWidget {
       child: Container(
         height: height,
         color: e.me ? side.fill : null,
-        foregroundDecoration: BoxDecoration(
-            border: e.me ? Border.all(color: side.edge, width: 2) : (first ? null : Border(top: BorderSide(color: p.line)))),
+        foregroundDecoration: BoxDecoration(border: first ? null : Border(top: BorderSide(color: p.line))),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(
-              width: 38,
-              color: e.rank == 1 ? side.solid : quietTile(p),
-              alignment: Alignment.center,
-              child: Text('${e.rank}', style: tvFigure(19, e.rank == 1 ? side.on : p.text, 20)),
-            ),
+            SizedBox(width: 38, child: Center(child: Text('${e.rank}', style: tvText(14, p.muted, w5, 1.2)))),
             const SizedBox(width: 10),
             Expanded(
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(e.me ? '${e.name} (you)' : e.name,
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: tvText(14.5, p.text, w7, 1.2)),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: tvText(14.5, p.text, FontWeight.w400, 1.2)),
               ),
             ),
             SizedBox(
@@ -693,8 +659,7 @@ class _Board extends StatelessWidget {
             SizedBox(
               width: _nrrW,
               child: tvFit(
-                  Text(e.nrrText.replaceAll('-', '−'),
-                      style: tvText(14.5, e.avgNrr < 0 ? p.red : p.text, w7, 1.2)),
+                  Text(e.nrrText.replaceAll('-', '−'), style: tvText(14.5, p.text, w5, 1.2)),
                   Alignment.center),
             ),
           ],
@@ -840,27 +805,14 @@ class _MatchSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal, side = PageSide.daily(p), k = largeText(context), s = r.summary!;
     final score = r.score.split(' v ');
-    final (Color solid, Color on, Color fill) = r.won
-        ? (p.batSolid, Colors.white, p.batFill)
-        : (r.tied ? (side.solid, side.on, side.fill) : (p.wktBg, p.wktFg, p.wktFill));
     final star = g.tourWorld.matchName(s.potmName);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        tvFit(tvLabel(headline(r), tvTitle(28, p.text, 31))),
+        tvFit(tvLabel(headline(r), tvTitle(22, p.text, 25))),
         const SizedBox(height: 8),
         if (score.length == 2) ...[
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: _Versus(
-                mine: score[0],
-                under: 'you',
-                theirs: score[1],
-                solid: solid,
-                on: on,
-                fill: fill,
-                onTheirs: () => _showXI(context, g, c)),
-          ),
+          _Scores(mine: score[0], theirs: score[1], onTheirs: () => _showXI(context, g, c)),
           const SizedBox(height: 10),
         ],
         if (s.potmName.isNotEmpty || s.moments.isNotEmpty)
@@ -876,8 +828,7 @@ class _MatchSheet extends StatelessWidget {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Ink(width: 46, color: side.solid, child: Icon(Icons.star_rounded, size: 27, color: side.on)),
-                          const SizedBox(width: 11),
+                          SizedBox(width: _iconW, child: Icon(Icons.star_rounded, size: 22, color: side.edge)),
                           Expanded(
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
@@ -885,17 +836,16 @@ class _MatchSheet extends StatelessWidget {
                               children: [
                                 tvFit(Text('Player of the match', style: tvText(12.5, p.muted, w5, 1.2))),
                                 const SizedBox(height: 1),
-                                tvFit(tvLabel(s.potmName, tvTitle(21, p.text, 23))),
+                                tvFit(tvLabel(s.potmName, tvTitle(18, p.text, 21))),
                               ],
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Ink(
+                          SizedBox(
                             width: 100,
-                            color: side.fill,
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            child: tvFit(Text(s.potmFigures, style: tvFigure(24, p.text, 26)), Alignment.center),
+                            child: tvFit(Text(s.potmFigures, style: tvScore(21, p.text, 23)), Alignment.centerRight),
                           ),
+                          const SizedBox(width: 12),
                         ],
                       ),
                     ),
@@ -917,12 +867,12 @@ class _MatchSheet extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(width: 46, color: quietTile(p), child: m.title == 'Best spell'
-                      ? Center(
-                          child: CustomPaint(
-                              size: const Size.square(22), painter: FilterIcon('bowl', p.text, quietTile(p))))
-                      : Icon(_icon(m), size: 23, color: p.text)),
-              const SizedBox(width: 11),
+              SizedBox(
+                width: _iconW,
+                child: m.title == 'Best spell'
+                    ? Center(child: CustomPaint(size: const Size.square(19), painter: FilterIcon('bowl', p.muted, p.panel)))
+                    : Icon(_icon(m), size: 20, color: p.muted),
+              ),
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
@@ -959,33 +909,33 @@ class TourRulesSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal, side = PageSide.daily(p), k = largeText(context);
-    Widget line(String name, List<Widget> cells, {Color? color, double height = 40, Color? ink}) => Container(
+    Widget line(String name, List<Widget> cells, {Color? color, double height = 38}) => Container(
           height: height * k,
           color: color,
           child: Row(children: [
             const SizedBox(width: 12),
-            SizedBox(width: 84, child: tvFit(Text(name, style: tvText(14, ink ?? p.text, w5, 1.2)))),
+            SizedBox(width: 84, child: tvFit(Text(name, style: tvText(14, p.text, w5, 1.2)))),
             for (final c in cells) Expanded(child: Center(child: c)),
             const SizedBox(width: 4),
           ]),
         );
-    Widget money(double v) => tvFit(tvMoney('₹${fmtCr(v)} Cr', p.text, 21), Alignment.center);
+    Widget money(double v) => tvFit(Text('₹${fmtCr(v)} Cr', style: tvText(15, p.text, w7, 1.2)), Alignment.center);
     final marks = [
-      const _TryDots(1, 3, size: 10),
-      Text('−₹2', style: tvFigure(20, p.text, 22)),
-      Icon(Icons.emoji_events, size: 24, color: p.text),
-      Icon(Icons.schedule_rounded, size: 24, color: p.text),
+      const _TryDots(1, 3, size: 8),
+      Text('−₹2', style: tvText(15, p.muted, w7, 1.2)),
+      Icon(Icons.emoji_events, size: 21, color: p.muted),
+      Icon(Icons.schedule_rounded, size: 21, color: p.muted),
     ];
     return tvCard(
       p,
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          line('Challenge', [for (var i = 1; i <= 3; i++) Text('$i', style: tvFigure(20, side.on, 22))],
-              color: side.solid, height: 34, ink: side.on),
+          line('Challenge', [for (var i = 1; i <= 3; i++) Text('$i', style: tvText(14, p.text, w7, 1.2))],
+              color: side.fill, height: 32),
           line('Your purse', [for (final v in tourPurses) money(v)]),
           Container(height: 1, color: p.line),
-          line('Their XI', [for (final v in tourSystemPurses) money(v)], color: side.fill),
+          line('Their XI', [for (final v in tourSystemPurses) money(v)]),
           for (final (i, (title, more)) in rows.indexed)
             Container(
               height: 54 * k,
@@ -995,15 +945,14 @@ class TourRulesSheet extends StatelessWidget {
                 children: [
                   ExcludeSemantics(
                     child: Container(
-                        width: 50, color: quietTile(p), alignment: Alignment.center, child: tvFit(marks[i], Alignment.center)),
+                        width: 54, alignment: Alignment.center, child: tvFit(marks[i], Alignment.center)),
                   ),
-                  const SizedBox(width: 11),
                   Expanded(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        tvFit(tvLabel(title, tvTitle(18, p.text, 20))),
+                        tvFit(tvLabel(title, tvTitle(17, p.text, 20))),
                         const SizedBox(height: 1),
                         tvFit(Text(more, style: tvText(13, p.muted, w5, 1.2))),
                       ],

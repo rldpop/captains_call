@@ -93,9 +93,11 @@ the queue.
   the third, won or lost). Each challenge counts its latest try; a latest try that was left keeps them off it. It shows the player's team name and starts
   empty each day.
 - **The page** (`lib/screens/tournament_screen.dart`), in the match screen's look and old gold, fits on one screen without
-  scrolling. The bar has the time left today (*Ends in 6h 20m*) and an ⓘ. The next challenge is open: its stadium, the
-  tries as dots, *your purse* against *their XI*, and *Play* or *Retry challenge N* at its foot. The other two are a line
-  each: ✓ or ✕ with the score, or a lock with the cost of their XI. When the run is over, a card says *Out of tries* or
+  scrolling. The bar has the time left today (*Ends in 6h 20m*) and an ⓘ. The next challenge is open, in
+  plain text like the match screen's score (picked 2026-12-18): *Challenge 2* in lime with the stadium and its average, the
+  team, the tries as dots, *Your purse* and *Their XI* small on one line, and *Play* or *Retry challenge N*. Keep colour
+  quiet there: old gold only on the bars, your leaderboard line, the light theme's button, the trophy and the star, and no
+  tiles or red. The other two are a line each: ✓ or ✕ with the score, or a lock with the cost of their XI. When the run is over, a card says *Out of tries* or
   *Champion today*. Below is the top 3 of the leaderboard (5 on phones over 860 high), with your own line always in it.
   Sheets open with a tap: their XI, a played match (after a loss, from the tries), the top 10 and the rules.
 - **Explaining the rules:** a short *How it works* sheet opens on the first visit (ⓘ reopens it): the purses of the three
@@ -117,17 +119,19 @@ the queue.
   tournament, the day's tournament purse).
 - **The System picks first** in Quick Play, and its players can't be picked. In My Club matches it
   never takes one of the player's own squad.
-- **The screen** (`lib/squad_screen.dart`), in the match screen's look: on top a green title bar and the purse as a
-  score (the size of the squad online and in My Club), the keeper and bowler rules in columns, and a block saying how
-  many players are still needed and the money left for each; then the filters and the players. At the foot, under the
+- **The screen** (`lib/squad_screen.dart`), in the match screen's look: on top a green title bar and, in plain
+  text like the match score (picked 2026-12-18), the purse (the size of the squad online and in My Club), *Need 8 more* with
+  the money left for each, and a thin bar each for *Picked*, *Bowlers* and *Keeper*, lime until there are enough; then the filters and the players. At the foot, under the
   thumb, are *Your XI* (11 slots) and its button (`_XIBar`). *Batting order* slides up from it over the list. The
   button ignores taps for 0.4 seconds after the XI changes, so that a double tap on *Auto-fill* can't confirm the XI.
-- **Player plates:** vs the System, a plate each (`_PlayerRow`): a tile with the role's icon and the flag, the surname in
-  large bold type, the specialist phase, two figures (SR and Avg, Eco and SR, or SR and Eco for an all-rounder) and the
-  price in a block, with *+ Add*, *TAKEN*, what he costs over the purse, or his batting number. Online and My Club show
-  the same plate stood on end, three to a row (`_PlayerCard`). Role colours here: green bat, teal ball, both for an
-  all-rounder, gold keeper (`RoleGround`), so red means only *can't afford*. A tap on the tile opens the player's
-  record. The plate's parts and the icon filters are in `lib/player_plate.dart`, shared with the Transfer Market and the
+- **Player plates:** vs the System, a plain card each (`_PlayerRow`, picked 2026-12-18) with a thin outline and no shadow:
+  the role's icon without a tile, a line from border to border, the short name in SemiBold (*M Nawaz*; full names if two would read the same) and
+  flag over the specialist phase, the figures, a line, and the price over a **+** or, for a picked player, a **−**; or
+  *Taken*, *XI full* or what he costs over the purse. The figures have one heading over the list, SR and Avg, Eco or
+  Avg/Eco by who is listed (`_ListHead`), and an all-rounder has two rows, batting with a small bat over bowling with a small
+  ball. It shows no batting number and no count of players. Online and My Club still have plates stood on end with coloured
+  tiles, three to a row (`_PlayerCard`). Role colours here: green bat, teal ball, gold keeper (`roleInk`, and `RoleGround`
+  for tiles), so red means only *can't afford*. A tap on the icon opens the player's record. The plate's parts and the icon filters are in `lib/player_plate.dart`, shared with the Transfer Market and the
   record popup. The team sheets keep the initials avatar.
 - **Tools:** role chips and a country filter. In Quick Play and the tournament the chips are cricket icons with
   tiny labels (`IconFilters` in `lib/player_plate.dart`, drawn in `lib/filter_icons.dart`), all on one row:

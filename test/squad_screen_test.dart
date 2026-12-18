@@ -44,8 +44,8 @@ void main() {
     await pumpSquad(tester, g);
     expect(said('Pick your XI'), findsOneWidget);
     expect(find.text('₹100 Cr'), findsOneWidget);
-    expect(find.text('0 of 11 picked'), findsOneWidget);
-    expect(find.text('Need 11'), findsOneWidget);
+    expect(find.text('Picked  0/11'), findsOneWidget);
+    expect(find.text('Need 11 more'), findsOneWidget);
     expect(find.text('Tap players to add them'), findsOneWidget);
     expect(said('Confirm XI'), findsNothing);
 
@@ -59,7 +59,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(said('Place by runs (#1)'), findsNothing);
     expect(g.selected[0], [pool[0]]);
-    expect(find.text('1 of 11 picked'), findsOneWidget);
+    expect(find.text('Picked  1/11'), findsOneWidget);
     expect(tileOf(pool[0]), findsOneWidget); // the list row
     expect(find.text(shortName(pool[0])), findsWidgets); // the XI bar's slot card
     expect(said('Confirm XI'), findsNothing);
@@ -297,7 +297,7 @@ void main() {
       final shown = g.filteredPool();
       expect(shown, isNotEmpty);
       expect(shown.every((n) => labels(n).any(tags.contains)), isTrue, reason: chip);
-      expect(said('$name · ${shown.length} of $total players'), findsOneWidget);
+      expect(said(name), findsOneWidget);
     }
     // the middle order is batters only, and the filters work with the roles
     g.togglePhase('middle');
@@ -325,11 +325,35 @@ void main() {
     expect((g.phaseFilter, g.roleFilter, g.sortBy), ('all', 'all', 'price'));
   });
 
+  testWidgets('vs System: the figures have one heading, and an all-rounder a row for each skill', (tester) async {
+    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
+    await pumpSquad(tester, g);
+    for (final (chip, head) in [('All', 'Avg/Eco'), ('BAT', 'Avg'), ('BWL', 'Eco'), ('AR', 'Avg/Eco')]) {
+      await tester.tap(find.text(chip));
+      await tester.pumpAndSettle();
+      expect(find.text('SR'), findsOneWidget, reason: chip);
+      expect(find.text(head), findsOneWidget, reason: chip);
+    }
+    final w = g.world, name = g.filteredPool().first;
+    final [bat, ball] = recordRows(w, name);
+    expect((bat.ball, ball.ball), (false, true));
+    expect(bat.sr, w.pmap[name]!.batting.strikeRate.toStringAsFixed(0));
+    expect(ball.other, w.pmap[name]!.bowling.economy.toStringAsFixed(2));
+
+    // the plus turns into a minus, which takes him out again
+    final free = g.filteredPool().firstWhere((n) => !g.takenByOpponent(n));
+    expect(find.byIcon(Icons.remove_rounded), findsNothing);
+    g.togglePlayer(free);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.remove_rounded));
+    await tester.pumpAndSettle();
+    expect(g.selected[0], isEmpty);
+  });
+
   testWidgets('country sheet filters the list, and the chip clears it', (tester) async {
     final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
     await pumpSquad(tester, g);
-    final total = g.poolSource.length;
-    expect(said('$total players'), findsOneWidget);
+    expect(find.text('Tap an icon for stats'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Filter by country'));
     await tester.pumpAndSettle();
@@ -337,14 +361,13 @@ void main() {
     await tester.tap(find.text('India'));
     await tester.pumpAndSettle();
     expect(g.countryFilter, 'India');
-    final n = g.countryCount('India');
-    expect(said('$n of $total players'), findsOneWidget);
+    expect(g.filteredPool().length, g.countryCount('India'));
     expect(g.filteredPool().every((x) => g.world.countryOf(x) == 'India'), isTrue);
 
-    await tester.tap(find.text('India')); // the chip next to the count
+    await tester.tap(find.text('India')); // the chip over the list
     await tester.pumpAndSettle();
     expect(g.countryFilter, 'all');
-    expect(said('$total players'), findsOneWidget);
+    expect(find.text('Tap an icon for stats'), findsOneWidget);
   });
 
   testWidgets('club match: cards, no purse, batting number on picked cards', (tester) async {

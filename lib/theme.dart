@@ -19,7 +19,7 @@ class Pal extends ThemeExtension<Pal> {
   final Color wktFill;
 
   /// The Daily Challenge's old gold, softer than a six's: the solid one with its dark ink, a tint under normal text, and
-  /// the line round the next challenge.
+  /// the one for icons and the line round its button.
   final Color goldSolid, goldInk, goldFill, goldEdge;
   /// The play button: its colour, its words and its arrow, on a tile of its own.
   final Color playBg, playFg, playArrow;

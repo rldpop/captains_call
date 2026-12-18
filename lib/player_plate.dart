@@ -89,6 +89,12 @@ class _RolePaint extends CustomPainter {
   bool shouldRepaint(_RolePaint old) => old.color != color || old.half != half;
 }
 
+/// A role's icon without a tile: green with the bat, teal with the ball, gold for the keeper, and grey for someone you
+/// can't have.
+Color roleInk(Pal p, String role, {bool lit = true}) => !lit
+    ? p.muted
+    : switch (role) { 'bowl' => p.bowlMark, 'wk' => identical(p, Pal.light) ? p.goldEdge : p.sixBg, _ => p.green };
+
 /// The front of a name plate: the role's icon over the flag. A tap opens the player's record; the rest of the plate
 /// picks him.
 class RoleTile extends StatelessWidget {
@@ -99,13 +105,17 @@ class RoleTile extends StatelessWidget {
 
   /// The data the player comes from (default: the current match's).
   final World? world;
-  const RoleTile(this.g, this.name, {super.key, this.width = 44, this.icon = 24, this.lit = true, this.world});
+
+  /// The colour of the card behind it: a plain icon on that, with no tile or flag.
+  final Color? plainOn;
+  const RoleTile(this.g, this.name,
+      {super.key, this.width = 44, this.icon = 24, this.lit = true, this.world, this.plainOn});
 
   @override
   Widget build(BuildContext context) {
     final w = world ?? g.world;
     void open() => showPlayerInfo(context, g, name, world: w);
-    final c = countryByName(w.countryOf(name));
+    final c = countryByName(w.countryOf(name)), p = context.pal;
     return Semantics(
       button: true,
       label: 'Stats for $name',
@@ -116,12 +126,17 @@ class RoleTile extends StatelessWidget {
         onTap: open,
         child: SizedBox(
           width: width,
-          child: RoleGround(
-            roleKey(w, name),
-            icon: icon,
-            lit: lit,
-            below: c == null ? null : Opacity(opacity: lit ? 1 : .6, child: CountryFlag(c, width: 20)),
-          ),
+          child: plainOn != null
+              ? Center(
+                  child: CustomPaint(
+                      size: Size.square(icon),
+                      painter: FilterIcon(roleKey(w, name), roleInk(p, roleKey(w, name), lit: lit), plainOn!)))
+              : RoleGround(
+                  roleKey(w, name),
+                  icon: icon,
+                  lit: lit,
+                  below: c == null ? null : Opacity(opacity: lit ? 1 : .6, child: CountryFlag(c, width: 20)),
+                ),
         ),
       ),
     );
@@ -142,6 +157,17 @@ List<(String, String)> playerRecord(World w, String name) {
     'ar' => [sr, eco],
     _ => [sr, ('Avg', n(pl.batting.average, 0))],
   };
+}
+
+/// The rows of [playerRecord]'s figures under the headings SR and Avg/Eco: strike rate and average with the bat, strike
+/// rate and economy with the ball. An all-rounder has both, the bat first.
+List<({bool ball, String sr, String other})> recordRows(World w, String name) {
+  final pl = w.pmap[name];
+  if (pl == null) return const [];
+  String n(double v, int digits) => v.isFinite && v > 0 ? v.toStringAsFixed(digits) : '–';
+  final bat = (ball: false, sr: n(pl.batting.strikeRate, 0), other: n(pl.batting.average, 0));
+  final ball = (ball: true, sr: n(pl.bowling.strikeRate, 0), other: n(pl.bowling.economy, 2));
+  return switch (roleKey(w, name)) { 'bowl' => [ball], 'ar' => [bat, ball], _ => [bat] };
 }
 
 /// A label over its figure.
