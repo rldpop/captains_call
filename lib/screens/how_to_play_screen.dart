@@ -174,10 +174,13 @@ final _topics = [
     'A player who loses connection for a minute forfeits the match.',
   ]),
   const _Topic('💡', 'Tips', [
-    'In a match, the bars under the score are the runs of each over, and a red dot is a wicket. The bright '
-        'tile with a bat marks the batter on strike. Tap a player for their full record.',
-    'If your phone has room, a table under the players helps you plan the bowling: overs used, today’s figures and '
-        'the economy in each phase to come. Where space is short it shows the next best bowlers with overs left.',
+    'In a match, the blocks under the score show the runs and wickets of each phase, with a mark for every over. The '
+        'small bat marks the batter on strike. Tap a player in the two tables for their full record.',
+    'When you bowl, the bowler who bowled the over before last is picked for you while he has overs left. If your '
+        'phone has room, tap a name under him to bring on someone else, or hold it for his record. Change bowler shows '
+        'everyone who can bowl the over.',
+    'When you bat, a table there shows their bowlers: today’s figures and the economy in each phase to come. Where '
+        'space is short it shows the next best bowlers with overs left.',
     'Skip shows the rest of an over at once. It still stops at a wicket when you have a choice to make.',
     'Against the System, Auto plays the rest of the innings for you and picks every plan and bowler. It asks first, '
         'and Stop autoplay lets you take over again.',

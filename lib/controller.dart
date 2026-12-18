@@ -303,6 +303,7 @@ class GameController extends ChangeNotifier {
   MatchState? match;
   List<String> eligible = [];
   String? selBowler;
+  String _bowlerFor = ''; // the innings and over [selBowler] was preselected for
   /// While you bat: the bowler the other side has named for the coming over, so you see who is coming on
   /// before you pick a plan, as in real cricket. The System names him as soon as the previous over ends;
   /// online he shows once the opponent has locked their choice. The bowling plan stays hidden.
@@ -2203,7 +2204,14 @@ class GameController extends ChangeNotifier {
     }).toList();
     if (safe.isNotEmpty) el = safe;
     eligible = el = world.bestBowlers(el, curPhase);
-    if (selBowler == null || !el.contains(selBowler)) selBowler = el.isNotEmpty ? el.first : null;
+    // Each over starts with the bowler from that end, who bowled the one before last, for as long as he may bowl, and
+    // otherwise with the best for the phase. Your own choice stays when the same over comes in again online.
+    final over = '${s.num}|${s.overHistory.length}';
+    if (selBowler == null || !el.contains(selBowler) || over != _bowlerFor) {
+      final n = s.overHistory.length, end = n < 2 ? null : s.overHistory[n - 2].bowler;
+      selBowler = el.contains(end) ? end : el.firstOrNull;
+    }
+    _bowlerFor = over;
     oppBowler = (!isOnline && !userBowling) ? aiChoice(true).bowler : null;
   }
 

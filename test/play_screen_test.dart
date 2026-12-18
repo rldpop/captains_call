@@ -1,5 +1,6 @@
 // The match screen while an innings is on (lib/play_widgets.dart): it fits the phones it has to, nothing moves as an
 // over starts and ends, the batters keep their places, an over can be skipped, and autoplay asks first.
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -75,7 +76,9 @@ void main() {
       ..fow.addAll(['16-1 (${out[0]}, 2.2 ov)', '53-2 (${out[1]}, 6.4 ov)', '76-3 (${out[2]}, 9.4 ov)']);
     s.batStats[striker]!
       ..runs = 47
-      ..balls = 31;
+      ..balls = 31
+      ..fours = 5
+      ..sixes = 1;
     s.batStats[non]!
       ..runs = 22
       ..balls = 18;
@@ -211,30 +214,69 @@ void main() {
     }
   });
 
-  testWidgets('the two batters look the same, and neither moves when the strike changes', (tester) async {
+  testWidgets('the batters show runs, balls, fours and sixes, and neither moves when the strike changes', (tester) async {
     final g = chase(bat: true);
     await show(tester, g);
     final s = g.match!.inn;
     final a = s.striker, b = s.non;
     const row = plate;
-    // the tile with the bat, lime for the one on strike
-    Color tile(String n) => (tester.widget<Ink>(find.descendant(of: row(n), matching: find.byType(Ink)).first).decoration
-            as BoxDecoration)
-        .color!;
-    final lit = buildTheme(true).extension<Pal>()!.lime;
+    bool bat(String n) => find.descendant(of: row(n), matching: find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'on strike')).evaluate().isNotEmpty;
     final places = (tester.getRect(row(a)), tester.getRect(row(b)));
     expect(places.$1.size, places.$2.size);
-    expect(tester.widget<Text>(said(a)).style, tester.widget<Text>(said(b)).style);
+    expect(find.descendant(of: row(a), matching: find.text(tvShortName(a) == tvShortName(b) ? a : tvShortName(a))),
+        findsOneWidget);
     expect(find.descendant(of: row(a), matching: find.text('47')), findsOneWidget);
     expect(find.descendant(of: row(b), matching: find.text('22')), findsOneWidget);
-    expect((tile(a) == lit, tile(b) == lit), (true, false));
+    for (final (n, figures) in [(a, ['47 runs', '31 balls', '5 fours', '1 six']), (b, ['22 runs', '18 balls', '0 fours', '0 sixes'])]) {
+      for (final f in figures) {
+        expect(find.descendant(of: row(n), matching: said(f)), findsOneWidget, reason: n);
+      }
+    }
+    expect((bat(a), bat(b)), (true, false));
 
     s.swap();
     g.notifyListeners();
     await tester.pump();
     expect((tester.getRect(row(a)), tester.getRect(row(b))), places);
-    expect((tile(a) == lit, tile(b) == lit), (false, true), reason: 'only the lit tile moves');
+    expect((bat(a), bat(b)), (false, true), reason: 'only the bat moves');
     await leave(tester, g);
+  });
+
+  testWidgets('the bowler shows overs, runs and wickets, and the overs he has left', (tester) async {
+    for (final bat in [true, false]) {
+      final g = chase(bat: bat);
+      final n = g.bowlerNow!, b = g.match!.inn.bowlStats[n]!;
+      b
+        ..balls = 18
+        ..runs = 12
+        ..wickets = 3;
+      await show(tester, g);
+      void shows(List<String> figures) {
+        expect(find.descendant(of: plate(n), matching: find.text(tvShortName(n))), findsOneWidget);
+        for (final f in figures) {
+          expect(find.descendant(of: plate(n), matching: said(f)), findsOneWidget);
+        }
+      }
+
+      shows(['3 overs', '12 runs', '3 wickets']);
+      double x(String text) => tester.getCenter(find.descendant(of: find.byType(PlayersCard), matching: find.text(text))).dx;
+      expect(x('O'), moreOrLessEquals(tester.getCenter(find.text('R').first).dx, epsilon: .5), reason: 'under the batters’ runs');
+      expect(x('W'), moreOrLessEquals(x('4s'), epsilon: .5));
+      expect(find.text('1 over left'), bat ? findsNothing : findsOneWidget);
+      b.balls = 16; // in the middle of an over
+      g.notifyListeners();
+      await tester.pump();
+      shows(['2.4 overs']);
+      final before = tester.getRect(find.byType(PlayersCard));
+      if (bat) {
+        g.oppBowler = null;
+        g.notifyListeners();
+        await tester.pump();
+        expect(find.text('Bowler not named yet'), findsOneWidget);
+        expect(tester.getRect(find.byType(PlayersCard)), before, reason: 'nothing moves when he is named');
+      }
+      await leave(tester, g);
+    }
   });
 
   test('a new batter takes the place of the one who is out', () {
@@ -261,17 +303,19 @@ void main() {
     expect(tvName('PWH de Silva'), ('PWH', 'de Silva'));
     expect(tvName('Parvez Hossain Emon'), ('Parvez Hossain', 'Emon'));
     expect(tvName('Rashid'), ('', 'Rashid'));
+    expect(tvShortName('SA Yadav'), 'S Yadav');
+    expect(tvShortName('PWH de Silva'), 'P de Silva');
+    expect(tvShortName('Rashid'), 'Rashid');
   });
 
-  testWidgets('every over has its bar, and the score says what is needed', (tester) async {
+  testWidgets('each phase has its score, and the score card says what is needed', (tester) async {
     final g = chase(bat: false);
     await show(tester, g);
-    expect(
-        find.bySemanticsLabel('Runs in each over: 7, 11, 5 with 1 wicket, 9, 13, 8, 4 with 1 wicket, 7, 9, 6 with 1 '
-            'wicket, 11, 14'),
-        findsOneWidget);
+    for (final label in ['Powerplay: 53 for 1', 'Middle overs, now: 51 for 2', 'Death overs: to come']) {
+      expect(find.bySemanticsLabel(label), findsOneWidget);
+    }
     for (final text in [
-      'Target 172', 'They need 68', 'off 48 balls', '8.67', '8.50', 'Middle overs', '4 overs left', //
+      'Target 172', 'They need 68', 'off 48 balls', '8.67', '8.50', '4 middle overs left', //
       'Partnership 28 (14)', 'Last over   14 runs', 'They batted Balanced'
     ]) {
       expect(said(text), findsOneWidget);
@@ -279,10 +323,22 @@ void main() {
     await leave(tester, g);
   });
 
-  testWidgets('the bowling table: everyone on a tall phone, the best two on a smaller one, none without room',
+  testWidgets('batting first, the overs are under the runs and the balls left in the block', (tester) async {
+    final g = start(bat: true);
+    g.match!.inn
+      ..runs = 41
+      ..legal = 28;
+    await show(tester, g);
+    for (final text in ['4.4 overs', 'First innings', '92', 'balls left']) {
+      expect(find.descendant(of: find.byType(ScoreCard), matching: find.text(text)), findsOneWidget);
+    }
+    await leave(tester, g);
+  });
+
+  testWidgets('their bowlers: everyone on a tall phone, the best two on a smaller one, none without room',
       (tester) async {
-    for (final bat in [true, false]) {
-      final g = chase(bat: bat);
+    {
+      final g = chase(bat: true);
       final s = g.match!.inn;
       final pool = s.bowl.where(g.world.canBowl).toList();
       // the best of those not on the plate above has finished: he is no longer an option
@@ -306,7 +362,7 @@ void main() {
         await show(tester, g, size: Size(360, height), top: 0, bottom: 0);
         await tester.pump();
         expect(said('Next best'), !all && rows > 0 ? findsOneWidget : findsNothing, reason: '$height');
-        expect(said(bat ? 'Their bowlers' : 'Your bowlers'), all ? findsOneWidget : findsNothing, reason: '$height');
+        expect(said('Their bowlers'), all ? findsOneWidget : findsNothing, reason: '$height');
         expect(s.bowl.where((n) => row(n).evaluate().isNotEmpty), hasLength(rows), reason: '$height');
         if (all) expect(row(done), findsOneWidget);
         if (rows == 2) {
@@ -318,6 +374,97 @@ void main() {
       }
       await leave(tester, g);
     }
+  });
+
+  Finder bowlerRow(String n) => find.descendant(
+      of: find.byType(BowlingTable),
+      matching: find.byWidgetPredicate((w) => w is Semantics && (w.properties.label ?? '').startsWith('$n, ')));
+
+  testWidgets('your bowlers: a tap brings one on, and who has just bowled is greyed out', (tester) async {
+    for (final (height, least) in [(696.0, 0), (756.0, 2), (871.0, 4)]) {
+      final g = chase(bat: false);
+      final s = g.match!.inn;
+      final last = s.lastBowler = s.overHistory.last.bowler;
+      g.eligible.remove(last);
+      g.setBowler(g.eligible.first);
+      await show(tester, g, size: Size(360, height), top: 0, bottom: 0);
+      await tester.pump();
+      expect(find.text('Change bowler'), findsOneWidget, reason: 'the popup is there on every phone');
+      expect(scroll(tester), 0);
+      final rows = s.bowl.where((n) => bowlerRow(n).evaluate().isNotEmpty).toList();
+      expect(rows.length, greaterThanOrEqualTo(least), reason: '$height');
+      if (least == 0) {
+        expect(rows, isEmpty);
+        await leave(tester, g);
+        continue;
+      }
+      expect(said('Tap to bowl'), findsOneWidget);
+      expect(rows, isNot(contains(g.selBowler)), reason: 'he is in the table above');
+      expect(rows, contains(last));
+      expect(find.textContaining('just bowled'), findsOneWidget);
+      expect(tester.getSize(bowlerRow(last)).height, greaterThanOrEqualTo(30));
+      final short = tvShortName(last), twice = s.bowl.where((n) => tvShortName(n) == short).length > 1;
+      expect(find.descendant(of: bowlerRow(last), matching: find.text(twice ? last : short)), findsOneWidget);
+
+      final before = g.selBowler!, pick = g.eligible[1];
+      await tester.tap(bowlerRow(last));
+      await tester.pump();
+      expect(g.selBowler, before, reason: 'he can’t bowl two in a row');
+      final at = tester.getCenter(bowlerRow(pick)), cards = tester.getRect(find.byType(PlayersCard));
+      await tester.tapAt(at);
+      await tester.pump();
+      expect(g.selBowler, pick);
+      expect(plate(pick), findsOneWidget);
+      expect(bowlerRow(before), findsOneWidget, reason: 'he goes back in the list');
+      expect(tester.getRect(find.byType(PlayersCard)), cards);
+      await tester.tapAt(at); // the second tap of a double tap
+      await tester.pump();
+      expect(g.selBowler, pick);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(bowlerRow(before));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(g.selBowler, before);
+
+      await tester.longPress(bowlerRow(pick));
+      await tester.pumpAndSettle();
+      expect(g.selBowler, before);
+      await tester.tap(said('Close'));
+      await tester.pumpAndSettle();
+
+      startOver(g);
+      g.notifyListeners();
+      await tester.pump();
+      await tester.tap(bowlerRow(pick));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(g.selBowler, before, reason: 'he finishes his over');
+      expect(said('Tap to bowl'), findsNothing);
+      await leave(tester, g);
+    }
+  });
+
+  testWidgets('the bowler from that end is picked for you while he has overs left', (tester) async {
+    final g = start(bat: false);
+    await show(tester, g, size: const Size(412, 915));
+    final s = g.match!.inn;
+    // not the best for the phase, so that it isn't he who would be picked anyway
+    g.setBowler(g.eligible.last);
+    for (var over = 1; over <= 10 && identical(g.match!.inn, s); over++) {
+      final bowler = g.selBowler!;
+      unawaited(g.playOver());
+      for (var i = 0; i < 400 && s.overHistory.length < over; i++) {
+        await tester.pump(const Duration(milliseconds: 250));
+        if (g.replanBatter != null) g.confirmReplan();
+      }
+      await tester.pump(const Duration(seconds: 3));
+      if (!identical(g.match!.inn, s)) break; // all out
+      expect(s.overHistory.last.bowler, bowler);
+      expect(g.selBowler, isNot(bowler));
+      expect(tester.widget<Semantics>(bowlerRow(bowler)).properties.label, contains('just bowled'));
+      final end = over < 2 ? null : s.overHistory[over - 2].bowler;
+      expect(g.selBowler, g.eligible.contains(end) ? end : g.eligible.first, reason: 'over ${over + 1}');
+      if (over == 2) expect(g.selBowler, s.overHistory.first.bowler);
+    }
+    await leave(tester, g);
   });
 
   testWidgets('the bowling table: figures as overs-runs-wickets, and when to bring on one yet to bowl', (tester) async {
@@ -337,7 +484,7 @@ void main() {
       }
       await show(tester, g, size: const Size(412, 936), top: 0, bottom: 0);
       await tester.pump();
-      for (final n in BowlingTable.everyone(g)) {
+      for (final n in BowlingTable.everyone(g).where((n) => bat || n != g.bowlerNow)) {
         final b = s.bowlStats[n]!;
         final phases = const ['middle', 'death'];
         final text = b.balls > 0

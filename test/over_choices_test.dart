@@ -348,7 +348,7 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('batting, you see the bowler coming on and his record, never the last one', (tester) async {
+  testWidgets('batting, you see the bowler coming on, his record a tap away, never the last one', (tester) async {
     final g = await startMatch(tester, bat: true);
     // The wide test font overflows the record's stat grid on a phone-width view, so look at it on a
     // tablet-width one (as squad_screen_test does).
@@ -362,7 +362,7 @@ void main() {
 
     var named = g.oppBowler!;
     expect(plate(named), findsOneWidget);
-    expect(find.descendant(of: plate(named), matching: find.textContaining(RegExp(r'^Eco\*?$'))), findsOneWidget);
+    expect(find.descendant(of: plate(named), matching: said('0 overs')), findsOneWidget);
 
     // His full record is a tap away.
     await tester.tap(plate(named));

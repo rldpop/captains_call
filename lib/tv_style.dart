@@ -109,6 +109,12 @@ Widget tvMoney(String amount, Color color, double size) {
 /// The two lines of a name plate: the first name over the surname.
 (String first, String last) tvName(String name) => splitName(name);
 
+/// A name with one initial, as on a TV score card: "V Kohli", "S Yadav" for SA Yadav.
+String tvShortName(String name) {
+  final (first, last) = splitName(name);
+  return first.isEmpty ? last : '${first.characters.first} $last';
+}
+
 /// The grey behind an icon at the end of a plain button, or on top of a filter that is off.
 Color quietTile(Pal p) => Color.alphaBlend(p.muted.withValues(alpha: .12), p.panel2);
 

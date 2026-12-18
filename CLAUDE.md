@@ -397,15 +397,16 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   cards.
 - What the match screen shows while an innings is on is in `lib/play_widgets.dart`:
   - **Score card** (`ScoreCard`): the score in white on your side's colour, with the overs; the run rate (and the
-    required one) in columns; and a tinted block with *Target 172, Need 68, off 48 balls* in a chase or the overs gone in
-    the first innings. Below are a small bar for every over's runs, with a red dot for each wicket, then the phase with
-    its overs left, and the partnership. It shows no par or projected score.
-  - **Players card** (`PlayersCard`): a name plate each for the two batters and the bowler, as on TV: an icon tile, the
-    surname in large bold type under the first name (`tvName`), his record in this phase in columns (SR and Avg, or Eco and
-    SR; a * means his overall record), and today's runs and balls (the bowler's wickets/runs and overs) in a block at the
-    end, tinted for your side. The two batters look the same: only the lime tile with the bat marks who is on strike.
-    Neither moves when the strike changes (`atCrease`). 4s and 6s are only on the scorecard page. A tap on a plate opens
-    the player's record. When bowling, a *Change bowler* row also shows how many of his overs he has bowled.
+    required one) in columns; and a tinted block with *Target 172, Need 68, off 48 balls* in a chase or
+    *First innings, 48 balls left*. Below is the phase track (`_PhaseTrack`, picked 2026-12-18 over a bar for every over): a block for
+    each phase, as wide as its overs, with the score made in it (*PP 53/1*, *Middle 51/2*) under a mark for every over, lime
+    for the current one. Then the partnership and *4 middle overs left*. It shows no par or projected score.
+  - **Players card** (`PlayersCard`): the two batters in a table, as on a TV score card (picked 2026-12-18 over name
+    plates): *V Kohli* (`tvShortName`; full names if the two would read the same), runs, balls, 4s and 6s in one colour,
+    without SR or Avg. A small lime bat after the name, which is SemiBold, marks who is on strike. Neither row moves when the
+    strike changes (`atCrease`). The bowler has a table like it: his overs, runs and wickets (*3*, *12*, *3*), lined up
+    under the batters' R, B and 4s, and a small ball after his name, without Eco or SR. A tap on a row opens the player's record, the only place here with the T20I
+    figures of those three. When bowling, a row under him says *1 over left* and has *Change bowler*.
   - **Panel** (`PlayPanel`): one height in every view, so the cards above never move. At its top is the **over strip**
     (`_OverStrip`), the only place that shows a ball: never add a second one, as it splits the player's focus. Between
     overs it has the last over's balls on one row, under its runs and the plan the other side used (*Last over 14
@@ -417,15 +418,20 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
     it runs, *Skip to the end of the over*; online, who you are waiting for; in autoplay, *Stop autoplay* (the big ball
     shows only for a wicket). The online clock runs in the heading over the plans, with a thin bar under it, and covers
     nothing. A tap just after the view changes is ignored, so that a double tap can't press the next button.
-  - **Bowling table** (`BowlingTable`): in the room left under the players, the bowlers of the side in the field: today's
-    figures as on a scorecard, overs-runs-wickets (*3-22-1*, *1.3-9-0* mid-over, `bowlFigures`), or for one yet to bowl
+  - **Bowling table** (`BowlingTable`): in the room left under the players, the bowlers of the side in the field, named as
+    in the tables above (*J Bumrah*): today's figures as on a scorecard, overs-runs-wickets (*3-22-1*, *1.3-9-0* mid-over, `bowlFigures`), or for one yet to bowl
     the phase to come that suits him best (`bestPhase`): *Bowl now* (*Best now* for theirs) in your side's colour, or
     *Mid* or *Death* in grey (picked 2026-12-18). Then the economy in this phase and those to come, with the lowest of those who
-    still have overs tinted (30 balls or more there). It lists up to 6 bowlers, *Your bowlers* or *Their bowlers*, on phones
-    about 890 high or more. Where they don't all fit it is *Next best*: as many as fit, 2 at least (a 360 × 800 phone),
-    without the bowler on the plate above. They are ranked by their record in the phases to come, plus a little for each
+    still have overs tinted (30 balls or more there). When you bat it lists up to 6, *Their bowlers*, on phones
+    about 880 high or more. Where they don't all fit it is *Next best*: as many as fit, 2 at least (a 360 × 800 phone),
+    without the bowler in the table above. They are ranked by their record in the phases to come, plus a little for each
     over left (`nextBest`). With no room for 2 (360 × 740, or Shield tail's row on a small phone) there is none. The largest text
     size (`PlaySize.tall`) starts at 936, where the whole table still fits. Never list earlier overs ball by ball here.
+  - When you bowl, that table is also where you choose the bowler (*Tap to bowl*, picked 2026-12-18; `toPick`): a tap brings
+    him up to the bowler's table and the one he replaces goes back in the list. First those who can bowl the over, best first
+    for the phase, then, greyed out with the reason, the one who has *just bowled* (always listed) and the others who can't.
+    The rows are 30 to 36 high; press and hold opens the record. It is locked while the over runs (*Your bowlers*). *Change
+    bowler* still opens the popup with everyone who can bowl, on every phone; on 360 × 740 it is the only way.
 - *Skip to the end of the over* (`skipOver` in `lib/controller.dart`) shows the rest of the over at once, without
   banners or sounds. A wicket that needs the player's choice still stops it. Online it only cuts the replay on that
   phone.
@@ -449,8 +455,9 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   2023–26 file; the other data sets look them up there by name, and a player not in it shows his role.
 - The lists are sorted best first for the current phase (`bowlRating` and `batRating` in `lib/engine.dart`):
   economy and strike rate for bowlers, strike rate and average for batters, each against the pool's and
-  counted equally, on the engine's adjusted numbers so thin records don't jump up. The top bowler is
-  preselected. The openers list keeps the top two of the batting order first, since they are preselected. The
+  counted equally, on the engine's adjusted numbers so thin records don't jump up. The bowler from
+  that end, who bowled the over before last, is preselected while he may bowl (over 1's for over 3), and otherwise the top
+  one (`_refreshBowler` in `lib/controller.dart`). The openers list keeps the top two of the batting order first, since they are preselected. The
   next batter in the batting order, who comes in if the clock runs out online, is tagged NEXT IN ORDER.
 - The bowler, next batter and *New batter in* popups start with the score, the over and its phase and, in a
   chase, the runs needed (`_MatchLine`). After a wicket, a red box says who is out, how and for how many
