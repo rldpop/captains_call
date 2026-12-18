@@ -30,6 +30,9 @@ final _topics = [
   _Topic('🎮', 'Game modes', [
     'Quick Play: pick an era, the overs and a stadium, then build an XI from that era’s players '
         'on a ₹100 Cr purse. The System picks its own XI.',
+    'Captain’s Draft: choose it under Teams in Quick Play. There is no purse: you pick one player, the System picks one, '
+        'and so on until both teams have 11. A pick is final, and your last places are kept for the bowlers and the keeper '
+        'you still need.',
     'Daily Challenge: three challenges a day, the same for every captain (sign in with Google). '
         'Build an XI from the 2023–26 era’s players on a purse of ₹100 Cr, ₹120 Cr, then ₹140 Cr, '
         'while the System’s XI costs up to ₹100 Cr, ₹130 Cr, then ₹150 Cr. '
@@ -51,7 +54,7 @@ final _topics = [
     'Pick exactly 11 players, with at least one wicketkeeper and at least 5 bowling options.',
     'Against the System your XI must fit the ₹100 Cr purse (in the tournament, your tournament purse). '
         'Online and with My Club you pick from your squad, '
-        'with no purse.',
+        'with no purse, and Captain’s Draft has none either.',
     'Each pick asks where the player bats: tap an open slot, or Place by runs. '
         'Drag players to change the order, or tap Auto order. Tap the icon on a player’s card for their stats.',
     'In Quick Play and the tournament, filter by role or by specialist: PP is the powerplay, MID the middle order '

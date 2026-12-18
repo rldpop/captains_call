@@ -482,19 +482,21 @@ class _PlayerRecord extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Container(
-            width: 80,
-            color: p.batFill,
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                tvFit(tvMoney('₹${money(world.priceOf(name))} Cr', p.text, 27), Alignment.center),
-                const SizedBox(height: 2),
-                tvFit(Text('Price', style: tvText(12, p.text, w5, 1.2)), Alignment.center),
-              ],
+          // Captain's Draft has no prices
+          if (!g.draftMode)
+            Container(
+              width: 80,
+              color: p.batFill,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  tvFit(tvMoney('₹${money(world.priceOf(name))} Cr', p.text, 27), Alignment.center),
+                  const SizedBox(height: 2),
+                  tvFit(Text('Price', style: tvText(12, p.text, w5, 1.2)), Alignment.center),
+                ],
+              ),
             ),
-          ),
         ],
       ),
     );

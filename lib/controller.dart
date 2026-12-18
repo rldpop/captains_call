@@ -598,6 +598,9 @@ class GameController extends ChangeNotifier {
   /// Online and club matches pick from a fixed pool with no purse.
   bool get poolLimited => isOnline || clubMode;
 
+  /// No purse to keep to: a fixed pool, or a draft.
+  bool get noPurse => poolLimited || draftMode;
+
   /// Loads the user's squad from the server and returns it as player names in [w]: the pool for an online
   /// or My Club match. Both start through here, so they always play the same squad, as it is on the server
   /// now. Throws the reason it cannot be played, as a String.
@@ -627,18 +630,89 @@ class GameController extends ChangeNotifier {
     return '';
   }
 
-  /// Quick Play: the selected era's players, on a ₹100 Cr purse.
-  void startVsSystem() => _startVsSystem(null);
+  /// Quick Play: the selected era's players, on a ₹100 Cr purse or, with [quickDraft], picked in turns.
+  void startVsSystem() => _startVsSystem(null, draft: quickDraft);
+
+  // ===================== Captain's Draft =====================
+  /// Quick Play's choice of teams: Captain's Draft instead of the purse.
+  bool quickDraft = false;
+
+  void setQuickDraft(bool v) {
+    quickDraft = v;
+    _n();
+  }
+
+  /// This match's teams are picked in turns, the user first, with no purse. A pick is final.
+  bool draftMode = false;
+
+  /// The picks in the order they were made, the user's and the System's. The n-th of each is round n.
+  List<List<String>> draftPicks = [[], []];
+  Timer? _draftT;
+
+  /// How long the System takes over a pick.
+  static const draftMs = 900;
+
+  /// It is the System's turn in the draft.
+  bool get draftWait => draftMode && draftPicks[1].length < draftPicks[0].length;
+
+  /// The round being picked, 1 to 11.
+  int get draftRound => min(draftPicks[1].length + 1, 11);
+
+  /// After the user has picked [n]: the System answers in a moment.
+  void _drafted(String n) {
+    draftPicks[0].add(n);
+    _draftT?.cancel();
+    _draftT = Timer(const Duration(milliseconds: draftMs), () {
+      _systemDrafts();
+      _n();
+    });
+  }
+
+  void _systemDrafts() {
+    if (!draftWait) return;
+    final n = world.draftPick(selected[1], {...selected[0], ...selected[1]});
+    if (n == null) return;
+    draftPicks[1].add(n);
+    selected[1] = world.orderXI([...selected[1], n]);
+  }
+
+  /// Finishes the draft for both sides, still in turns.
+  void _autoDraft() {
+    _draftT?.cancel();
+    _systemDrafts(); // its answer to the user's last pick
+    while (selected[0].length < 11) {
+      final n = world.draftPick(selected[0], {...selected[0], ...selected[1]});
+      if (n == null) break;
+      _placeByRuns(n);
+      draftPicks[0].add(n);
+      _systemDrafts();
+    }
+    swapIdx = null;
+    sqMsg = '';
+    _n();
+  }
+
+  void _endDraft() {
+    _draftT?.cancel();
+    _draftT = null;
+    draftMode = false;
+    draftPicks = [[], []];
+  }
 
   /// A match against the System. [pool] is the user's squad for a My Club match, or null for Quick Play.
-  void _startVsSystem(List<String>? pool) {
+  void _startVsSystem(List<String>? pool, {bool draft = false}) {
+    _endDraft();
+    draftMode = draft;
     clubMode = pool != null;
     squadPool = pool ?? [];
     aiName = aiNames[rnd.nextInt(aiNames.length)];
     // With a club, the System picks around the user's whole squad (completeXI skips players in
     // either list), so none of the user's players is ever taken by the opponent.
-    final r = world.completeXIFull([squadPool, []], 1, jitter: 9, aiQuota: true);
-    selected = [[], world.orderXI(r.xi)];
+    // In a draft it starts with nobody.
+    selected = [
+      [],
+      if (draft) [] else world.orderXI(world.completeXIFull([squadPool, []], 1, jitter: 9, aiQuota: true).xi),
+    ];
     locked = false;
     manualOrd = false;
     swapIdx = null;
@@ -879,6 +953,7 @@ class GameController extends ChangeNotifier {
     _resetNews();
     matchId = id;
     mySide = side;
+    _endDraft();
     clubMode = false;
     squadPool = pool;
     oppName = '';
@@ -1665,6 +1740,7 @@ class GameController extends ChangeNotifier {
     final id = matchId;
     if (id != null) Backend.ccLeave(id).catchError((_) {}); // tells the opponent; harmless if already finished
     _endTour();
+    _endDraft();
     _sub?.cancel();
     _sub = null;
     _dropTeamSheet();
@@ -1835,7 +1911,7 @@ class GameController extends ChangeNotifier {
 
   /// vs System only: adding [n] would take the XI over the purse.
   bool overBudget(String n) =>
-      !poolLimited && !selected[0].contains(n) && world.teamCost([...selected[0], n]) > purse + 1e-9;
+      !noPurse && !selected[0].contains(n) && world.teamCost([...selected[0], n]) > purse + 1e-9;
 
   /// Why the XI cannot be locked yet, in a few words; '' when it can.
   String get lockBlocker {
@@ -1845,13 +1921,14 @@ class GameController extends ChangeNotifier {
     if (!xi.any(world.isKeeper)) parts.add('a keeper');
     final b = xi.where(world.canBowl).length;
     if (b < 5) parts.add('${5 - b} bowling option${5 - b > 1 ? 's' : ''}');
-    if (parts.isEmpty) return world.validate(xi, budget: !poolLimited, purse: purse);
+    if (parts.isEmpty && draftWait) return 'The System is making its last pick';
+    if (parts.isEmpty) return world.validate(xi, budget: !noPurse, purse: purse);
     if (xi.length >= 11) parts[0] = 'Need ${parts[0]}';
     return parts.join(' · ');
   }
 
   void clearXI() {
-    if (locked) return;
+    if (locked || draftMode) return;
     selected[0] = [];
     manualOrd = false;
     swapIdx = null;
@@ -1863,6 +1940,11 @@ class GameController extends ChangeNotifier {
   String pickBlocker(String n) {
     if (selected[1].contains(n)) return '$n is already in the other XI.';
     if (selected[0].length >= 11) return 'An XI has exactly 11 players. Untick someone first.';
+    if (draftMode) {
+      final left = 11 - selected[0].length, need = world.draftNeed(selected[0], n);
+      final who = switch (need) { 'bowler' => 'bowling options', 'keeper' => 'a wicketkeeper', _ => 'bowlers and a keeper' };
+      return need.isEmpty ? '' : 'Your last ${left == 1 ? 'place is' : '$left places are'} for $who.';
+    }
     if (!poolLimited && world.teamCost([...selected[0], n]) > purse + 1e-9) {
       return 'Adding $n would exceed the ₹${fmtCr(purse)} Cr team budget.';
     }
@@ -1871,16 +1953,20 @@ class GameController extends ChangeNotifier {
 
   /// Adds [n] by runs, or takes them out if they're already in.
   void togglePlayer(String n) {
-    if (locked) return;
+    if (locked || draftWait) return;
     swapIdx = null;
     if (selected[0].contains(n)) {
+      if (draftMode) return; // a pick is final
       final s = List.of(xiSlots);
       s[s.indexOf(n)] = null;
       _clearSlot(s);
       return;
     }
     sqMsg = pickBlocker(n);
-    if (sqMsg.isEmpty) _placeByRuns(n);
+    if (sqMsg.isEmpty) {
+      _placeByRuns(n);
+      if (draftMode) _drafted(n);
+    }
     _n();
   }
 
@@ -1888,7 +1974,7 @@ class GameController extends ChangeNotifier {
   /// the open ones before [i] stay open; if [i] is taken, the picks from there move down to the next
   /// open slot (or up, when none is open below).
   void addAt(String n, int i) {
-    if (locked || selected[0].contains(n) || i < 0 || i > 10) return;
+    if (locked || draftWait || selected[0].contains(n) || i < 0 || i > 10) return;
     swapIdx = null;
     sqMsg = pickBlocker(n);
     if (sqMsg.isEmpty) {
@@ -1896,13 +1982,14 @@ class GameController extends ChangeNotifier {
       _insertAt(s, i, n);
       _setSlots(s);
       manualOrd = true;
+      if (draftMode) _drafted(n);
     }
     _n();
   }
 
   /// Removes the player at slot [i]; with an order set by hand the slot stays open.
   void removeAt(int i) {
-    if (locked || i < 0 || i > 10 || xiSlots[i] == null) return;
+    if (locked || draftMode || i < 0 || i > 10 || xiSlots[i] == null) return;
     final s = List.of(xiSlots);
     s[i] = null;
     swapIdx = null;
@@ -1962,6 +2049,10 @@ class GameController extends ChangeNotifier {
       _autoFillOnline();
       return;
     }
+    if (draftMode) {
+      _autoDraft();
+      return;
+    }
     final before = List.of(xiSlots);
     final r = world.completeXIFull(selected, 0, budget: purse);
     if (manualOrd) {
@@ -1991,7 +2082,9 @@ class GameController extends ChangeNotifier {
           roleMatches(n, roleFilter) &&
           phaseMatches(n, phaseFilter, role: roleFilter) &&
           countryOk &&
-          !(hideTaken && takenByOpponent(n));
+          !(hideTaken && takenByOpponent(n)) &&
+          // a draft lists only the players left: the picks are in the table over it
+          !(draftMode && (selected[0].contains(n) || selected[1].contains(n)));
     }).toList();
     int byPrice(String a, String b) => world.priceOf(b).compareTo(world.priceOf(a));
     int rank(String n) => world.isKeeper(n) ? 1 : (_roleRank[world.roleOf(n)] ?? 0);
@@ -2009,7 +2102,8 @@ class GameController extends ChangeNotifier {
 
   void lockSquad() {
     if (locked) return;
-    final bad = world.validate(selected[0], budget: !poolLimited, purse: purse);
+    if (draftWait) return;
+    final bad = world.validate(selected[0], budget: !noPurse, purse: purse);
     if (bad.isNotEmpty) {
       sqMsg = bad;
       _n();

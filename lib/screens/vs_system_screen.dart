@@ -18,13 +18,13 @@ Future<void> showQuickPlay(BuildContext context) {
   return showSetupSheet<void>(
     context,
     title: 'Quick Play',
-    end: '₹${fmtCr(teamBudget)} Cr purse · v the System',
+    end: 'v the System',
     color: PageSide.quick(context.pal).solid,
     builder: (_) => const QuickPlaySheet(),
   );
 }
 
-/// The era, match length and stadium of a Quick Play match; then the squad screen.
+/// How the teams are picked, the era, match length and stadium of a Quick Play match; then the squad screen.
 class QuickPlaySheet extends StatelessWidget {
   const QuickPlaySheet({super.key});
 
@@ -70,6 +70,15 @@ class QuickPlaySheet extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(children: [
+          label('Teams'),
+          pick('Purse', '₹${fmtCr(teamBudget)} Cr to spend', 'Purse, ${fmtCr(teamBudget)} crore to spend', !g.quickDraft,
+              () => g.setQuickDraft(false)),
+          const SizedBox(width: 6),
+          pick('Captain’s Draft', 'Pick in turns, no purse', 'Captain’s Draft, pick in turns with no purse', g.quickDraft,
+              () => g.setQuickDraft(true)),
+        ]),
+        const SizedBox(height: 8),
+        Row(children: [
           label('Era'),
           // the latest era first
           for (var i = eras.length - 1; i >= 0; i--) ...[
@@ -95,7 +104,7 @@ class QuickPlaySheet extends StatelessWidget {
           ]),
         ],
         const SizedBox(height: 14),
-        TvButton('Pick your XI', () => _start(context, g),
+        TvButton(g.quickDraft ? 'Start the draft' : 'Pick your XI', () => _start(context, g),
             icon: Icons.arrow_forward_rounded, main: true, side: side.solid, height: 50),
       ],
     );

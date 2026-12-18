@@ -591,6 +591,42 @@ class World {
     return (xi: sel[t], dropped: dropped);
   }
 
+  // ---------- Captain's Draft ----------
+  /// What the last places of [xi] must be kept for, so that [n] can't come in: 'bowler', 'keeper' or 'both';
+  /// '' when [n] still leaves room for 5 bowling options and a keeper.
+  String draftNeed(List<String> xi, String n) {
+    final after = [...xi, n];
+    final b = max(0, 5 - after.where(canBowl).length), k = after.any(isKeeper) ? 0 : 1;
+    if (b + k <= 11 - after.length) return '';
+    return b > 0 && k > 0 ? 'both' : (b > 0 ? 'bowler' : 'keeper');
+  }
+
+  /// The next pick for [xi] in a draft: one of the best players left, by price, with a little luck. It shapes an XI of at
+  /// most 5 specialist bowlers, 2 all-rounders and 2 keepers while it can, and always leaves room for a legal one.
+  String? draftPick(List<String> xi, Set<String> taken) {
+    int count(String role) => xi.where((x) => roleOf(x) == role).length;
+    final bowlers = count('Bowler'), ars = count('All-rounder'), keepers = xi.where(isKeeper).length;
+    // without 5 specialists the all-rounders bowl, so batters stop at 6
+    final batters = xi.length - bowlers - ars;
+    bool shape(String n) => switch (roleOf(n)) {
+          'Bowler' => bowlers < 5,
+          'All-rounder' => ars < 2,
+          _ => batters < 6 && (!isKeeper(n) || keepers < 2),
+        };
+    final legal = [for (final p in players) if (!taken.contains(p.name) && draftNeed(xi, p.name).isEmpty) p.name];
+    final shaped = legal.where(shape).toList();
+    String? best;
+    var top = double.negativeInfinity;
+    for (final n in shaped.isEmpty ? legal : shaped) {
+      final v = priceOf(n) + rnd.nextDouble() * 3;
+      if (v > top) {
+        top = v;
+        best = n;
+      }
+    }
+    return best;
+  }
+
   /// Returns an error message, or '' if the XI is legal.
   /// [purse] is the team budget in ₹ Cr: ₹100 Cr, or the tournament purse.
   String validate(List<String> xi, {bool budget = true, double purse = teamBudget}) {

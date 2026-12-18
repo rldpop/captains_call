@@ -57,6 +57,7 @@ Transfer Market → field a stronger squad online.
 | Mode | Opponent | Player pool | Budget | Sign-in | Pays |
 |---|---|---|---|---|---|
 | Quick Play | The System (AI) | One era: 2005–15 (179 players), 2016–22 (162) or 2023–26 (119, the default) | ₹100 Cr purse | No | Nothing |
+| Quick Play: Captain's Draft | The System | The same eras, picked in turns | None | No | Nothing |
 | Daily Challenge | The System, 3 daily challenges | The 119 players of the 2023–26 era, at tournament prices (₹5.5–20 Cr) | ₹100 / ₹120 / ₹140 Cr by challenge, less ₹2 Cr per loss there | Google | Nothing |
 | My Club vs System | The System | The player's club squad | None: the players are already owned | Google | Nothing |
 | Play Online | A random player who chose the same match length | The player's club squad | None | Google | 20 overs: ₹1 Cr for a win, ₹30 L for a loss or tie. 5 overs: nothing |
@@ -70,6 +71,23 @@ but Daily Challenge still uses all six. Each shows its average first-innings sco
 tag. The Play Online page, which also sets the stadium for My Club vs System, offers the same except Lord's, which appears only in
 the 2005–15 data. An online match is played at the stadium chosen by the player who was already waiting in
 the queue.
+
+## Captain's Draft
+
+A way to pick the teams in Quick Play (built 2026-12-18): *Teams* at the top of the sheet offers *Purse* or *Captain's
+Draft* (`quickDraft`; `draftMode` while such a match is on, in `lib/controller.dart`).
+
+- **Turns:** the user picks one player, the System answers after 0.9 seconds (`draftMs`), until both have 11. The user is
+  always first. A pick is final, but the batting order can change until the XI is confirmed.
+- **No purse:** prices show nowhere, also not in the record popup; they only sort the list (*Best first*). Picked players
+  leave the list.
+- **Rules:** 5 bowling options and a keeper for both sides. A player who would leave too few places for them can't be picked,
+  and his card says *Need a bowler*, *Need a keeper* or *Bowler or WK* (`draftNeed` in `lib/engine.dart`).
+- **The System** takes one of the best left by price, with a little luck, within at most 5 bowlers, 2 all-rounders, 6
+  batters and 2 keepers (`draftPick`).
+- **The screen** (`_DraftHeader` in `lib/squad_screen.dart`, version A): in the purse's place, both teams side by side, a row
+  for each round, in a table of one height (4 rounds, 3 on short phones) that scrolls and follows the draft. The filters, the
+  cards and the XI bar are those of every mode. *Auto-fill* finishes the draft for both sides, and asks first.
 
 ## Daily Challenge (the tournament)
 

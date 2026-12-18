@@ -12,6 +12,7 @@ import 'player_plate.dart';
 import 'theme.dart';
 import 'tv_style.dart';
 import 'game_screen.dart';
+import 'settings.dart';
 import 'widgets.dart';
 import 'ball_loader.dart';
 import 'confirm_dialog.dart';
@@ -67,7 +68,7 @@ class _SquadScreenState extends State<SquadScreen> {
           child: Narrow(
             child: Column(
               children: [
-                _Header(g),
+                if (g.draftMode) _DraftHeader(g) else _Header(g),
                 const _Filters(),
                 Expanded(
                   child: Stack(
@@ -225,6 +226,161 @@ class _Header extends StatelessWidget {
             ),
             if (g.isOnline) Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: _OnlineBar(g)),
             if (tc != null) _TourStrip(g),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Captain's Draft (picked 2026-12-18): both teams side by side, a row for each round, in a table of one height that
+/// scrolls and follows the draft; then what your XI still needs. It takes the purse's place.
+class _DraftHeader extends StatefulWidget {
+  final GameController g;
+  const _DraftHeader(this.g);
+  @override
+  State<_DraftHeader> createState() => _DraftHeaderState();
+}
+
+class _DraftHeaderState extends State<_DraftHeader> {
+  final _scroll = ScrollController();
+  late int _picks = _count;
+
+  int get _count => widget.g.draftPicks[0].length + widget.g.draftPicks[1].length;
+
+  /// Four rounds show at a time, three on a short phone.
+  int get _rows => MediaQuery.sizeOf(context).height < 700 ? 3 : 4;
+  double get _rowH => 25 * largeText(context);
+
+  @override
+  void didUpdateWidget(_DraftHeader old) {
+    super.didUpdateWidget(old);
+    if (_count == _picks) return;
+    _picks = _count;
+    _follow();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (_count > 0) _follow(jump: true);
+  }
+
+  /// Scrolls so that the round being picked is the last one in view.
+  void _follow({bool jump = false}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final to = (math.max(0, widget.g.draftRound - _rows) * _rowH).clamp(0.0, _scroll.position.maxScrollExtent);
+      if (jump || AppSettings.calm(context)) {
+        _scroll.jumpTo(to);
+      } else {
+        _scroll.animateTo(to, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal, k = largeText(context), g = widget.g, w = g.world;
+    final xi = g.selected[0], small = tvText(13, p.muted, w5, 1.2);
+    final done = g.draftPicks[1].length >= 11;
+
+    Widget cell(int side, int i) {
+      final picks = g.draftPicks[side];
+      if (i < picks.length) {
+        final n = picks[i], role = roleKey(w, n);
+        return InkWell(
+          onTap: () => showPlayerInfo(context, g, n),
+          child: Row(children: [
+            CustomPaint(size: const Size.square(14), painter: FilterIcon(role, roleInk(p, role), p.panel)),
+            const SizedBox(width: 7),
+            Expanded(
+                child: tvFit(Text(tvShortName(n), semanticsLabel: n, style: tvPlayerName(16, p.text, 18)))),
+          ]),
+        );
+      }
+      final now = !done && i == g.draftRound - 1 && (side == 1) == g.draftWait;
+      return tvFit(Text(now ? (side == 0 ? 'Your pick' : 'Picking…') : '–',
+          style: now ? tvText(14, p.lime, w7, 1.2) : small));
+    }
+
+    Widget row(Widget number, Widget a, Widget b) => Row(children: [
+          SizedBox(width: 26, child: number),
+          Expanded(child: a),
+          const SizedBox(width: 12),
+          Expanded(child: b),
+        ]);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+      child: tvCard(
+        p,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              height: 40 * k,
+              color: p.batSolid,
+              padding: const EdgeInsets.only(right: 12),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 42,
+                    child: IconButton(
+                      tooltip: 'Back to home',
+                      padding: EdgeInsets.zero,
+                      onPressed: () => _confirmLeave(context, g),
+                      icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                    ),
+                  ),
+                  tvLabel('Captain’s Draft', tvTitle(19, Colors.white, 22).copyWith(letterSpacing: .3)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: tvFit(
+                        Text(done ? 'Draft done' : 'Round ${g.draftRound} of 11', style: tvText(13, Colors.white, w5, 1.2)),
+                        Alignment.centerRight),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 7, 12, 4),
+              child: row(const SizedBox(), tvFit(Text('You', style: small)), tvFit(Text('System', style: small))),
+            ),
+            Container(height: 1, color: p.line),
+            SizedBox(
+              height: _rowH * _rows,
+              child: Scrollbar(
+                controller: _scroll,
+                thumbVisibility: true,
+                child: ListView.builder(
+                  controller: _scroll,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  itemExtent: _rowH,
+                  itemCount: 11,
+                  itemBuilder: (_, i) => row(Text('${i + 1}', style: small), cell(0, i), cell(1, i)),
+                ),
+              ),
+            ),
+            Container(height: 1, color: p.line),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
+              child: Row(
+                children: [
+                  _Rule('Picked', xi.length, 11, flex: 5),
+                  const SizedBox(width: 5),
+                  _Rule('Bowlers', xi.where(w.canBowl).length, 5),
+                  const SizedBox(width: 5),
+                  _Rule('Keeper', xi.where(w.isKeeper).length, 1),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -573,7 +729,10 @@ class _ListHead extends StatelessWidget {
           const SizedBox(width: _priceGap),
           SizedBox(
             width: _priceW,
-            child: tvFit(PriceSort(up: g.sortBy == 'cheap', onTap: g.flipPriceSort), Alignment.centerRight),
+            // a draft has no prices: they only put the best first
+            child: g.draftMode
+                ? tvFit(Text('Best first', style: small), Alignment.center)
+                : tvFit(PriceSort(up: g.sortBy == 'cheap', onTap: g.flipPriceSort), Alignment.centerRight),
           ),
         ],
       ),
@@ -628,15 +787,20 @@ class _PoolList extends StatelessWidget {
 /// Where a pool player stands: in your XI, free to add, or blocked (and why).
 class _Pick {
   final bool mine, theirs, broke, full, locked;
-  const _Pick._(this.mine, this.theirs, this.broke, this.full, this.locked);
+
+  /// In a draft, whom your last places are for, when that isn't him: 'bowler', 'keeper' or 'both'.
+  final String need;
+  const _Pick._(this.mine, this.theirs, this.broke, this.full, this.locked, this.need);
   factory _Pick(GameController g, String n) {
     final mine = g.selected[0].contains(n);
     final theirs = g.takenByOpponent(n);
     final free = !mine && !theirs;
-    return _Pick._(mine, theirs, free && g.overBudget(n), free && g.selected[0].length >= 11, g.locked);
+    final full = free && g.selected[0].length >= 11;
+    final need = g.draftMode && free && !full ? g.world.draftNeed(g.selected[0], n) : '';
+    return _Pick._(mine, theirs, free && g.overBudget(n), full, g.locked, need);
   }
 
-  bool get canAdd => !mine && !theirs && !broke && !full && !locked;
+  bool get canAdd => !mine && !theirs && !broke && !full && !locked && need.isEmpty;
 
   /// A blocked pick still runs the tap (unless taken or locked), so the controller can say why.
   bool get tappable => !theirs && !locked;
@@ -644,12 +808,16 @@ class _Pick {
   /// In colour: he is in your XI or can come in. Anyone else is dimmed.
   bool get lit => mine || canAdd;
 
+  String get needText =>
+      switch (need) { 'bowler' => 'Need a bowler', 'keeper' => 'Need a keeper', _ => 'Bowler or WK' };
+
   /// Where he stands, for a screen reader.
   String spoken(GameController g, String n) {
     if (mine) return 'in your XI, batting ${g.xiSlots.indexOf(n) + 1}';
     if (theirs) return 'taken';
     if (full) return 'your XI is full';
     if (broke) return 'over your purse';
+    if (need.isNotEmpty) return needText.toLowerCase();
     return canAdd ? 'add' : 'cannot add';
   }
 }
@@ -657,6 +825,7 @@ class _Pick {
 /// Tapping a pool player: a free one opens the slot picker; anyone else toggles (out of the XI, or the
 /// controller says why they can't come in).
 void _pick(BuildContext context, GameController g, String name, _Pick st) {
+  if (g.draftWait) return; // the System's turn
   if (st.canAdd) {
     _showSlotPicker(context, g, name);
   } else {
@@ -669,7 +838,7 @@ String _spoken(GameController g, String name, _Pick st) => [
       name,
       roleNames[roleKey(g.world, name)]!,
       for (final t in g.world.pmap[name]?.phaseTags ?? const <PhaseTag>[]) t.spoken,
-      '₹${money(g.world.priceOf(name))} crore',
+      if (!g.draftMode) '₹${money(g.world.priceOf(name))} crore',
       st.spoken(g, name),
     ].join(', ');
 
@@ -719,7 +888,9 @@ class _PlayerRow extends StatelessWidget {
           ? 'Taken'
           : st.full
               ? 'XI full'
-              : (dear && over > 0 ? '₹${money(over)} Cr over' : 'Too dear');
+              : st.need.isNotEmpty
+                  ? st.needText
+                  : (dear && over > 0 ? '₹${money(over)} Cr over' : 'Too dear');
       foot = SizedBox(
           height: 20, child: tvFit(Text(why, style: tvText(12.5, dear ? p.red : p.muted, w5, 1.2)), Alignment.center));
     }
@@ -813,11 +984,13 @@ class _PlayerRow extends StatelessWidget {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            tvFit(
-                                Text('₹${money(price)} Cr',
-                                    style: tvText(15.5, dear ? p.red : (st.lit ? p.text : p.muted), w7, 1.2)),
-                                Alignment.center),
-                            const SizedBox(height: 4),
+                            if (!g.draftMode) ...[
+                              tvFit(
+                                  Text('₹${money(price)} Cr',
+                                      style: tvText(15.5, dear ? p.red : (st.lit ? p.text : p.muted), w7, 1.2)),
+                                  Alignment.center),
+                              const SizedBox(height: 4),
+                            ],
                             foot,
                           ],
                         ),
@@ -984,6 +1157,22 @@ class _XIBarState extends State<_XIBar> {
     if (_settling == null) action();
   }
 
+  Future<void> _autoFill(GameController g) async {
+    // a draft's picks are final, so a slip here would end it
+    if (g.draftMode &&
+        !await confirmDialog(
+          context,
+          icon: Icons.auto_fix_high,
+          title: 'Auto-fill the draft?',
+          message: 'The rest of your XI is picked for you, in turns with the System. Picks can’t be changed.',
+          confirm: 'Auto-fill',
+          cancel: 'Keep picking',
+        )) {
+      return;
+    }
+    if (mounted) g.autoFill();
+  }
+
   Future<void> _confirm(GameController g) async {
     if (!await _confirmTourLock(context, g)) return;
     if (!mounted) return;
@@ -1055,7 +1244,7 @@ class _XIBarState extends State<_XIBar> {
             else if (xi.length < 11)
               // Once there are picks it doesn't promise to keep them: an XI that is too dear to complete loses its
               // most expensive ones, and a message says so.
-              TvButton(xi.isEmpty ? 'Auto-fill my XI' : 'Auto-fill', () => _press(g.autoFill),
+              TvButton(xi.isEmpty ? 'Auto-fill my XI' : 'Auto-fill', () => _press(() => _autoFill(g)),
                   icon: Icons.auto_fix_high, iconSize: 22)
             else if (blocker.isEmpty)
               TvButton('Confirm XI', () => _press(() => _confirm(g)), icon: Icons.check_rounded, main: true)
@@ -1447,12 +1636,12 @@ class _SlotRow extends StatelessWidget {
                 RoleTile(g, n, width: 40, icon: 20),
                 const SizedBox(width: 10),
                 Expanded(child: NameLines(g.world, n, size: 18)),
-                if (!g.poolLimited)
+                if (!g.noPurse)
                   Padding(
                     padding: const EdgeInsets.only(left: 6),
                     child: Center(child: tvMoney('₹${money(g.world.priceOf(n))} Cr', p.text, 18)),
                   ),
-                if (g.locked)
+                if (g.locked || g.draftMode)
                   const SizedBox(width: 12)
                 else
                   IconButton(
@@ -1597,7 +1786,7 @@ class _SlotPicker extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                if (!g.poolLimited)
+                if (!g.noPurse)
                   Center(child: tvMoney('₹${money(g.world.priceOf(name))} Cr', Colors.white, 22)),
                 IconButton(
                     tooltip: 'Close', onPressed: close, icon: const Icon(Icons.close_rounded, color: Colors.white)),
@@ -1609,7 +1798,7 @@ class _SlotPicker extends StatelessWidget {
             child: Text(
               swapping
                   ? 'Tap another player or an open slot to move ${xi[g.swapIdx!]}'
-                  : 'Where does $last bat? Tap an open slot. Drag or tap two players to reorder.',
+                  : 'Where does $last bat? Tap an open slot. ${g.draftMode ? 'Your pick is final.' : 'Drag or tap two players to reorder.'}',
               style: tvText(13, p.muted, w5, 1.3),
             ),
           ),
