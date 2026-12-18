@@ -416,7 +416,7 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
         const SizedBox(height: 56),
         Icon(Icons.public, size: 60, color: p.bowlMark),
         const SizedBox(height: 12),
-        Center(child: tvFit(tvCaps('Sign in to play online', tvTitle(24, p.text, 28)), Alignment.center)),
+        Center(child: tvFit(tvLabel('Sign in to play online', tvTitle(24, p.text, 28)), Alignment.center)),
         const SizedBox(height: 8),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -600,10 +600,10 @@ class _ClubRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         if (shown.length <= 14)
-                          tvFit(tvCaps(shown, tvTitle(21, Colors.white, 23)))
+                          tvFit(tvLabel(shown, tvTitle(21, Colors.white, 23)))
                         else // a long name takes two lines
                           Flexible(
-                            child: Text(shown.toUpperCase(),
+                            child: Text(shown,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: tvTitle(15.5, Colors.white, 17)),
@@ -697,7 +697,7 @@ class _MatchStrip extends StatelessWidget {
                 overs(20),
                 overs(5),
                 const SizedBox(width: 6),
-                ExcludeSemantics(child: tvCaps('overs', tvTitle(15, p.text, 18))),
+                ExcludeSemantics(child: tvLabel('overs', tvTitle(15, p.text, 18))),
                 const SizedBox(width: 7),
               ]),
             ),
@@ -724,7 +724,7 @@ class _MatchStrip extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            tvFit(tvCaps(name, tvTitle(18, p.text, 20))),
+                            tvFit(tvLabel(name, tvTitle(18, p.text, 20))),
                             tvFit(Text('Avg $avg · $word', style: tvText(12.5, p.muted, w5, 1.2))),
                           ],
                         ),
@@ -788,7 +788,7 @@ class _WayPlate extends StatelessWidget {
                           children: [
                             tvFit(Text(line, style: tvText(13, p.muted, w5, 1.2))),
                             const SizedBox(height: 1),
-                            tvFit(tvCaps(title, tvTitle(22.5, p.text, 26))),
+                            tvFit(tvLabel(title, tvTitle(22.5, p.text, 26))),
                           ],
                         ),
                       ),

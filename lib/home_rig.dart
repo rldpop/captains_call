@@ -537,7 +537,7 @@ void drawMan(Rig r, Man j, ManKit kit,
   ], kit.shirt, -.03);
   if (full) {
     r.plane(mid3(j.nk, j.wa) + j.fs * -.1 + j.sp * .02, j.rs, -j.sp, torso - .045, (c) {
-      paintText(c, name, .35, -6.6, 7.4, kit.number, spacing: .7);
+      paintText(c, name, .35, -6.6, 6, kit.number, spacing: .3); // Inter is wider than the old condensed font
       paintText(c, number, 0, 14.5, 25, kit.number);
     });
     r.blob([(j.nk + w(-.05) + const V3(0, .012, 0), .05), (j.nk + w(.05) + const V3(0, .012, 0), .05)], (kit.accent, kit.accent),

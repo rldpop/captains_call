@@ -71,8 +71,8 @@ class SplashLockup extends StatelessWidget {
             style: TextStyle(
               fontFamily: textFont, // it shows before the app's theme is there
               fontSize: 20,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 1.2,
+              fontWeight: FontWeight.w800,
+              letterSpacing: .6,
               height: 1,
               color: Colors.white,
             ),
@@ -86,7 +86,7 @@ class SplashLockup extends StatelessWidget {
             'Read the game. Make the call.',
             style: TextStyle(
               fontFamily: textFont,
-              fontSize: 11.5,
+              fontSize: 10.8,
               fontWeight: FontWeight.w500,
               height: 1,
               color: Color(0xFFCFE6D6),

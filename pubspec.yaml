@@ -38,17 +38,16 @@ flutter:
     - assets/tournament_prices.json
     - assets/sounds/
     - assets/icon/app_icon_256.png
-  fonts: # Roboto, Apache License 2.0 (assets/fonts/LICENSE.txt); the same files as in the Flutter SDK's material_fonts
-    - family: Roboto
+    - assets/fonts/OFL.txt
+  fonts: # Inter, SIL Open Font License 1.1 (assets/fonts/OFL.txt), from Google Fonts
+    - family: Inter
       fonts:
-        - asset: assets/fonts/Roboto-Regular.ttf
-        - asset: assets/fonts/Roboto-Medium.ttf
+        - asset: assets/fonts/Inter-Regular.ttf
+        - asset: assets/fonts/Inter-Medium.ttf
           weight: 500
-        - asset: assets/fonts/Roboto-Bold.ttf
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-Bold.ttf
           weight: 700
-        - asset: assets/fonts/Roboto-Black.ttf
-          weight: 900
-    - family: RobotoCondensed
-      fonts:
-        - asset: assets/fonts/RobotoCondensed-Bold.ttf
-          weight: 700
+        - asset: assets/fonts/Inter-ExtraBold.ttf
+          weight: 800

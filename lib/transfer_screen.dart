@@ -262,7 +262,7 @@ class _TitleBar extends StatelessWidget {
             const SizedBox(width: 12),
           Semantics(
               header: true,
-              child: tvCaps('Transfer Market', tvTitle(19, Colors.white, 22).copyWith(letterSpacing: .3))),
+              child: tvLabel('Transfer Market', tvTitle(19, Colors.white, 22).copyWith(letterSpacing: .3))),
           const SizedBox(width: 10),
           Expanded(child: Align(alignment: Alignment.centerRight, child: end)),
         ],
@@ -395,7 +395,7 @@ class _Header extends StatelessWidget {
             ),
             child: tvFit(
                 Row(mainAxisSize: MainAxisSize.min, children: [
-                  tvCaps(label, tvTitle(17, ink, 20)),
+                  tvLabel(label, tvTitle(17, ink, 20)),
                   const SizedBox(width: 8),
                   Text(count, style: tvText(14, ink)),
                 ]),
@@ -799,7 +799,7 @@ class _FilterBar extends StatelessWidget {
           child: Row(
             children: [
               Flexible(
-                  child: tvFit(tvCaps(all ? '${source.length} players' : '$shown of ${source.length} players',
+                  child: tvFit(tvLabel(all ? '${source.length} players' : '$shown of ${source.length} players',
                       tvTitle(15, p.text, 17)))),
               const SizedBox(width: 8),
               if (filter.country != 'all')
@@ -883,7 +883,7 @@ class _Gate extends StatelessWidget {
         children: [
           Icon(Icons.swap_horiz_rounded, size: 46, color: p.green),
           const SizedBox(height: 6),
-          tvFit(tvCaps('Sign in to open your club', tvTitle(23, p.text, 27)), Alignment.center),
+          tvFit(tvLabel('Sign in to open your club', tvTitle(23, p.text, 27)), Alignment.center),
           const SizedBox(height: 8),
           Text(
               'Your squad and balance are kept on the server with your Google account, so they follow you '

@@ -40,7 +40,7 @@ class QuickPlaySheet extends StatelessWidget {
     final p = context.pal, side = PageSide.quick(p), k = largeText(context);
     final w = g.eraWorlds[g.eraIdx], grounds = offeredVenueIndices(w.venues);
 
-    Widget label(String t) => SizedBox(width: 54 * k, child: tvFit(tvCaps(t, tvTitle(15, p.text, 18))));
+    Widget label(String t) => SizedBox(width: 54 * k, child: tvFit(tvLabel(t, tvTitle(15, p.text, 18))));
     Widget pick(String title, String sub, String says, bool on, VoidCallback onTap) => Expanded(
           child: ChoiceCard(
             on: on,

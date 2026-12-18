@@ -123,7 +123,7 @@ the queue.
   thumb, are *Your XI* (11 slots) and its button (`_XIBar`). *Batting order* slides up from it over the list. The
   button ignores taps for 0.4 seconds after the XI changes, so that a double tap on *Auto-fill* can't confirm the XI.
 - **Player plates:** vs the System, a plate each (`_PlayerRow`): a tile with the role's icon and the flag, the surname in
-  large capitals, the specialist phase, two figures (SR and Avg, Eco and SR, or SR and Eco for an all-rounder) and the
+  large bold type, the specialist phase, two figures (SR and Avg, Eco and SR, or SR and Eco for an all-rounder) and the
   price in a block, with *+ Add*, *TAKEN*, what he costs over the purse, or his batting number. Online and My Club show
   the same plate stood on end, three to a row (`_PlayerCard`). Role colours here: green bat, teal ball, both for an
   all-rounder, gold keeper (`RoleGround`), so red means only *can't afford*. A tap on the tile opens the player's
@@ -338,15 +338,16 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   below the cards. Strong colour is for what matters: lime for "now", and solid balls for a four (blue), a six (gold) and a wicket
   (red). On the match screen your side has a colour: green when you bat, teal when you bowl (`batSolid`,
   `bowlSolid`, the tints `batFill`, `bowlFill` and so on), so red is left for wickets. Keep text on them at 4.5:1 contrast
-  or more. The font is Roboto in both themes, with Roboto
-  Condensed for the match screen's large figures. Both are inside the app (`assets/fonts`, Apache licence), so iPhones
-  show them too. Roboto comes in four weights: w600 shows as Bold and w800 as Black. Text painted by hand, button text
-  styles and the splash must name the font (`textFont`, `figureFont`).
+  or more. The font is Inter in both themes, also for the large
+  figures (picked 2026-12-18 over Roboto and Roboto Condensed). It is inside the app (`assets/fonts`, SIL Open Font
+  Licence in `OFL.txt`, shown on the app's licence page), so iPhones show it too, in five weights: w400 to w800 (w900
+  shows as w800). Text painted by hand, button text styles and the splash must name the font (`textFont`, `figureFont`,
+  both Inter).
 - **Text sizes** (picked 2026-12-18, as capitals read too large on phones): all text is 8% under the phone's own setting
-  (`appTextScale` and `appTextSize`, the app's `MaterialApp.builder`), figures (`tvFigure`) come out at 90% and names in
-  capitals (`tvTitle`) at 80% of the size asked for. Tests pump `MaterialApp` without the builder, so their other text is
+  (`appTextScale` and `appTextSize`, the app's `MaterialApp.builder`), figures (`tvFigure`) come out at 90% and names,
+  plans and buttons (`tvTitle`) at 80% of the size asked for. Tests pump `MaterialApp` without the builder, so their other text is
   the larger 100%.
-- The match screen, the home page, player selection, the Daily Challenge, the Transfer Market and the record popup share one look, after TV score cards: condensed capitals, large
+- The match screen, the home page, player selection, the Daily Challenge, the Transfer Market and the record popup share one look, after TV score cards: bold names, large
   figures in solid or tinted blocks, and wide buttons with their icon on a tile. Its parts are in `lib/tv_style.dart`
   (`tvTitle`, `tvFigure`, `tvMoney`, `TvButton` and so on).
 - The home page has three name plates (`_HomePlate` in `lib/lobby_screen.dart`): green Quick Play, old gold Daily
@@ -395,7 +396,7 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
     the first innings. Below are a small bar for every over's runs, with a red dot for each wicket, then the phase with
     its overs left, and the partnership. It shows no par or projected score.
   - **Players card** (`PlayersCard`): a name plate each for the two batters and the bowler, as on TV: an icon tile, the
-    surname in large capitals under the first name (`tvName`), his record in this phase in columns (SR and Avg, or Eco and
+    surname in large bold type under the first name (`tvName`), his record in this phase in columns (SR and Avg, or Eco and
     SR; a * means his overall record), and today's runs and balls (the bowler's wickets/runs and overs) in a block at the
     end, tinted for your side. The two batters look the same: only the lime tile with the bat marks who is on strike.
     Neither moves when the strike changes (`atCrease`). 4s and 6s are only on the scorecard page. A tap on a plate opens
@@ -423,8 +424,10 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   phone.
 - Play is white in both themes; in the light theme it has an outline and an arrow tile in your side's colour. The plan you
   picked has that colour only behind its icon, and a thin line of it round the card.
-- Names, plans and buttons on the match screen, the home page and player selection are in capitals, but a screen reader gets them as written
-  (`semanticsLabel`): in tests find them with `said()` and `plate()` from `test/match_finders.dart`.
+- Names, plans and buttons are in normal case (*Sharma*, *Rotate strike*, *Bat over 13*; picked 2026-12-18, `tvLabel`
+  and `tvName`). Only short banners and labels stay in capitals: *YOU'RE BATTING*, *BEST NOW*, the big *FOUR*, *SIX* and
+  *OUT*, small section labels (`SmallLabel`), the scorecard's column heads and the result headings. In tests, find
+  texts with `said()` and `plate()` from `test/match_finders.dart`.
 - The plan cards (in the panel, and smaller in the popups after a wicket) say in a few words what each plan does, and
   tag the one that works above full strength in this phase BEST NOW (`planBestIn` in `lib/widgets.dart`, from
   `planStrength`). In the powerplay no batting plan is above full strength, so none is tagged.

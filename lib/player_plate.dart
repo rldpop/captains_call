@@ -375,7 +375,7 @@ class PriceSort extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const SizedBox(width: 11),
-                tvCaps('Price', tvTitle(14.5, p.text, 17)),
+                tvLabel('Price', tvTitle(14.5, p.text, 17)),
                 const SizedBox(width: 9),
                 Ink(
                   width: 30,

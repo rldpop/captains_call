@@ -15,15 +15,10 @@ Future<void> loadRealFonts() async {
     dir = dir.parent;
   }
   Future<ByteData> read(String path) async => ByteData.sublistView(File(path).readAsBytesSync());
-  for (final (family, cuts) in [
-    (textFont, ['Regular', 'Medium', 'Bold', 'Black']),
-    (figureFont, ['Bold']),
-  ]) {
-    final loader = FontLoader(family);
-    for (final cut in cuts) {
-      loader.addFont(read('assets/fonts/$family-$cut.ttf'));
-    }
-    await loader.load();
+  final loader = FontLoader(textFont);
+  for (final cut in ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
+    loader.addFont(read('assets/fonts/Inter-$cut.ttf'));
   }
+  await loader.load();
   await (FontLoader('MaterialIcons')..addFont(read('${dir.path}/material_fonts/materialicons-regular.otf'))).load();
 }

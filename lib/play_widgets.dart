@@ -239,7 +239,7 @@ class ScoreCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
         children: [
-          tvCaps(phaseLabel[phase]!, tvTitle(size.text(15), p.text, 16)),
+          tvLabel(phaseLabel[phase]!, tvTitle(size.text(15), p.text, 16)),
           const SizedBox(width: 8),
           Text('$left over${left == 1 ? '' : 's'} left', style: small),
         ],
@@ -823,7 +823,7 @@ class BowlingTable extends StatelessWidget {
                 padding: const EdgeInsets.only(left: 12),
                 child: Row(children: [
                   Expanded(
-                    child: tvFit(tvCaps(all ? (mine ? 'Your bowlers' : 'Their bowlers') : 'Next best',
+                    child: tvFit(tvLabel(all ? (mine ? 'Your bowlers' : 'Their bowlers') : 'Next best',
                         tvTitle(size.text(14), p.text, 16))),
                   ),
                   cell(wide.overs, Text('Overs', style: head)),
@@ -1012,14 +1012,12 @@ class _OverStrip extends StatelessWidget {
     final when = TextSpan(text: live ? 'Over $over   ' : 'Last over   ', style: small);
     final did = '$runs run${runs == 1 ? '' : 's'}${wickets == 0 ? '' : ', $wickets wkt${wickets == 1 ? '' : 's'}'}';
     final what =
-        TextSpan(text: did.toUpperCase(), semanticsLabel: did, style: tvTitle(size.text(17), Colors.white, 18));
+        TextSpan(text: did, style: tvTitle(size.text(17), Colors.white, 18));
     final known = live && !g.autoOn && !g.match!.inn.freeHit ? g.oppPlan : null;
     TextSpan named(String plans) {
       final names = planNames(plans);
       return TextSpan(
-          // the condensed font has no arrow
-          text: names.toUpperCase().replaceAll('→', '›'),
-          semanticsLabel: names,
+          text: names,
           style: tvTitle(size.text(16), Colors.white, 18));
     }
 
@@ -1332,7 +1330,7 @@ class _PlanCard extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: upright ? CrossAxisAlignment.center : CrossAxisAlignment.start,
       children: [
-        tvFit(tvCaps(name, tvTitle(size.text(size.short ? 15 : 16), p.text, size.text(size.short ? 17 : 19))), align),
+        tvFit(tvLabel(name, tvTitle(size.text(size.short ? 15 : 16), p.text, size.text(size.short ? 17 : 19))), align),
         tvFit(Text(effect, style: tvText(size.text(12), p.muted, w5, 1.2)), align),
       ],
     );
@@ -1518,7 +1516,7 @@ class _PlayPanelState extends State<PlayPanel> {
         child: _Ends(
           left: hurry
               ? Text(text, style: tvText(size.text(14), context.pal.red, w7, 1.2))
-              : tvCaps(text, tvTitle(size.text(16), context.pal.text, 18)),
+              : tvLabel(text, tvTitle(size.text(16), context.pal.text, 18)),
           right: right ?? const SizedBox.shrink(),
         ),
       );

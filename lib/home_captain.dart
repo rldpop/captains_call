@@ -223,7 +223,7 @@ class _HomeCaptainState extends State<HomeCaptain> with SingleTickerProviderStat
     m.go = p;
     m.dist = 0;
     mark = (at: p, t: 0);
-    msg = _Msg(p.translate(0, -46), spotName(p).toUpperCase());
+    msg = _Msg(p.translate(0, -46), spotName(p));
     point = p;
     ph = _Ph.set;
     t = 0;
@@ -243,12 +243,12 @@ class _HomeCaptainState extends State<HomeCaptain> with SingleTickerProviderStat
   }
 
   _Msg _result(bool still) {
-    final n = spotName(end).toUpperCase();
-    final taken = men.any((m) => spotName(m.at).toUpperCase() == n);
+    final n = spotName(end);
+    final taken = men.any((m) => spotName(m.at) == n);
     return switch (kind) {
-      _Kind.out => _Msg(end.translate(0, -46), 'CAUGHT AT $n', tile: 'OUT', kind: kind, still: still),
-      _Kind.dot => _Msg(end.translate(0, -46), 'STRAIGHT TO $n', tile: '0', kind: kind, still: still),
-      _Kind.four => _Msg(end.translate(0, end.dy < 92 ? 26 : -20), '${taken ? 'JUST WIDE OF' : 'GAP AT'} $n', tile: '4', kind: kind, still: still),
+      _Kind.out => _Msg(end.translate(0, -46), 'Caught at ${n.toLowerCase()}', tile: 'OUT', kind: kind, still: still),
+      _Kind.dot => _Msg(end.translate(0, -46), 'Straight to ${n.toLowerCase()}', tile: '0', kind: kind, still: still),
+      _Kind.four => _Msg(end.translate(0, end.dy < 92 ? 26 : -20), '${taken ? 'Just wide of' : 'Gap at'} ${n.toLowerCase()}', tile: '4', kind: kind, still: still),
     };
   }
 

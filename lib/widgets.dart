@@ -808,7 +808,7 @@ class _PlayerRecord extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                tvCaps(title, tvTitle(18, p.text, 20)),
+                tvLabel(title, tvTitle(18, p.text, 20)),
                 if (style.isNotEmpty) Text(style, style: tvText(12, p.text, w5, 1.2)),
               ],
             ),

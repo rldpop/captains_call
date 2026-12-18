@@ -165,7 +165,7 @@ class _Header extends StatelessWidget {
                         icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
                       ),
                     ),
-                  tvCaps('Pick your XI', tvTitle(19, Colors.white, 22).copyWith(letterSpacing: .3)),
+                  tvLabel('Pick your XI', tvTitle(19, Colors.white, 22).copyWith(letterSpacing: .3)),
                   const SizedBox(width: 10),
                   Expanded(child: tvFit(Text(sub, style: tvText(13, Colors.white, w5, 1.2)), Alignment.centerRight)),
                 ],
@@ -557,7 +557,7 @@ class _ListInfo extends StatelessWidget {
             child: Row(
               mainAxisAlignment: sys ? MainAxisAlignment.start : MainAxisAlignment.spaceBetween,
               children: [
-                Flexible(child: tvFit(tvCaps(phase == null ? count : '$phase · $count', tvTitle(15, p.text, 17)))),
+                Flexible(child: tvFit(tvLabel(phase == null ? count : '$phase · $count', tvTitle(15, p.text, 17)))),
                 if (country != 'all') ...[
                   const SizedBox(width: 8),
                   Flexible(child: CountryClear(country, () => g.setCountry('all'))),
@@ -693,7 +693,7 @@ class _PlayerRow extends StatelessWidget {
     final ink = st.mine ? mineFg : (dear ? p.red : p.text);
     final Widget big = st.mine
         ? Text('#${g.xiSlots.indexOf(name) + 1}', style: tvFigure(27, ink, 26))
-        : (st.theirs ? tvCaps('Taken', tvTitle(18, ink, 22)) : tvMoney('₹${money(price)} Cr', ink, 25));
+        : (st.theirs ? tvLabel('Taken', tvTitle(18, ink, 22)) : tvMoney('₹${money(price)} Cr', ink, 25));
     final String small;
     if (st.mine) {
       small = '₹${money(price)} Cr';
@@ -864,7 +864,7 @@ class _PlayerCard extends StatelessWidget {
                       child: Opacity(
                         opacity: st.lit ? 1 : .8,
                         child: st.theirs
-                            ? tvFit(tvCaps('Taken', tvTitle(16, ink, 20)), Alignment.center)
+                            ? tvFit(tvLabel('Taken', tvTitle(16, ink, 20)), Alignment.center)
                             : Row(
                                 children: [
                                   Expanded(child: tvFit(tvMoney('₹${money(g.world.priceOf(name))} Cr', ink, 18))),
@@ -1081,7 +1081,7 @@ class _XIBarState extends State<_XIBar> {
                         height: 34 * k,
                         child: Row(
                           children: [
-                            tvCaps('Your XI', tvTitle(17, p.text, 20)),
+                            tvLabel('Your XI', tvTitle(17, p.text, 20)),
                             const SizedBox(width: 12),
                             Expanded(
                               child: tvFit(
@@ -1213,7 +1213,7 @@ class _SlotCard extends StatelessWidget {
             child: Container(
               color: p.batFill,
               padding: const EdgeInsets.symmetric(horizontal: 1),
-              child: tvFit(Text(shortName(name).toUpperCase(), style: tvTitle(9, p.text, 11)), Alignment.center),
+              child: tvFit(Text(shortName(name), style: tvTitle(9, p.text, 11)), Alignment.center),
             ),
           ),
         ],

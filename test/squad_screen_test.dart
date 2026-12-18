@@ -61,7 +61,7 @@ void main() {
     expect(g.selected[0], [pool[0]]);
     expect(find.text('1 of 11 picked'), findsOneWidget);
     expect(tileOf(pool[0]), findsOneWidget); // the list row
-    expect(find.text(shortName(pool[0]).toUpperCase()), findsWidgets); // the XI bar's slot card
+    expect(find.text(shortName(pool[0])), findsWidgets); // the XI bar's slot card
     expect(said('Confirm XI'), findsNothing);
 
     // A full, legal XI shows Confirm, which locks the squad and moves on to the toss.

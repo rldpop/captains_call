@@ -459,7 +459,7 @@ class _HomePlate extends StatelessWidget {
                             tvFit(Text(say.line, style: tvText(13, p.muted, w5, 1.2))),
                             const SizedBox(height: 1),
                             // the longest title just fits a narrow phone at the smaller size, so all three match
-                            tvFit(tvCaps(
+                            tvFit(tvLabel(
                                 title, tvTitle(MediaQuery.sizeOf(context).width >= 400 ? 25 : 22.5, p.text, 27))),
                           ],
                         ),

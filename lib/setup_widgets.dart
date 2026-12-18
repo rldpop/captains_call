@@ -60,7 +60,7 @@ class SetupBar extends StatelessWidget {
         children: [
           if (sheet) const SizedBox(width: 14) else button('Back', Icons.arrow_back_rounded),
           Semantics(
-              header: true, child: tvCaps(title, tvTitle(19, ink, 22).copyWith(letterSpacing: .3))),
+              header: true, child: tvLabel(title, tvTitle(19, ink, 22).copyWith(letterSpacing: .3))),
           const SizedBox(width: 10),
           Expanded(child: tvFit(Text(end, style: tvText(13, ink, w5, 1.2)), Alignment.centerRight)),
           if (sheet)
@@ -82,7 +82,7 @@ class SetupHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(left: 2, bottom: 5),
-        child: Semantics(header: true, child: tvCaps(text, tvTitle(15, context.pal.text, 18))),
+        child: Semantics(header: true, child: tvLabel(text, tvTitle(15, context.pal.text, 18))),
       );
 }
 
@@ -205,7 +205,7 @@ class StadiumCard extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                tvFit(tvCaps(name, wide ? tvTitle(20, p.text, 22) : tvTitle(16, p.text, 19))),
+                tvFit(tvLabel(name, wide ? tvTitle(20, p.text, 22) : tvTitle(16, p.text, 19))),
                 const SizedBox(height: 1),
                 tvFit(Row(
                   mainAxisSize: MainAxisSize.min,

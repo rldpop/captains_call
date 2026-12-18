@@ -196,10 +196,10 @@ extension PalX on BuildContext {
   Pal get pal => Theme.of(this).extension<Pal>()!;
 }
 
-/// The app's font, and its narrower cut for the match screen's large figures (assets/fonts): in the app itself, so that
-/// every phone shows the same one, iPhones too. Text painted by hand and button text styles have to name it; all other
-/// text has it from the theme.
-const textFont = 'Roboto', figureFont = 'RobotoCondensed';
+/// The app's font (Inter, assets/fonts), also for the large figures: in the app itself, so that every phone shows the
+/// same one, iPhones too. Text painted by hand and button text styles have to name it; all other text has it from the
+/// theme.
+const textFont = 'Inter', figureFont = 'Inter';
 
 ThemeData buildTheme(bool dark) {
   final p = dark ? Pal.dark : Pal.light;

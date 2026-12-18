@@ -62,7 +62,7 @@ TextStyle _condensed(double size, Color color, double height) =>
 /// A large figure, in the narrower font. [height] is its line's height in pixels.
 TextStyle tvFigure(double size, Color color, double height) => _condensed(size * _figureScale, color, height);
 
-/// A name in the same font: surnames, plans and buttons, in capitals.
+/// A name in the same font: surnames, plans and buttons.
 TextStyle tvTitle(double size, Color color, double height) =>
     _condensed(size * _capsScale, color, height).copyWith(letterSpacing: .1);
 
@@ -73,8 +73,8 @@ const cardRadius = Radius.circular(12);
 Widget tvFit(Widget child, [Alignment align = Alignment.centerLeft]) =>
     FittedBox(fit: BoxFit.scaleDown, alignment: align, child: child);
 
-/// A button's or plan's words in capitals, read out as they are written.
-Widget tvCaps(String text, TextStyle style) => Text(text.toUpperCase(), semanticsLabel: text, style: style);
+/// A button's or plan's words, as written (normal case since 2026-12-18).
+Widget tvLabel(String text, TextStyle style) => Text(text, style: style);
 
 /// An amount such as "₹6.5 Cr", with its unit smaller than the figure. Anything else is one figure.
 Widget tvMoney(String amount, Color color, double size) {
@@ -97,11 +97,8 @@ Widget tvMoney(String amount, Color color, double size) {
   return (w.take(at).join(' '), w.skip(at).join(' '));
 }
 
-/// The two lines of a name plate: the first name over the surname, in capitals.
-(String first, String last) tvName(String name) {
-  final (first, last) = splitName(name);
-  return (first.toUpperCase(), last.toUpperCase());
-}
+/// The two lines of a name plate: the first name over the surname.
+(String first, String last) tvName(String name) => splitName(name);
 
 /// The grey behind an icon at the end of a plain button, or on top of a filter that is off.
 Color quietTile(Pal p) => Color.alphaBlend(p.muted.withValues(alpha: .12), p.panel2);
@@ -149,7 +146,7 @@ class TvButton extends StatelessWidget {
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: tvFit(tvCaps(label, tvTitle(main ? 22 : 18, fg, 24).copyWith(letterSpacing: .4)), Alignment.center),
+                    child: tvFit(tvLabel(label, tvTitle(main ? 22 : 18, fg, 24).copyWith(letterSpacing: .4)), Alignment.center),
                   ),
                 ),
                 if (icon != null)

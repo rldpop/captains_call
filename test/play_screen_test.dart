@@ -250,10 +250,10 @@ void main() {
   });
 
   test('a name is in two parts on its plate', () {
-    expect(tvName('SA Yadav'), ('SA', 'YADAV'));
-    expect(tvName('PWH de Silva'), ('PWH', 'DE SILVA'));
-    expect(tvName('Parvez Hossain Emon'), ('PARVEZ HOSSAIN', 'EMON'));
-    expect(tvName('Rashid'), ('', 'RASHID'));
+    expect(tvName('SA Yadav'), ('SA', 'Yadav'));
+    expect(tvName('PWH de Silva'), ('PWH', 'de Silva'));
+    expect(tvName('Parvez Hossain Emon'), ('Parvez Hossain', 'Emon'));
+    expect(tvName('Rashid'), ('', 'Rashid'));
   });
 
   testWidgets('every over has its bar, and the score says what is needed', (tester) async {

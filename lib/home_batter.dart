@@ -489,7 +489,7 @@ class _BatterPainter extends CustomPainter {
       4 => ('FOUR', pal.fourBg, pal.fourFg),
       _ => ('$res', pal.batSolid, Colors.white),
     };
-    paintPlate(canvas, look, size, at.dx, math.max(at.dy, 70), tile, bg, fg, words.toUpperCase(), alpha: alpha);
+    paintPlate(canvas, look, size, at.dx, math.max(at.dy, 70), tile, bg, fg, words, alpha: alpha);
   }
 
   void _line(Canvas c, Offset a, Offset b, Color color, double width, [StrokeCap cap = StrokeCap.round]) =>

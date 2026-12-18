@@ -199,7 +199,7 @@ class _TournamentScreenState extends State<TournamentScreen> {
         const SizedBox(height: 56),
         Icon(Icons.emoji_events, size: 60, color: side.edge),
         const SizedBox(height: 12),
-        Center(child: tvFit(tvCaps('Sign in to play', tvTitle(24, p.text, 28)), Alignment.center)),
+        Center(child: tvFit(tvLabel('Sign in to play', tvTitle(24, p.text, 28)), Alignment.center)),
         const SizedBox(height: 8),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -286,7 +286,7 @@ class _SlimPlate extends StatelessWidget {
                 const SizedBox(width: 11),
                 Expanded(
                     child: Align(
-                        alignment: Alignment.centerLeft, child: tvFit(tvCaps(c.team, tvTitle(19, ink, 22))))),
+                        alignment: Alignment.centerLeft, child: tvFit(tvLabel(c.team, tvTitle(19, ink, 22))))),
                 const SizedBox(width: 8),
                 Center(child: Text(end, style: tvText(14, ink, dim ? w5 : w7, 1.2))),
                 const SizedBox(width: 4),
@@ -370,7 +370,7 @@ class _OpenPlate extends StatelessWidget {
                     children: [
                       tvFit(Text(where, style: tvText(13, p.muted, w5, 1.2))),
                       const SizedBox(height: 1),
-                      tvFit(tvCaps(c.team, tvTitle(25, p.text, 28))),
+                      tvFit(tvLabel(c.team, tvTitle(25, p.text, 28))),
                     ],
                   ),
                 ),
@@ -414,7 +414,7 @@ class _OpenPlate extends StatelessWidget {
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           child: tvFit(
-                              tvCaps(
+                              tvLabel(
                                   label,
                                   tvTitle(22, p.playFg.withValues(alpha: onPlay == null ? .45 : 1), 24)
                                       .copyWith(letterSpacing: .4)),
@@ -568,7 +568,7 @@ class _RunCard extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    tvFit(tvCaps(title, tvTitle(19, p.text, 21))),
+                    tvFit(tvLabel(title, tvTitle(19, p.text, 21))),
                     tvFit(Text(
                         !over
                             ? 'Check your connection, then tap to send it'
@@ -601,7 +601,7 @@ class _BoardHead extends StatelessWidget {
     final p = context.pal, none = t.board.isEmpty;
     final head = Row(
       children: [
-        Semantics(header: true, child: tvCaps('Today’s top 10', tvTitle(15, p.text, 18))),
+        Semantics(header: true, child: tvLabel('Today’s top 10', tvTitle(15, p.text, 18))),
         if (!none) Icon(Icons.chevron_right_rounded, size: 20, color: p.text),
         const Spacer(),
         if (!none) const _BoardColumns(),
@@ -847,7 +847,7 @@ class _MatchSheet extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        tvFit(tvCaps(headline(r), tvTitle(28, p.text, 31))),
+        tvFit(tvLabel(headline(r), tvTitle(28, p.text, 31))),
         const SizedBox(height: 8),
         if (score.length == 2) ...[
           ClipRRect(
@@ -885,7 +885,7 @@ class _MatchSheet extends StatelessWidget {
                               children: [
                                 tvFit(Text('Player of the match', style: tvText(12.5, p.muted, w5, 1.2))),
                                 const SizedBox(height: 1),
-                                tvFit(tvCaps(s.potmName, tvTitle(21, p.text, 23))),
+                                tvFit(tvLabel(s.potmName, tvTitle(21, p.text, 23))),
                               ],
                             ),
                           ),
@@ -1003,7 +1003,7 @@ class TourRulesSheet extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        tvFit(tvCaps(title, tvTitle(18, p.text, 20))),
+                        tvFit(tvLabel(title, tvTitle(18, p.text, 20))),
                         const SizedBox(height: 1),
                         tvFit(Text(more, style: tvText(13, p.muted, w5, 1.2))),
                       ],

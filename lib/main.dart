@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'ads.dart';
@@ -25,6 +26,10 @@ Future<void> main() async {
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
   // the splash is the first frame; the data loads behind it
   runApp(const SplashScreen());
+  // the font's licence asks to go with it: it shows in the app's licence page
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(['Inter'], await rootBundle.loadString('assets/fonts/OFL.txt'));
+  });
   final splashTime = Future<void>.delayed(SplashScreen.minTime);
   await WidgetsBinding.instance.endOfFrame;
   Future<Dataset> parse(String asset) async =>
