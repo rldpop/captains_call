@@ -30,7 +30,7 @@ class SplashScreen extends StatelessWidget {
   }
 }
 
-/// The logo, "CAPTAIN'S CALL" and the caption on a transparent square of [side].
+/// The logo, "Captain's Call" in the home page title's style (`_BrandHeader`) and the caption on a transparent square of [side].
 ///
 /// Android 12 and later allow only an icon on their launch screen: 288 dp, of which a centred circle 192 dp across
 /// ([safeCircle]) is sure to show. So everything fits that circle, with the words across its wide middle. After any
@@ -50,7 +50,7 @@ class SplashLockup extends StatelessWidget {
       dimension: side,
       child: Column(
         children: [
-          const SizedBox(height: 57),
+          const SizedBox(height: 55),
           SizedBox.square(
             dimension: logoSize,
             child: DecoratedBox(
@@ -61,27 +61,26 @@ class SplashLockup extends StatelessWidget {
               child: const CustomPaint(painter: AppLogoPainter()),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 15),
           // the pictures can't follow the phone's text size, so neither does this
           const Text.rich(
             TextSpan(children: [
-              TextSpan(text: 'C', style: TextStyle(color: SplashScreen.gold)),
-              TextSpan(text: 'APTAIN’S CALL'),
+              TextSpan(text: 'Captain’s '),
+              TextSpan(text: 'Call', style: TextStyle(fontWeight: FontWeight.w800, color: SplashScreen.gold)),
             ]),
             style: TextStyle(
               fontFamily: textFont, // it shows before the app's theme is there
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              letterSpacing: .6,
+              fontSize: 25,
+              fontWeight: FontWeight.w400,
+              letterSpacing: -.5,
               height: 1,
               color: Colors.white,
             ),
             maxLines: 1,
             softWrap: false,
             textScaler: TextScaler.noScaling,
-            semanticsLabel: 'Captain’s Call',
           ),
-          const SizedBox(height: 7),
+          const SizedBox(height: 6),
           const Text(
             'Read the game. Make the call.',
             style: TextStyle(

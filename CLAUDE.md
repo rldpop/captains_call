@@ -377,7 +377,7 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
     runs and the best over. His shirt number is random each launch. The blade is painted in three pieces at their own
     depths, so on leg-side shots it goes behind his body.
 - On opening, the splash (`lib/splash_intro.dart`) shows the logo (a green C holding the stumps, on gold),
-  *CAPTAIN'S CALL* and *Read the game. Make the call.* together on deep green, with no animation. It is the
+  *Captain's Call* in the home page title's style (light, then bold gold) and *Read the game. Make the call.* together on deep green, with no animation. It is the
   app's first frame and stays while the game data loads, for at least 1.1 seconds. The system launch screen
   before it shows a picture of the same logo and words at the same size, so the screen is never blank green and the
   logo never shows alone. Android 12+ shows only a 192 dp circle there, so everything must fit it (`SplashLockup`).

@@ -34,7 +34,7 @@ void main() {
       await tester.pumpWidget(const SplashScreen());
       final logo = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is AppLogoPainter);
       expect(logo, findsOneWidget);
-      expect(find.text('CAPTAIN’S CALL', findRichText: true), findsOneWidget);
+      expect(find.text('Captain’s Call', findRichText: true), findsOneWidget);
       expect(find.text('Read the game. Make the call.'), findsOneWidget);
       expect(find.byType(Opacity), findsNothing);
       expect(tester.hasRunningAnimations, isFalse);
@@ -46,7 +46,7 @@ void main() {
   testWidgets('the words fit the circle that Android 12 shows', (tester) async {
     await tester.pumpWidget(const SplashScreen());
     final middle = tester.getCenter(find.byType(SplashLockup));
-    for (final text in ['CAPTAIN’S CALL', 'Read the game. Make the call.']) {
+    for (final text in ['Captain’s Call', 'Read the game. Make the call.']) {
       final r = tester.getRect(find.text(text, findRichText: true));
       for (final corner in [r.topLeft, r.topRight, r.bottomLeft, r.bottomRight]) {
         expect((corner - middle).distance, lessThan(SplashLockup.safeCircle / 2), reason: text);
