@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 import 'package:captains_call/captain_report.dart';
 import 'package:captains_call/captain_report_screen.dart';
 import 'package:captains_call/theme.dart';
-import 'package:captains_call/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,9 +16,7 @@ const _shots = String.fromEnvironment('SHOTS');
 void main() {
   final key = GlobalKey();
 
-  setUpAll(() async {
-    if (_shots.isNotEmpty) await loadRealFonts();
-  });
+  setUpAll(loadRealFonts);
 
   const report = CaptainReport([
     Verdict(true, VerdictCat.phase,
@@ -68,7 +65,7 @@ void main() {
   Widget card(CaptainReport r) => Scaffold(
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(12),
-          child: Panel(padding: const EdgeInsets.fromLTRB(14, 14, 14, 4), child: CaptainReportCard(r)),
+          child: CaptainReportCard(r),
         ),
       );
 
@@ -85,23 +82,23 @@ void main() {
       // 33 runs gained, 37 lost: 3 stars
       expect(find.byIcon(Icons.star_outline_rounded), findsNWidgets(2));
       expect(find.bySemanticsLabel("Captain's rating: 3 out of 5 stars"), findsOneWidget);
-      await tester.tap(find.text('See full report (5) →'));
+      await tester.tap(find.text('See full report'));
       await tester.pumpAndSettle();
-      expect(find.text('good calls'), findsOneWidget);
+      expect(find.text('2 good calls'), findsOneWidget);
     });
 
     testWidgets('the full report fits a small phone ($label)', (tester) async {
       await show(tester, const CaptainReportScreen(report), dark: dark);
       await shot(tester, 'report_page_$label');
-      for (final t in ['2', 'good calls', '3', 'mistakes', "captain's rating"]) {
+      for (final t in ['2 good calls', '3 mistakes']) {
         expect(find.text(t), findsOneWidget, reason: t);
       }
-      expect(find.textContaining('worth 20 runs or more'), findsOneWidget);
       expect(find.textContaining(RegExp(r'\bpar\b')), findsNothing);
       await tester.drag(find.byType(ListView), const Offset(0, -900));
       await tester.pumpAndSettle();
       await shot(tester, 'report_page_end_$label');
       expect(find.text('Overs 8, 9, 10, 12 · 1st innings'), findsOneWidget);
+      expect(find.textContaining('worth 20 runs or more'), findsOneWidget);
     });
   }
 

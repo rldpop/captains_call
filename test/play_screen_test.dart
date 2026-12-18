@@ -462,7 +462,9 @@ void main() {
     // the rest is on the scorecard
     await tester.tap(find.text('Scorecard'));
     await tester.pumpAndSettle();
-    expect(find.text('Target 172 · Run rate 8.67 · Partnership 28 (14)'), findsOneWidget);
+    for (final text in ['104/3', '12 overs', 'Run rate 8.67', 'Target 172', 'Partnership 28 (14)']) {
+      expect(said(text), findsOneWidget, reason: text);
+    }
     await leave(tester, g);
   });
 
@@ -786,8 +788,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Change bowler'));
     await tester.pumpAndSettle();
-    expect(find.text('Select the bowler'), findsOneWidget);
-    await tester.tap(said('Close'));
+    expect(find.text('Who bowls over ${g.match!.inn.legal ~/ 6 + 1}?'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
 
     startOver(g);

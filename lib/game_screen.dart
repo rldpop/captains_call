@@ -12,11 +12,13 @@ import 'captain_report_screen.dart';
 import 'match_awards.dart';
 import 'match_model.dart';
 import 'online_widgets.dart';
+import 'pick_table.dart';
 import 'play_widgets.dart';
+import 'player_plate.dart' show tvCard;
 import 'result_widgets.dart';
 import 'scorecard_screen.dart';
 import 'team_sheet.dart';
-import 'squad_screen.dart' show PlayerPhoto;
+import 'stat_table.dart';
 import 'screens/tournament_screen.dart';
 import 'screens/settings_screen.dart';
 import 'theme.dart';
@@ -347,33 +349,35 @@ class _RoleBanner extends StatelessWidget {
 /// Opens the list of bowlers who may bowl the next over.
 void _pickBowler(BuildContext context, GameController g) {
   final p = context.pal;
+  final over = math.min(g.match!.maxOvers, g.match!.inn.legal ~/ 6 + 1);
   showDialog<void>(
     context: context,
     builder: (c) => Dialog(
-      backgroundColor: p.panel,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
       insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: p.green, width: 2)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
+        child: tvCard(
+          p,
+          tvCapText(Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('Select the bowler', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 4),
-              _MatchLine(g),
-              const SizedBox(height: 8),
-              _SortNote(g),
+              PickBar('Who bowls over $over?', bowling: true, onClose: () => Navigator.pop(c)),
+              PickScore(g),
+              PickHead(g, bowling: true),
               Flexible(
                 child: g.eligible.isEmpty
-                    ? Text('No eligible bowler.', style: TextStyle(color: p.muted))
+                    ? Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text('No eligible bowler.', style: TextStyle(color: p.muted)))
                     : ListView(
+                        padding: EdgeInsets.zero,
                         shrinkWrap: true,
                         children: [
                           for (final n in g.eligible)
-                            BowlCard(
+                            BowlPick(
                               g,
                               name: n,
                               selected: n == g.selBowler,
@@ -385,10 +389,8 @@ void _pickBowler(BuildContext context, GameController g) {
                         ],
                       ),
               ),
-              const SizedBox(height: 6),
-              SizedBox(width: double.infinity, child: PBtn('Close', () => Navigator.pop(c), secondary: true)),
             ],
-          ),
+          )),
         ),
       ),
     ),
@@ -404,12 +406,10 @@ class _ResultPanel extends StatelessWidget {
   /// innings in progress is included.
   static List<(String, String)> scoreLines(MatchState m) => [
         for (var i = 0; i < m.finished.length; i++)
-          ('${m.finished[i].runs}/${m.finished[i].wickets} (${_ov(m.finished[i].legal)})', m.finishedTeams[i]),
+          ('${m.finished[i].runs}/${m.finished[i].wickets} (${shortOvers(m.finished[i].legal)})', m.finishedTeams[i]),
         if (m.finished.length < 2 && !m.finished.contains(m.inn) && (m.inn.legal > 0 || m.inn.runs > 0))
-          ('${m.inn.runs}/${m.inn.wickets} (${_ov(m.inn.legal)})', m.teams[m.batTeam]),
+          ('${m.inn.runs}/${m.inn.wickets} (${shortOvers(m.inn.legal)})', m.teams[m.batTeam]),
       ];
-
-  static String _ov(int balls) => balls % 6 == 0 ? '${balls ~/ 6}' : fmtOvers(balls);
 
   /// The innings to show in the score box, with each side's name (the innings in progress after a forfeit).
   static List<(String, Innings)> _innings(MatchState m) => [
@@ -428,6 +428,12 @@ class _ResultPanel extends StatelessWidget {
     return null;
   }
 
+  /// What the two totals don't already say: how much of a chase was left, or why a match ended early.
+  static String _detail(MatchState m, MatchAwards? a) {
+    final detail = shortResultDetail(m.resultDetail);
+    return a == null || detail.startsWith('Chased') ? detail : '';
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
@@ -435,221 +441,155 @@ class _ResultPanel extends StatelessWidget {
     final inns = _innings(m);
     final winner = _winner(m, awards);
     final won = winner == 0, lost = winner == 1, tied = awards != null && winner == null;
-    final accent = won ? p.lime : (lost ? p.red : (tied ? p.orange : p.green));
     final winTeam = winner == null ? null : m.teams[winner];
-    final detail = shortResultDetail(m.resultDetail);
+    final detail = _detail(m, awards);
     final potm = awards?.potm;
+    final names = ShortNames([...m.xi[0], ...m.xi[1]]);
     final report = awards == null ? null : CaptainReport.of(m, g.world);
+    const gap = SizedBox(height: 10);
+    // a win has the app bars' green; anything else is grey, as red is for wickets
+    final barInk = won ? Colors.white : p.text;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // The result: both totals side by side, then who won.
-        Container(
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
-          decoration: BoxDecoration(
-            color: p.panel,
-            border: Border.all(color: accent, width: 1.5),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Column(
+        tvCard(
+          p,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(won ? '🏆 MATCH WON' : (lost ? 'MATCH LOST' : (tied ? 'MATCH TIED' : 'MATCH RESULT')),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 11, letterSpacing: .8, fontWeight: FontWeight.w800, color: accent)),
-              const SizedBox(height: 12),
-              if (inns.length == 2)
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(child: _TeamTotal(inns[0].$1, inns[0].$2, win: inns[0].$1 == winTeam)),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: Center(
-                            child: Text('v', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: p.muted))),
-                      ),
-                      Expanded(child: _TeamTotal(inns[1].$1, inns[1].$2, win: inns[1].$1 == winTeam)),
-                    ],
-                  ),
-                )
-              else
-                _ScoreBox(inns, winTeam: winTeam, accent: won ? accent : p.text),
-              const SizedBox(height: 14),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: .16),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(m.resultTitle,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: p.text)),
+                height: 40 * largeText(context),
+                color: won ? p.batSolid : p.panel2,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: tvCapText(Row(
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: tvFit(tvLabel(
+                            won ? 'Match won' : (lost ? 'Match lost' : (tied ? 'Match tied' : 'Match over')),
+                            tvTitle(19, barInk, 22).copyWith(letterSpacing: .3))),
+                      ),
+                    ),
+                    if (won) Icon(Icons.emoji_events_rounded, size: 21, color: barInk),
+                  ],
+                )),
               ),
-              if (detail.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Text(detail, textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: p.muted)),
-              ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (inns.isEmpty)
+                      Text('No balls bowled.', style: tvText(14.5, p.muted))
+                    else
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final (i, (team, s)) in inns.indexed) ...[
+                            if (i > 0) const SizedBox(width: 12),
+                            Expanded(
+                                child: _TeamTotal(team, s, quiet: winTeam != null && team != winTeam, end: i > 0)),
+                          ],
+                        ],
+                      ),
+                    Container(
+                      margin: const EdgeInsets.only(top: 11),
+                      padding: const EdgeInsets.only(top: 10),
+                      decoration: BoxDecoration(border: Border(top: BorderSide(color: p.line))),
+                      // the bar has said it is a tie
+                      child: Text(tied && m.resultDetail.isNotEmpty ? shortResultDetail(m.resultDetail) : m.resultTitle,
+                          textAlign: TextAlign.center,
+                          style: tvText(17.5, won ? p.lime : p.text, FontWeight.w600, 1.25)),
+                    ),
+                    if (detail.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(detail, textAlign: TextAlign.center, style: tvText(13.5, p.muted, w5, 1.3)),
+                    ],
+                  ],
+                ),
+              ),
             ],
           ),
         ),
         if (g.clubReward case final r?) ...[
-          const SizedBox(height: 10),
+          gap,
           PurseCredit(from: r.from, amount: r.amount, won: won),
         ],
-        if (g.tourMode && g.tourMsg.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          _TourNote(g.tourMsg),
-        ],
+        if (g.tourMode && g.tourMsg.isNotEmpty) ...[gap, _TourNote(g.tourMsg)],
         if (potm != null) ...[
-          const SizedBox(height: 10),
+          gap,
           PotmCard(
-            name: potm.name,
-            team: m.teams[potm.team],
-            figures: potm.figures,
-            reason: potm.reason,
-            avatar: PlayerPhoto(g, potm.name, size: 42, ringWidth: 0, shadow: false),
-          ),
+              name: names.of(potm.name), team: m.teams[potm.team], figures: potm.figures, reason: potm.reason),
         ],
-        if (awards != null && awards!.moments.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Panel(padding: const EdgeInsets.all(14), child: KeyMomentsList(awards!.moments)),
-        ],
-        if (report != null) ...[
-          const SizedBox(height: 10),
-          Panel(padding: const EdgeInsets.fromLTRB(14, 14, 14, 4), child: CaptainReportCard(report)),
-        ],
+        if (awards != null && awards!.moments.isNotEmpty) ...[gap, KeyMomentsCard(awards!.moments, names: names)],
+        if (report != null) ...[gap, CaptainReportCard(report)],
         const SizedBox(height: 14),
         Row(
           children: [
             Expanded(
-              child: PBtn('📋 Scorecard',
+              child: TvButton('Scorecard',
                   () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ScorecardScreen())),
-                  secondary: true),
+                  icon: Icons.table_rows_outlined, iconSize: 20),
             ),
             if (inns.isNotEmpty) ...[
               const SizedBox(width: 8),
-              Expanded(child: PBtn('📤 Share', () => _showShare(context, g, awards), secondary: true)),
+              Expanded(
+                  child: TvButton('Share', () => _showShare(context, g, awards),
+                      icon: Icons.share_rounded, iconSize: 20)),
             ],
           ],
         ),
         const SizedBox(height: 8),
         g.tourMode
-            ? PBtn('Back to the tournament', () {
+            ? TvButton('Back to the tournament', () {
                 _leave(g);
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TournamentScreen()));
-              }, secondary: g.tourCanRetry, height: 48)
-            : PBtn('Start another match', () => _leave(g), height: 48),
+              }, main: !g.tourCanRetry, icon: g.tourCanRetry ? null : Icons.play_arrow_rounded)
+            : TvButton('Start another match', () => _leave(g), main: true, icon: Icons.play_arrow_rounded),
         if (g.tourCanRetry) ...[
           const SizedBox(height: 8),
-          PBtn(
-              '↻ Retry challenge ${g.tourChallenge!.stage + 1} · ${g.tournament!.triesLeft} '
+          TvButton(
+              'Retry challenge ${g.tourChallenge!.stage + 1} · ${g.tournament!.triesLeft} '
               '${g.tournament!.triesLeft == 1 ? 'try' : 'tries'} left',
               () {
                 Ads.instance.matchLeft();
                 g.retryTournament();
               },
-              height: 48),
+              main: true,
+              icon: Icons.refresh_rounded),
         ],
       ],
     );
   }
 }
 
-/// One side's total in the result card: the team (🏆 for the winner), the score, overs and run rate.
-/// The loser's score is muted.
+/// One side's total in the result card: the team, the score, overs and run rate. The second side's is at the [end] of
+/// the row, and the loser's is [quiet].
 class _TeamTotal extends StatelessWidget {
   final String team;
   final Innings s;
-  final bool win;
-  const _TeamTotal(this.team, this.s, {required this.win});
+  final bool quiet, end;
+  const _TeamTotal(this.team, this.s, {required this.quiet, required this.end});
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
+    final p = context.pal, ink = quiet ? p.muted : p.text;
     final rr = s.legal == 0 ? '0.00' : (s.runs * 6 / s.legal).toStringAsFixed(2);
-    final ov = s.legal % 6 == 0 ? '${s.legal ~/ 6}' : fmtOvers(s.legal);
+    final side = end ? Alignment.centerRight : Alignment.centerLeft;
     return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: end ? CrossAxisAlignment.end : CrossAxisAlignment.start,
       children: [
-        Text(win ? '🏆 $team' : team,
-            textAlign: TextAlign.center,
-            maxLines: 2,
+        Text(team,
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 13, fontWeight: win ? FontWeight.w800 : FontWeight.w600, color: win ? p.text : p.muted)),
+            style: tvText(15, ink, quiet ? w5 : FontWeight.w600, 1.25)),
         const SizedBox(height: 2),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text('${s.runs}/${s.wickets}',
-              style: TextStyle(fontSize: 30, height: 1.15, fontWeight: FontWeight.w900, color: win ? p.text : p.muted)),
-        ),
-        Text('$ov ov · RR $rr', style: TextStyle(fontSize: 11, color: p.muted)),
+        tvFit(Text('${s.runs}/${s.wickets}', style: tvScore(42, ink, 44)), side),
+        const SizedBox(height: 2),
+        tvFit(Text('${oversText(s.legal)}, RR $rr', style: tvText(13, p.muted, w5, 1.25)), side),
       ],
-    );
-  }
-}
-
-/// Both innings, the winner's row marked with a bar, a tint and 🏆, each with its overs and run rate.
-class _ScoreBox extends StatelessWidget {
-  final List<(String, Innings)> inns;
-  final String? winTeam;
-  final Color accent;
-  const _ScoreBox(this.inns, {required this.winTeam, required this.accent});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    if (inns.isEmpty) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: p.row, borderRadius: BorderRadius.circular(10)),
-        child: Text('No balls bowled.', style: TextStyle(color: p.muted, fontWeight: FontWeight.w600)),
-      );
-    }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        decoration: BoxDecoration(color: p.row, border: Border.all(color: p.line.withValues(alpha: .6))),
-        child: Column(
-          children: [
-            for (var i = 0; i < inns.length; i++) ...[
-              if (i > 0) Divider(height: 1, thickness: 1, color: p.line.withValues(alpha: .5)),
-              _row(p, inns[i].$1, inns[i].$2, inns[i].$1 == winTeam),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _row(Pal p, String team, Innings s, bool win) {
-    final rr = s.legal == 0 ? '0.00' : (s.runs * 6 / s.legal).toStringAsFixed(2);
-    final ov = s.legal % 6 == 0 ? '${s.legal ~/ 6}' : fmtOvers(s.legal);
-    final c = win ? accent : p.muted;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
-      decoration: BoxDecoration(
-        color: win ? accent.withValues(alpha: .1) : null,
-        border: Border(left: BorderSide(color: win ? accent.withValues(alpha: .8) : Colors.transparent, width: 3)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(win ? '$team  🏆' : team,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontWeight: win ? FontWeight.w800 : FontWeight.w600, color: win ? p.text : p.muted)),
-          ),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text('${s.runs}/${s.wickets}', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: c)),
-              Text('$ov ov · RR $rr', style: TextStyle(fontSize: 11, color: p.muted)),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }
@@ -662,21 +602,18 @@ class _TourNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: p.blue.withValues(alpha: .12),
-        border: Border.all(color: p.blue.withValues(alpha: .5)),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('🏆', style: TextStyle(fontSize: 16)),
-          const SizedBox(width: 8),
-          Expanded(child: Text(text, style: TextStyle(fontSize: 13, height: 1.35, fontWeight: FontWeight.w700, color: p.text))),
-        ],
+    return tvCard(
+      p,
+      Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.emoji_events_outlined, size: 20, color: p.muted),
+            const SizedBox(width: 10),
+            Expanded(child: Text(text, style: tvText(14.5, p.text, w5, 1.35))),
+          ],
+        ),
       ),
     );
   }
@@ -903,7 +840,11 @@ class ShareScoreCard extends StatelessWidget {
 
 class _Modal extends StatelessWidget {
   final Widget child;
-  const _Modal({required this.child});
+
+  /// A plain card that [child] fills to its edges, for one with a title bar.
+  final bool plain;
+  final double maxHeight;
+  const _Modal({required this.child, this.plain = false, this.maxHeight = 640});
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
@@ -913,178 +854,102 @@ class _Modal extends StatelessWidget {
         alignment: Alignment.center,
         padding: const EdgeInsets.all(14),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520, maxHeight: 640),
-          child: Panel(
-            padding: const EdgeInsets.all(14),
-            borderColor: p.green,
-            color: p.panel,
-            child: child,
-          ),
+          constraints: BoxConstraints(maxWidth: 520, maxHeight: maxHeight),
+          child: plain
+              ? tvCard(p, child)
+              : Panel(
+                  padding: const EdgeInsets.all(14),
+                  borderColor: p.green,
+                  color: p.panel,
+                  child: child,
+                ),
         ),
       ),
     );
   }
 }
 
-/// The top of the bowler and batter pickers: the score, the over being bowled with its phase and, in a
-/// chase, what is needed.
-class _MatchLine extends StatelessWidget {
+/// A popup of the match that must be answered: a title bar in your side's colour, the online clock, then [children].
+class _PickModal extends StatelessWidget {
   final GameController g;
-  const _MatchLine(this.g);
+  final String title, what;
+  final bool bowling;
+  final List<Widget> children;
+  const _PickModal(this.g, {required this.title, required this.what, this.bowling = false, required this.children});
   @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final m = g.match!;
-    final s = m.inn;
-    final over = math.min(m.maxOvers, s.legal ~/ 6 + 1);
-    final left = m.maxOvers * 6 - s.legal;
-    Widget cell(String label, String value, String sub, {Color? color}) => Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label, style: TextStyle(fontSize: 11, color: p.muted)),
-                  Text.rich(TextSpan(children: [
-                    TextSpan(
-                        text: value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: color ?? p.text)),
-                    TextSpan(text: ' $sub', style: TextStyle(fontSize: 11, color: p.muted)),
-                  ])),
-                ],
-              ),
-            ),
-          ),
-        );
-    return Container(
-      decoration: BoxDecoration(color: p.field, border: Border.all(color: p.line), borderRadius: BorderRadius.circular(10)),
-      child: Row(children: [
-        cell('Score', '${s.runs}/${s.wickets}', '${fmtOvers(s.legal)} ov'),
-        cell(phaseLabel[g.curPhase]!, 'Over $over', 'of ${m.maxOvers}'),
-        if (s.target != null) cell('Need', '${math.max(0, s.target! - s.runs)}', 'off $left', color: p.lime),
-      ]),
-    );
-  }
-}
-
-/// The last wicket on a line of its own: who is out and how, with the score in large type.
-class _WicketBox extends StatelessWidget {
-  final MatchState m;
-  const _WicketBox(this.m);
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final w = m.lastWicket;
-    if (w == null || w.inn != m.innings) return const SizedBox.shrink();
-    return Container(
-      margin: const EdgeInsets.only(top: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-          color: p.wktFill, border: Border.all(color: p.red.withValues(alpha: .55)), borderRadius: BorderRadius.circular(10)),
-      child: DefaultTextStyle.merge(
-        style: TextStyle(fontSize: 12, color: p.text),
-        child: Row(children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('OUT · ${w.batter}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
-              Text(w.how, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ]),
-          ),
-          const SizedBox(width: 10),
-          Text.rich(TextSpan(children: [
-            TextSpan(text: '${w.runs}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
-            TextSpan(text: ' (${w.balls})'),
-          ])),
-        ]),
-      ),
-    );
-  }
-}
-
-/// Says how a picker's list is ordered.
-class _SortNote extends StatelessWidget {
-  final GameController g;
-  final String lead;
-  const _SortNote(this.g, {this.lead = 'Best'});
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 5),
-        child: Text('$lead first for the ${phaseLabel[g.curPhase]!.toLowerCase()}',
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: context.pal.lime)),
+  Widget build(BuildContext context) => _Modal(
+        plain: true,
+        maxHeight: 720, // room for every batter after an early wicket
+        child: tvCapText(Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PickBar(title, bowling: bowling),
+            if (g.turnLeft != null)
+              Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 0), child: TurnTimer(g, what: what)),
+            ...children,
+          ],
+        )),
       );
 }
+
+/// The plan cards of a popup, for the rest of the over.
+Widget _restOfOver(BuildContext context, Widget cards) => Container(
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: context.pal.line))),
+      padding: const EdgeInsets.fromLTRB(10, 7, 10, 9),
+      child: cards,
+    );
 
 class _BatterPicker extends StatelessWidget {
   final GameController g;
   const _BatterPicker(this.g);
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
     final opts = g.batterOpts ?? const <String>[];
-    // whoever of the two is not out, whichever end he is at
-    final s = g.match!.inn;
-    final partner = (s.batStats[s.non]?.out ?? false) ? s.striker : s.non;
-    final ps = s.batStats[partner];
-    return _Modal(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Select the next batter', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-          if (g.turnLeft != null) ...[const SizedBox(height: 8), TurnTimer(g, what: 'the next batter')],
-          const SizedBox(height: 6),
-          _MatchLine(g),
-          _WicketBox(g.match!),
-          const SizedBox(height: 6),
-          Text.rich(
-            TextSpan(children: [
-              const TextSpan(text: 'At the other end: '),
-              TextSpan(
-                  text: '$partner ${ps?.runs ?? 0}* (${ps?.balls ?? 0})',
-                  style: TextStyle(fontWeight: FontWeight.w800, color: p.text)),
-            ]),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12, color: p.muted),
+    // a small phone, or large text: the top scrolls away too, to leave room for the batters
+    final short = MediaQuery.sizeOf(context).height / largeText(context) < 600;
+    final top = [
+      PickScore(g),
+      PickWicket(g.match!),
+      if (g.planAfterWicket)
+        _restOfOver(
+          context,
+          StrategyCards(
+            label: 'Plan for the rest of the over',
+            items: batStrategyCards,
+            icons: batPlanIcons,
+            effects: batPlanEffects,
+            phase: g.curPhase,
+            value: g.selBatPlan,
+            onChanged: g.setBatPlan,
           ),
-          if (g.planAfterWicket) ...[
-            const SizedBox(height: 8),
-            StrategyCards(
-              label: 'Batting approach for the rest of this over',
-              items: batStrategyCards,
-              icons: batPlanIcons,
-              effects: batPlanEffects,
-              phase: g.curPhase,
-              value: g.selBatPlan,
-              enabled: true,
-              onChanged: g.setBatPlan,
-            ),
-          ],
-          const SizedBox(height: 8),
-          _SortNote(g),
-          Flexible(
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                for (final n in g.world.bestBatters(opts, g.curPhase))
-                  BatCard(
-                    g,
-                    name: n,
-                    // who comes in if the clock runs out online
-                    badge: n == opts.first ? 'NEXT IN ORDER' : null,
-                    badgeBlue: true,
-                    onTap: () => g.chooseBatter(n),
-                  ),
-              ],
-            ),
+        ),
+      PickHead(g, bowling: false),
+    ];
+    return _PickModal(
+      g,
+      title: 'Who bats next?',
+      what: 'the next batter',
+      children: [
+        if (!short) ...top,
+        Flexible(
+          child: ListView(
+            padding: EdgeInsets.zero,
+            shrinkWrap: true,
+            children: [
+              if (short) ...top,
+              for (final n in g.world.bestBatters(opts, g.curPhase))
+                BatPick(
+                  g,
+                  name: n,
+                  // who comes in if the clock runs out online
+                  note: n == opts.first ? 'Next in order' : null,
+                  onTap: () => g.chooseBatter(n),
+                ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -1097,39 +962,45 @@ class _ReplanPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final m = g.match!;
     final b = g.replanBatter!;
-    return _Modal(
-      child: SingleChildScrollView(child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('New batter in', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-          if (g.turnLeft != null) ...[const SizedBox(height: 8), TurnTimer(g, what: 'your bowling plan')],
-          const SizedBox(height: 6),
-          _MatchLine(g),
-          _WicketBox(m),
-          const SizedBox(height: 6),
-          Text('${m.teams[m.batTeam]} sent in $b. Keep your plan or change it for the rest of this over.',
-              style: TextStyle(fontSize: 12, color: p.muted)),
-          const SizedBox(height: 8),
-          BatCard(g, name: b, onTap: () => showPlayerInfo(context, g, b)),
-          const SizedBox(height: 4),
-          StrategyCards(
-            label: 'Bowling plan for the rest of this over',
-            items: bowlStrategyCards,
-            icons: bowlPlanIcons,
-            effects: bowlPlanEffects,
-            phase: g.curPhase,
-            value: g.selBowlPlan,
-            enabled: true,
-            accent: p.bowlEdge,
-            onChanged: g.setBowlPlan,
+    return _PickModal(
+      g,
+      title: 'New batter in',
+      what: 'your bowling plan',
+      bowling: true,
+      children: [
+        Flexible(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PickScore(g),
+                PickWicket(g.match!),
+                PickHead(g, bowling: false),
+                BatPick(g, name: b, onTap: () => showPlayerInfo(context, g, b)),
+                _restOfOver(
+                  context,
+                  StrategyCards(
+                    label: 'Keep your plan or change it for the rest of the over',
+                    items: bowlStrategyCards,
+                    icons: bowlPlanIcons,
+                    effects: bowlPlanEffects,
+                    phase: g.curPhase,
+                    value: g.selBowlPlan,
+                    bowling: true,
+                    onChanged: g.setBowlPlan,
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 12),
-          SizedBox(width: double.infinity, child: PBtn('Continue the over ▶', g.confirmReplan, height: 46, fontSize: 15)),
-        ],
-      )),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 3, 12, 12),
+          child: TvButton('Continue the over', g.confirmReplan,
+              main: true, side: p.bowlSolid, icon: Icons.play_arrow_rounded),
+        ),
+      ],
     );
   }
 }
@@ -1142,47 +1013,51 @@ class _OpenerPicker extends StatelessWidget {
     final p = context.pal;
     final s = g.match!.inn;
     final ch = g.openerChosen;
-    return _Modal(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Select your openers', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-          if (g.turnLeft != null) ...[const SizedBox(height: 8), TurnTimer(g, what: 'your openers')],
-          const SizedBox(height: 4),
-          Text(
-            ch.length < 2 ? 'Tap two batters. First tap takes strike.' : 'Opening pair: ${ch[0]} (strike) & ${ch[1]}',
-            style: TextStyle(fontSize: 12, color: p.muted),
-          ),
-          const SizedBox(height: 8),
-          _SortNote(g, lead: 'Your top two, then best'),
-          Flexible(
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                // the two picked for you stay in view at the top
-                for (final n in [...s.bat.take(2), ...g.world.bestBatters(s.bat.skip(2), g.curPhase)])
-                  BatCard(
-                    g,
-                    name: n,
-                    selected: ch.contains(n),
-                    badge: ch.contains(n) ? (ch.indexOf(n) == 0 ? 'STRIKE' : 'NON-STRIKE') : null,
-                    badgeBlue: ch.indexOf(n) == 1,
-                    onTap: () => g.toggleOpener(n),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
+    return _PickModal(
+      g,
+      title: 'Who opens?',
+      what: 'your openers',
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+          child: Text(ch.length < 2 ? 'Tap two batters. The first takes strike.' : 'Tap a batter to change the pair.',
+              style: tvText(14, p.muted, w5, 1.25)),
+        ),
+        PickHead(g, bowling: false),
+        Flexible(
+          child: ListView(
+            padding: EdgeInsets.zero,
+            shrinkWrap: true,
             children: [
-              Expanded(child: PBtn('Swap strike ⇄', ch.length == 2 ? g.swapOpeners : null, secondary: true)),
-              const SizedBox(width: 8),
-              Expanded(child: PBtn('Confirm openers', ch.length == 2 ? g.confirmOpeners : null)),
+              // the two picked for you stay in view at the top
+              for (final n in [...s.bat.take(2), ...g.world.bestBatters(s.bat.skip(2), g.curPhase)])
+                BatPick(
+                  g,
+                  name: n,
+                  selected: ch.contains(n),
+                  onStrike: ch.indexOf(n) == 0,
+                  note: switch (ch.indexOf(n)) { 0 => 'On strike', 1 => 'Other end', _ => null },
+                  onTap: () => g.toggleOpener(n),
+                ),
             ],
           ),
-        ],
-      ),
+        ),
+        Container(
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: p.line))),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+          child: Row(
+            children: [
+              Expanded(flex: 2, child: TvButton('Swap strike', ch.length == 2 ? g.swapOpeners : null)),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 3,
+                child: TvButton('Confirm', ch.length == 2 ? g.confirmOpeners : null,
+                    main: true, side: p.batSolid, icon: Icons.check_rounded),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1199,114 +1074,112 @@ class _InningsBreakCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final par = b.runs - b.par.round();
-    final parText = par == 0 ? 'right on par' : '${par.abs()} ${par > 0 ? 'above' : 'below'} par (${b.par.round()})';
-    final balls = b.maxOvers * 6;
+    final first = g.match!.finished.first;
+    final bat = ShortNames(first.bat), bowl = ShortNames(first.bowl);
+    final small = tvText(14, p.muted, w5, 1.3);
     return _Modal(
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SmallLabel('Innings break'),
-            const SizedBox(height: 6),
-            Text(b.batTeam, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
+      plain: true,
+      child: tvCapText(Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            height: 40 * largeText(context),
+            color: p.batSolid,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: tvCapText(Row(
               children: [
-                Text('${b.runs}/${b.wickets}',
-                    style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w900, letterSpacing: -1, height: 1.05)),
-                const SizedBox(width: 8),
+                Semantics(
+                    header: true,
+                    child: tvLabel('Innings break', tvTitle(19, Colors.white, 22).copyWith(letterSpacing: .3))),
+                const SizedBox(width: 10),
                 Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text('${fmtOvers(b.legal)} overs · $parText',
-                        style: TextStyle(fontSize: 12, color: p.muted)),
-                  ),
-                ),
+                    child: tvFit(Text(b.batTeam, style: tvText(13.5, Colors.white, w5, 1.2)), Alignment.centerRight)),
               ],
-            ),
-            const SizedBox(height: 12),
-            if (b.topBat.isNotEmpty) ...[
-              const SmallLabel('Top batters'),
-              const SizedBox(height: 4),
-              for (final (n, st) in b.topBat)
-                _BreakLine(n, '${st.runs}${st.out ? '' : '*'}', '(${st.balls})'),
-              const SizedBox(height: 10),
-            ],
-            if (b.topBowl.isNotEmpty) ...[
-              const SmallLabel('Best bowling'),
-              const SizedBox(height: 4),
-              for (final (n, st) in b.topBowl) _BreakLine(n, '${st.wickets}/${st.runs}', '(${fmtOvers(st.balls)})'),
-              const SizedBox(height: 12),
-            ],
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: p.green.withValues(alpha: .14),
-                border: Border.all(color: p.green.withValues(alpha: .6)),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
+            )),
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(12, 11, 12, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text('TARGET', style: TextStyle(fontSize: 10, letterSpacing: 1, color: p.muted)),
-                      Text('${b.target}',
-                          style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, height: 1.05, color: p.lime)),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            tvFit(Text('${b.runs}/${b.wickets}', style: tvScore(42, p.text, 44))),
+                            const SizedBox(height: 4),
+                            Text(oversText(b.legal), style: tvText(16, p.text, FontWeight.w600, 1.2)),
+                          ],
+                        ),
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(par == 0 ? 'Right on par' : '${par.abs()} ${par > 0 ? 'above' : 'below'} par',
+                              style: tvText(15, p.text, w5, 1.3)),
+                          Text('Par ${b.par.round()}', style: small),
+                        ],
+                      ),
                     ],
                   ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Text(
-                      '${b.userChasing ? 'You need' : '${b.chaseTeam} need'} ${b.target} off $balls balls\n'
-                      'Required rate ${b.requiredRate.toStringAsFixed(2)}',
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, height: 1.35),
+                  if (b.topBat.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    StatTable(heads: const ['Top batters', 'R', 'B'], widths: const [48, 44], strong: 0, rows: [
+                      for (final (n, st) in b.topBat)
+                        StatRow(bat.of(n), ['${st.runs}${st.out ? '' : '*'}', '${st.balls}']),
+                    ]),
+                  ],
+                  if (b.topBowl.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    StatTable(heads: const ['Best bowling', 'O-R-W'], widths: const [84], rows: [
+                      for (final (n, st) in b.topBowl) StatRow(bowl.of(n), [bowlFigures(st)]),
+                    ]),
+                  ],
+                  Container(
+                    margin: const EdgeInsets.only(top: 4, bottom: 12),
+                    padding: const EdgeInsets.only(top: 9),
+                    decoration: BoxDecoration(border: Border(top: BorderSide(color: p.line))),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: tvFit(Text.rich(TextSpan(children: [
+                            TextSpan(text: b.userChasing ? 'You need ' : 'They need ', style: tvText(15, p.text, w7)),
+                            TextSpan(text: '${b.target}', style: tvScore(33, p.text, 36)),
+                            TextSpan(text: ' off ${b.maxOvers * 6}', style: small),
+                          ]))),
+                        ),
+                        const SizedBox(width: 10),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 3),
+                          child: Text.rich(TextSpan(children: [
+                            TextSpan(text: 'RRR ', semanticsLabel: 'Required run rate ', style: small),
+                            TextSpan(text: b.requiredRate.toStringAsFixed(2), style: tvText(15, p.text, w7, 1.3)),
+                          ])),
+                        ),
+                      ],
                     ),
                   ),
+                  if (g.openersOpen && g.turnLeft != null) ...[
+                    TurnTimer(g, what: 'your openers'),
+                    const SizedBox(height: 12),
+                  ],
+                  // in the colour of the side you are about to be
+                  TvButton(b.userChasing ? 'Start the chase' : 'Defend ${b.runs}', g.dismissInningsBreak,
+                      main: true,
+                      side: b.userChasing ? p.batSolid : p.bowlSolid,
+                      icon: Icons.play_arrow_rounded),
                 ],
               ),
             ),
-            if (g.openersOpen && g.turnLeft != null) ...[
-              const SizedBox(height: 10),
-              TurnTimer(g, what: 'your openers'),
-            ],
-            const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              child: PBtn(b.userChasing ? 'Start the chase ▶' : 'Defend ${b.runs} ▶', g.dismissInningsBreak,
-                  height: 46, fontSize: 15),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _BreakLine extends StatelessWidget {
-  final String name, figures, extra;
-  const _BreakLine(this.name, this.figures, this.extra);
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(name,
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-          ),
-          Text(figures, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
-          SizedBox(
-            width: 52,
-            child: Text(extra, textAlign: TextAlign.right, style: TextStyle(fontSize: 12, color: p.muted)),
           ),
         ],
-      ),
+      )),
     );
   }
 }

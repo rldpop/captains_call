@@ -1,6 +1,9 @@
 import 'package:captains_call/controller.dart';
 import 'package:captains_call/game_screen.dart';
+import 'package:captains_call/pick_table.dart';
 import 'package:captains_call/match_awards.dart';
+import 'package:captains_call/result_widgets.dart';
+import 'package:captains_call/stat_table.dart';
 import 'package:captains_call/play_widgets.dart';
 import 'package:captains_call/theme.dart';
 import 'package:captains_call/widgets.dart';
@@ -300,12 +303,12 @@ void main() {
     expect(b, isNotNull, reason: 'a wicket fell with balls left in an over');
     await tester.pump();
     expect(find.text('New batter in'), findsOneWidget);
-    expect(find.textContaining('sent in $b'), findsOneWidget);
-    expect(find.text('BOWLING PLAN FOR THE REST OF THIS OVER'), findsOneWidget);
+    expect(tester.widget<BatPick>(find.byType(BatPick)).name, b);
+    expect(find.text('Keep your plan or change it for the rest of the over'), findsOneWidget);
     await tester.tap(find.text('Yorkers').last);
     await tester.pump();
     expect(g.selBowlPlan, 'yorker');
-    await tester.tap(find.text('Continue the over ▶'));
+    await tester.tap(said('Continue the over'));
     await tester.pump();
     expect(g.replanBatter, isNull);
     expect(find.text('New batter in'), findsNothing);
@@ -328,13 +331,13 @@ void main() {
     final opts = g.batterOpts;
     expect(opts, isNotNull, reason: 'a wicket fell with balls left in an over');
     await tester.pump();
-    expect(find.text('BATTING APPROACH FOR THE REST OF THIS OVER'), findsOneWidget);
+    expect(find.text('Plan for the rest of the over'), findsOneWidget);
     await tester.tap(find.text('Defensive').last);
     await tester.pump();
     expect(g.selBatPlan, 'defensive');
-    final pick = tester.widget<BatCard>(find.byType(BatCard).first).name; // the best for this phase
+    final pick = tester.widget<BatPick>(find.byType(BatPick).first).name; // the best for this phase
     expect(opts, contains(pick));
-    await tester.tap(find.byType(BatCard).first);
+    await tester.tap(find.byType(BatPick).first);
     for (var i = 0; i < 8 && g.batterOpts != null; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
@@ -407,18 +410,18 @@ void main() {
       expect(b.topBat, isNotEmpty);
       expect(b.topBowl, isNotEmpty);
       expect(b.topBat.first.$2.runs, first.batStats.values.map((s) => s.runs).reduce((a, c) => a > c ? a : c));
-      expect(find.text('INNINGS BREAK'), findsOneWidget);
-      expect(find.text('${b.target}'), findsWidgets);
-      expect(find.textContaining('Required rate ${(b.target / 5).toStringAsFixed(2)}'), findsOneWidget);
-      expect(find.text(b.topBat.first.$1), findsWidgets);
+      expect(find.text('Innings break'), findsOneWidget);
+      expect(said('${bat ? 'They' : 'You'} need ${b.target} off 30'), findsWidgets);
+      expect(said('Required run rate ${(b.target / 5).toStringAsFixed(2)}'), findsWidgets);
+      expect(find.text(ShortNames(first.bat).of(b.topBat.first.$1)), findsWidgets);
 
-      final button = bat ? 'Defend ${b.runs} ▶' : 'Start the chase ▶';
+      final button = bat ? 'Defend ${b.runs}' : 'Start the chase';
       await tester.tap(find.text(button));
       await tester.pump();
       expect(g.inningsBreak, isNull);
-      expect(find.text('INNINGS BREAK'), findsNothing);
+      expect(find.text('Innings break'), findsNothing);
       // Chasing, the openers picker was waiting underneath.
-      expect(find.text('Select your openers'), bat ? findsNothing : findsOneWidget);
+      expect(find.text('Who opens?'), bat ? findsNothing : findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
     });
   }
@@ -469,20 +472,21 @@ void main() {
       }
       expect(aw.moments.length, inInclusiveRange(1, 3));
 
-      expect(find.textContaining('⭐ PLAYER OF THE MATCH'), findsOneWidget);
-      expect(find.text(potm.name), findsWidgets);
-      expect(find.text('KEY MOMENTS'), findsOneWidget);
+      final names = ShortNames([...m.xi[0], ...m.xi[1]]);
+      expect(find.textContaining('Player of the match'), findsOneWidget);
+      expect(find.text(names.of(potm.name)), findsWidgets);
+      expect(find.text('Key moments'), findsOneWidget);
       for (final k in aw.moments) {
-        expect(find.textContaining(k.text, findRichText: true), findsOneWidget);
-        if (k.tag.isNotEmpty) expect(find.text(k.tag), findsWidgets);
+        expect(find.text(names.within(k.text)), findsOneWidget);
+        if (k.tag.isNotEmpty) expect(find.text(KeyMomentsCard.when(k.tag)), findsWidgets);
       }
       expect(find.textContaining('Final scores:'), findsNothing, reason: 'the score box already shows them');
-      expect(find.text('📋 Scorecard'), findsOneWidget);
+      expect(find.text('Scorecard'), findsOneWidget);
       expect(find.byType(WinConfetti), aw.winner == 0 ? findsOneWidget : findsNothing);
 
-      await tester.ensureVisible(find.text('📤 Share'));
+      await tester.ensureVisible(find.text('Share'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('📤 Share'));
+      await tester.tap(find.text('Share'));
       await tester.pumpAndSettle();
       expect(find.byType(ShareScoreCard), findsOneWidget);
       // A square image, and a message with both scores and the result.

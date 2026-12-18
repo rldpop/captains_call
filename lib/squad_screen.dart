@@ -74,7 +74,7 @@ class _SquadScreenState extends State<SquadScreen> {
                     children: [
                       Column(
                         children: [
-                          g.poolLimited ? _ListInfo(g, names.length) : _ListHead(g, names),
+                          _ListHead(g, names),
                           Expanded(child: _PoolList(g, names)),
                           if (g.sqMsg.isNotEmpty) _Message(g.sqMsg),
                         ],
@@ -535,40 +535,10 @@ class CountryFilterButton extends StatelessWidget {
   }
 }
 
-/// Online and My Club: "15 players", or "4 of 15 players" with the active country filter as a removable chip.
-class _ListInfo extends StatelessWidget {
-  final GameController g;
-  final int shown;
-  const _ListInfo(this.g, this.shown);
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final total = g.poolSource.length, country = g.countryFilter;
-    return Container(
-      height: 42, // the same with or without the country chip, so the list does not jump
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Flexible(
-              child: tvFit(tvLabel(
-                  shown == total ? '$total players' : '$shown of $total players', tvTitle(15, p.text, 17)))),
-          const SizedBox(width: 8),
-          Flexible(
-            child: country != 'all'
-                ? CountryClear(country, () => g.setCountry('all'))
-                : tvFit(Text('Tap an icon for stats', style: tvText(13, p.muted, w5, 1.2))),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// The widths on a plate that its headings share: a figure, the price with its line, and the gap before that.
 const double _figureW = 44, _priceW = 81, _priceGap = 2;
 
-/// vs the System: the headings of the plates' figures and the price sort, over their columns. Before them, the country
+/// The headings of the plates' figures and the price sort, over their columns. Before them, the country
 /// filter as a chip that clears it, the specialist filter that is on, or how to see a player's record.
 class _ListHead extends StatelessWidget {
   final GameController g;
@@ -638,20 +608,6 @@ class _PoolList extends StatelessWidget {
         ),
       );
     }
-    // Online and club pools are small (about 15–25 players): cards in a grid.
-    if (g.poolLimited) {
-      return GridView.builder(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 128, // three to a row on a phone
-          mainAxisExtent: _PlayerCard.height * largeText(context),
-          crossAxisSpacing: 8,
-          mainAxisSpacing: 8,
-        ),
-        itemCount: names.length,
-        itemBuilder: (_, i) => _PlayerCard(g, names[i]),
-      );
-    }
     // two players with one short name ("A Sharma") keep their full ones
     final seen = <String, int>{};
     for (final n in g.poolSource) {
@@ -708,9 +664,6 @@ void _pick(BuildContext context, GameController g, String name, _Pick st) {
   }
 }
 
-/// The colours of the mark on a player in your XI: lime in the dark theme, deep green in the light one.
-(Color, Color) _mineTone(Pal p) => identical(p, Pal.light) ? (p.batSolid, Colors.white) : (p.lime, p.onLime);
-
 /// What a screen reader says of a pool player.
 String _spoken(GameController g, String name, _Pick st) => [
       name,
@@ -720,7 +673,7 @@ String _spoken(GameController g, String name, _Pick st) => [
       st.spoken(g, name),
     ].join(', ');
 
-/// vs System: a pool player on a plain card (picked 2026-12-18): his role's icon, his name and specialist phase, his
+/// A pool player on a plain card, the same in every mode (picked 2026-12-18): his role's icon, his name and specialist phase, his
 /// figures under the list's headings, and his price over a plus or a minus. The whole card picks him; the icon opens his
 /// record.
 class _PlayerRow extends StatelessWidget {
@@ -875,122 +828,6 @@ class _PlayerRow extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Online and My Club, where the pool is your own squad: the same plate stood on end, so that most of the squad
-/// shows at once.
-class _PlayerCard extends StatelessWidget {
-  final GameController g;
-  final String name;
-  const _PlayerCard(this.g, this.name);
-
-  static const height = 146.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal, k = largeText(context), st = _Pick(g, name);
-    final (mineBg, mineFg) = _mineTone(p);
-    final ink = st.mine ? mineFg : p.text;
-    final role = roleKey(g.world, name), c = countryByName(g.world.countryOf(name));
-    void stats() => showPlayerInfo(context, g, name);
-    void tap() => _pick(context, g, name, st);
-    return tvCard(
-      p,
-      edge: st.mine ? p.batEdge : null,
-      InkWell(
-        excludeFromSemantics: true,
-        onTap: st.tappable ? tap : null,
-        onLongPress: stats,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(
-              button: true,
-              label: 'Stats for $name',
-              onTap: stats,
-              excludeSemantics: true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: stats,
-                child: SizedBox(
-                  height: 34,
-                  child: Stack(
-                    children: [
-                      Positioned.fill(child: RoleGround(role, icon: 22, lit: st.lit)),
-                      if (c != null)
-                        Positioned(
-                          right: 8,
-                          top: 0,
-                          bottom: 0,
-                          child: Center(child: Opacity(opacity: st.lit ? 1 : .6, child: CountryFlag(c, width: 20))),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Expanded(
-              child: Semantics(
-                button: st.tappable,
-                label: _spoken(g, name, st),
-                onTap: st.tappable ? tap : null,
-                excludeSemantics: true,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: Opacity(
-                        opacity: st.lit ? 1 : .62,
-                        child: Column(
-                          children: [
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 8),
-                                child: Align(
-                                    alignment: Alignment.centerLeft, child: NameLines(g.world, name, size: 18)),
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 5),
-                              child: Row(children: [
-                                for (final (label, value) in playerRecord(g.world, name))
-                                  Expanded(child: TvFigure(label, value)),
-                              ]),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    Ink(
-                      height: 28 * k,
-                      color: st.mine ? mineBg : (st.canAdd ? p.batFill : p.panel2),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Opacity(
-                        opacity: st.lit ? 1 : .8,
-                        child: st.theirs
-                            ? tvFit(tvLabel('Taken', tvTitle(16, ink, 20)), Alignment.center)
-                            : Row(
-                                children: [
-                                  Expanded(child: tvFit(tvMoney('₹${money(g.world.priceOf(name))} Cr', ink, 18))),
-                                  if (st.mine)
-                                    Text('#${g.xiSlots.indexOf(name) + 1}', style: tvFigure(20, ink, 22))
-                                  else if (st.canAdd)
-                                    Icon(Icons.add_rounded, size: 20, color: ink)
-                                  else
-                                    Icon(Icons.lock_outline_rounded, size: 16, color: p.muted),
-                                ],
-                              ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
         ),
       ),
     );

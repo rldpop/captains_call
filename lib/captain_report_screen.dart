@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
 import 'captain_report.dart';
+import 'player_plate.dart' show tvCard;
+import 'result_widgets.dart';
+import 'setup_widgets.dart';
 import 'theme.dart';
+import 'tv_style.dart';
 import 'widgets.dart';
 
 /// The result panel's captain's report: the star rating, the 2 best and 2 worst calls, and a link to the
@@ -12,36 +16,34 @@ class CaptainReportCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
+    final p = context.pal, n = report.all.length;
     final top = report.headline;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            const Expanded(child: SmallLabel("Captain's report")),
-            const SizedBox(width: 8),
-            CaptainStars(report.stars),
-          ],
-        ),
-        const SizedBox(height: 10),
+    return ResultList(
+      "Captain's report",
+      [
         if (top.isEmpty)
-          Text('A steady match: no big calls, good or bad.',
-              style: TextStyle(fontSize: 13, height: 1.35, color: p.muted))
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Text('A steady match: no big calls, good or bad.', style: tvText(14.5, p.muted, w5, 1.35)),
+          )
         else
           for (final v in top) VerdictRow(v, showTag: false),
-        if (report.all.isNotEmpty)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: () => Navigator.of(context)
-                  .push(MaterialPageRoute(builder: (_) => CaptainReportScreen(report))),
-              style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 0), foregroundColor: p.green),
-              child: Text('See full report (${report.all.length}) →',
-                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+        if (n > 0)
+          InkWell(
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => CaptainReportScreen(report))),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 11),
+              child: Row(
+                children: [
+                  Expanded(child: Text('See full report', style: tvText(15, p.text, FontWeight.w600, 1.3))),
+                  Text(n == 1 ? '1 call' : '$n calls', style: tvText(13.5, p.muted, w5, 1.3)),
+                  Icon(Icons.chevron_right_rounded, size: 20, color: p.muted),
+                ],
+              ),
             ),
           ),
       ],
+      end: CaptainStars(report.stars),
     );
   }
 }
@@ -76,103 +78,30 @@ Color gradeColor(Pal p, Grade g) => switch (g) {
       Grade.mistake => p.red,
     };
 
-/// One right or wrong call: a badge, the word for how big it was ([Grade]), then the call. On the full
-/// report ([showTag]) it also gets a tinted row with a coloured edge and the overs it covers.
+/// One right or wrong call: an icon in its colour, the word for how big it was ([Grade]), then the call. The full report
+/// ([showTag]) adds the overs it covers.
 class VerdictRow extends StatelessWidget {
   final Verdict v;
   final bool showTag;
   const VerdictRow(this.v, {super.key, this.showTag = true});
 
   @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final c = gradeColor(p, v.grade);
-    final row = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 24,
-          height: 24,
-          margin: const EdgeInsets.only(top: 1),
-          decoration: BoxDecoration(color: c.withValues(alpha: .16), shape: BoxShape.circle),
-          child: Icon(
-              switch (v.grade) {
-                Grade.masterstroke => Icons.star_rounded,
-                Grade.good => Icons.check_rounded,
-                Grade.missed => Icons.priority_high_rounded,
-                Grade.mistake => Icons.close_rounded,
-              },
-              size: 16,
-              color: c),
+  Widget build(BuildContext context) => Semantics(
+        label: '${v.grade.label}: ${v.text}${showTag ? ' ${v.tag}.' : ''}',
+        excludeSemantics: true,
+        child: ResultRow(
+          icon: switch (v.grade) {
+            Grade.masterstroke => Icons.star_rounded,
+            Grade.good => Icons.check_rounded,
+            Grade.missed => Icons.priority_high_rounded,
+            Grade.mistake => Icons.close_rounded,
+          },
+          color: gradeColor(context.pal, v.grade),
+          title: v.grade.label,
+          text: v.text,
+          note: showTag ? v.tag : '',
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(v.grade.label, style: TextStyle(fontSize: 13, height: 1.35, fontWeight: FontWeight.w800, color: c)),
-              Text(v.text, style: TextStyle(fontSize: 13, height: 1.35, color: p.text)),
-              if (showTag) ...[
-                const SizedBox(height: 3),
-                Text(v.tag, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: p.muted)),
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-    return Semantics(
-      label: '${v.grade.label}: ${v.text}${showTag ? ' ${v.tag}.' : ''}',
-      excludeSemantics: true,
-      child: showTag
-          ? Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
-              decoration: BoxDecoration(
-                color: c.withValues(alpha: .07),
-                border: Border(left: BorderSide(color: c, width: 3)),
-              ),
-              child: row,
-            )
-          : Padding(padding: const EdgeInsets.only(bottom: 10), child: row),
-    );
-  }
-}
-
-/// One of the report's summary tiles: the good calls, the mistakes or the star rating.
-class _StatTile extends StatelessWidget {
-  final Widget value;
-  final String label;
-  const _StatTile(this.value, this.label);
-
-  static Widget number(int n, Color c) =>
-      Text('$n', style: TextStyle(fontSize: 22, height: 1.2, fontWeight: FontWeight.w900, color: c));
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    return Panel(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-      child: Column(
-        children: [
-          SizedBox(height: 28, child: FittedBox(fit: BoxFit.scaleDown, child: value)),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: p.muted)),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-extension on VerdictCat {
-  IconData get icon => switch (this) {
-        VerdictCat.xi => Icons.groups_outlined,
-        VerdictCat.phase => Icons.schedule_rounded,
-        VerdictCat.bat => Icons.sports_cricket_outlined,
-        VerdictCat.bowl => Icons.sports_baseball_outlined,
-      };
+      );
 }
 
 /// Every right and wrong call of the match, by category.
@@ -180,75 +109,73 @@ class CaptainReportScreen extends StatelessWidget {
   final CaptainReport report;
   const CaptainReportScreen(this.report, {super.key});
 
+  static String _count(int n, String what) => n == 0 ? 'No ${what}s' : '$n $what${n == 1 ? '' : 's'}';
+
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
     final good = report.all.where((v) => v.good).length, bad = report.all.length - good;
+    const gap = SizedBox(height: 10);
     return GroundScaffold(
       body: SafeArea(
         child: Narrow(
           child: Column(
             children: [
-              Container(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.line))),
-                child: Row(
-                  children: [
-                    const Expanded(
-                        child: Text("Captain's report", style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
-                    PBtn('Close', () => Navigator.of(context).pop(), secondary: true, height: 34, fontSize: 13),
-                  ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                child: tvCard(
+                  p,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SetupBar("Captain's report", color: p.batSolid),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(_count(good, 'good call'), style: tvText(17.5, p.text, FontWeight.w600, 1.3)),
+                                  Text(_count(bad, 'mistake'), style: tvText(14.5, p.muted, w5, 1.3)),
+                                ],
+                              ),
+                            ),
+                            CaptainStars(report.stars, size: 21),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                            flex: 3,
-                            child: _StatTile(_StatTile.number(good, p.lime), good == 1 ? 'good call' : 'good calls')),
-                        const SizedBox(width: 8),
-                        Expanded(
-                            flex: 3, child: _StatTile(_StatTile.number(bad, p.orange), bad == 1 ? 'mistake' : 'mistakes')),
-                        const SizedBox(width: 8),
-                        Expanded(
-                            flex: 4, child: _StatTile(CaptainStars(report.stars, size: 20), "captain's rating")),
+                    // the groups with something to say first; the others are a line each
+                    for (final c in VerdictCat.values)
+                      if (report.ofCat(c).isNotEmpty) ...[
+                        ResultList(c.label, [
+                          for (final v in [
+                            ...report.ofCat(c).where((v) => v.good),
+                            ...report.ofCat(c).where((v) => !v.good),
+                          ])
+                            VerdictRow(v),
+                        ]),
+                        gap,
                       ],
-                    ),
-                    const SizedBox(height: 10),
+                    for (final c in VerdictCat.values)
+                      if (report.ofCat(c).isEmpty) ...[
+                        ResultList(c.label, const [],
+                            end: Text('Nothing stood out', style: tvText(13.5, p.muted, w5, 1.3))),
+                        gap,
+                      ],
                     Text(
                         'We compare each call with what usually happens at this ground in that part of the innings. '
                         'A Masterstroke or a Big mistake is worth ${CaptainReport.bigRuns(report.overs)} runs or more.',
-                        style: TextStyle(fontSize: 12, height: 1.35, color: p.muted)),
-                    const SizedBox(height: 12),
-                    for (final c in VerdictCat.values) ...[
-                      Panel(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(c.icon, size: 15, color: p.muted),
-                                const SizedBox(width: 6),
-                                SmallLabel(c.label),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            if (report.ofCat(c).isEmpty)
-                              Text('Nothing stood out.', style: TextStyle(fontSize: 13, color: p.muted))
-                            else
-                              for (final v in [
-                                ...report.ofCat(c).where((v) => v.good),
-                                ...report.ofCat(c).where((v) => !v.good),
-                              ])
-                                VerdictRow(v),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                    ],
+                        style: tvText(13, p.muted, w5, 1.35)),
                   ],
                 ),
               ),

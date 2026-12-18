@@ -370,7 +370,7 @@ void main() {
     expect(find.text('Tap an icon for stats'), findsOneWidget);
   });
 
-  testWidgets('club match: cards, no purse, batting number on picked cards', (tester) async {
+  testWidgets('club match: the cards of Quick Play, without a purse', (tester) async {
     final clubWorld = loadClubWorld();
     final server = FakeClubServer(clubWorld)..isSignedIn = true;
     final g = GameController(eraWorlds: worlds, onlineWorld: clubWorld, clubWorld: clubWorld)
@@ -384,7 +384,9 @@ void main() {
     expect(g.poolSource, server.squad);
     expect(find.text('${server.squad!.length}'), findsOneWidget);
     expect(find.textContaining('left of'), findsNothing);
-    expect(find.byType(GridView), findsOneWidget);
+    expect(find.text('SR'), findsOneWidget);
+    expect(find.text('Avg/Eco'), findsOneWidget);
+    expect(find.byIcon(Icons.remove_rounded), findsNothing);
 
     final first = g.filteredPool().first;
     await tester.tap(said(first));
@@ -392,7 +394,12 @@ void main() {
     await tester.tap(find.text('Bat ${splitName(first).$2} at #1'));
     await tester.pumpAndSettle();
     expect(g.selected[0], [first]);
-    expect(find.descendant(of: find.byType(GridView), matching: find.text('#1')), findsOneWidget); // batting number
+    expect(find.byIcon(Icons.remove_rounded), findsOneWidget); // his plus is a minus now
+
+    await tester.tap(said('Price')); // the cheapest first
+    await tester.pumpAndSettle();
+    final prices = g.filteredPool().map(g.world.priceOf).toList();
+    expect(prices, [...prices]..sort());
   });
 
   testWidgets('small phones: everything fits, with the XI and its button at the foot', (tester) async {

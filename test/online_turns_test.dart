@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:captains_call/controller.dart';
 import 'package:captains_call/game_screen.dart';
+import 'package:captains_call/pick_table.dart';
 import 'package:captains_call/services/backend.dart';
 import 'package:captains_call/theme.dart';
 import 'package:captains_call/result_widgets.dart';
@@ -281,11 +282,14 @@ void main() {
     expect(g.bowlerNow, x, reason: 'he finishes the over');
     expect(g.turnLeft, GameController.turnSecs);
     await show(tester, g);
-    expect(find.text('BATTING APPROACH FOR THE REST OF THIS OVER'), findsOneWidget);
+    expect(find.text('Plan for the rest of the over'), findsOneWidget);
     await tester.tap(find.text('Defensive').last);
     await tester.pump();
     expect(g.selBatPlan, 'defensive');
-    await tester.tap(find.text(xiA[4]).last);
+    final next = find.byWidgetPredicate((w) => w is BatPick && w.name == xiA[4]);
+    await tester.ensureVisible(next);
+    await tester.pump();
+    await tester.tap(next);
     await tester.pump();
     expectCall('ccBatter', {'matchId': 'm1', 'batter': xiA[4], 'plan': 'defensive'});
 
@@ -294,7 +298,7 @@ void main() {
     await g.applyServerDoc(doc(awaiting: {'type': 'batter', 'side': 'A'}, ctx: stopped(x, 6), wickets: 2, legal: 12));
     await tester.pump();
     expect(g.planAfterWicket, isFalse);
-    expect(find.text('BATTING APPROACH FOR THE REST OF THIS OVER'), findsNothing);
+    expect(find.text('Plan for the rest of the over'), findsNothing);
     g.chooseBatter(xiA[4]);
     await tester.pump();
     expectCall('ccBatter', {'matchId': 'm1', 'batter': xiA[4]});
@@ -342,10 +346,10 @@ void main() {
     expect(g.bowlerNow, bowler);
     await show(tester, g);
     expect(find.text('New batter in'), findsOneWidget);
-    expect(find.textContaining('Home XI sent in $nb'), findsOneWidget);
+    expect(tester.widget<BatPick>(find.byType(BatPick)).name, nb);
     await tester.tap(find.text('Contain').last);
     await tester.pump();
-    await tester.tap(find.text('Continue the over ▶'));
+    await tester.tap(said('Continue the over'));
     await tester.pump();
     expectCall('ccReplan', {'matchId': 'm1', 'plan': 'contain'});
     expect(g.replanBatter, isNull);
@@ -363,11 +367,11 @@ void main() {
     await g.applyServerDoc(doc(
         awaiting: {'type': 'over', 'side': 'A', 'bowler': locked}, waiting: {'bat': false, 'bowl': true}));
     await tester.pump();
-    await tester.tap(find.byWidgetPredicate((w) => w is BowlCard && w.name == other));
+    await tester.tap(find.byWidgetPredicate((w) => w is BowlPick && w.name == other));
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100)); // the list closes; the ball in the panel keeps bouncing
     }
-    expect(find.byType(BowlCard), findsNothing);
+    expect(find.byType(BowlPick), findsNothing);
     expect(g.bowlerNow, locked);
     expect(plate(locked), findsOneWidget);
     expect(plate(other), findsNothing);

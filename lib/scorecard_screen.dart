@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
-import 'engine.dart';
 import 'match_model.dart';
+import 'player_plate.dart' show tvCard;
+import 'setup_widgets.dart';
+import 'stat_table.dart';
 import 'theme.dart';
+import 'tv_style.dart';
 import 'widgets.dart';
 
+/// Both innings in full, in the match screen's look: a tab for each side over its score, then the batting, the bowling
+/// and the fall of wickets as plain tables (picked 2026-12-18).
 class ScorecardScreen extends StatefulWidget {
   const ScorecardScreen({super.key});
   @override
@@ -23,32 +28,31 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final g = GameScope.of(context);
     final p = context.pal;
-    final m = g.match!;
+    final m = GameScope.of(context).match!;
     final n = (_view != null && _innings(m, _view!) != null) ? _view! : m.innings;
     final d = _innings(m, n);
-    String shortName(String t) => t.split(',')[0];
 
     Widget tab(int i) {
-      final x = _innings(m, i);
-      final active = i == n;
-      return Padding(
-        padding: const EdgeInsets.only(right: 6),
-        child: SizedBox(
-          height: 36,
-          child: FilledButton(
-            onPressed: x == null ? null : () => setState(() => _view = i),
-            style: FilledButton.styleFrom(
-              backgroundColor: active ? p.green : p.panel2,
-              foregroundColor: active ? p.onGreen : p.text,
-              disabledBackgroundColor: p.panel2.withOpacity(.5),
-              side: active ? null : BorderSide(color: p.line),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+      final x = _innings(m, i), on = i == n;
+      return Expanded(
+        child: Semantics(
+          selected: on,
+          button: true,
+          child: InkWell(
+            onTap: x == null ? null : () => setState(() => _view = i),
+            child: Container(
+              height: 42 * largeText(context),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: on ? p.lime : p.line, width: on ? 3 : 1))),
+              child: Center(
+                child: Text(x == null ? 'Yet to bat' : x.team.split(',').first,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tvText(14.5, on ? p.text : p.muted, on ? FontWeight.w600 : w5, 1.2)),
+              ),
             ),
-            child: Text(x == null ? 'Innings $i' : '${shortName(x.team)} ${x.s.runs}/${x.s.wickets}',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
           ),
         ),
       );
@@ -59,27 +63,24 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
         child: Narrow(
           child: Column(
             children: [
-              Container(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.line))),
-                child: Row(
-                  children: [
-                    const Expanded(child: Text('Scorecard', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
-                    PBtn('Close', () => Navigator.of(context).pop(), secondary: true, height: 34, fontSize: 13),
-                  ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                child: tvCard(
+                  p,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SetupBar('Scorecard', color: p.batSolid),
+                      tvCapText(Row(children: [tab(1), tab(2)])),
+                      if (d != null) _Score(d.s, live: d.live),
+                    ],
+                  ),
                 ),
               ),
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
-                  children: [
-                    Row(children: [tab(1), tab(2)]),
-                    const SizedBox(height: 12),
-                    if (d == null)
-                      Text('Innings not started yet.', style: TextStyle(color: p.muted))
-                    else
-                      ..._body(context, d.team, d.s, d.live),
-                  ],
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
+                  children: [if (d != null) ..._tables(p, d.s, d.live)],
                 ),
               ),
             ],
@@ -89,134 +90,135 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
     );
   }
 
-  List<Widget> _body(BuildContext context, String team, Innings s, bool live) {
-    final p = context.pal;
-    final seq = [...s.used, ...s.bat.where((x) => !s.used.contains(x))];
-    final rows = <TableRow>[];
+  List<Widget> _tables(Pal p, Innings s, bool live) {
+    final bat = ShortNames(s.bat), bowl = ShortNames(s.bowl);
+    final rows = <StatRow>[];
     final dnb = <String>[];
-    int sumBat = 0;
-    for (final n in seq) {
+    var batted = 0;
+    for (final n in [...s.used, ...s.bat.where((x) => !s.used.contains(x))]) {
       final x = s.batStats[n] ?? BatStat();
-      sumBat += x.runs;
-      final crease = !x.out && (n == s.striker || n == s.non);
-      if (!x.out && !crease && x.balls == 0) {
-        dnb.add(n);
+      batted += x.runs;
+      if (!x.out && n != s.striker && n != s.non && x.balls == 0) {
+        dnb.add(bat.of(n));
         continue;
       }
-      final how = x.out ? (x.how.isEmpty ? 'out' : x.how) : 'not out${live && n == s.striker ? ' *' : ''}';
-      rows.add(TableRow(children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(n, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
-            Text(how, style: TextStyle(fontSize: 11, color: p.muted)),
+      rows.add(StatRow(
+        bat.of(n),
+        [
+          '${x.runs}',
+          '${x.balls}',
+          '${x.fours}',
+          '${x.sixes}',
+          x.balls > 0 ? (x.runs / x.balls * 100).toStringAsFixed(1) : '—',
+        ],
+        sub: x.out ? (x.how.isEmpty ? 'out' : bowl.within(x.how)) : 'not out',
+        onStrike: live && !x.out && n == s.striker,
+      ));
+    }
+    rows.add(StatRow('Extras', ['${(s.runs - batted).clamp(0, 1 << 30)}', '', '', '', ''], quiet: true));
+
+    final bowled = [
+      for (final b in s.bowl)
+        if (s.bowlStats[b] case final x? when x.balls > 0)
+          StatRow(bowl.of(b), [
+            shortOvers(x.balls),
+            '${x.runs}',
+            '${x.wickets}',
+            (x.runs / (x.balls / 6)).toStringAsFixed(2),
           ]),
-        ),
-        _num('${x.runs}', bold: true),
-        _num('${x.balls}'),
-        _num('${x.fours}'),
-        _num('${x.sixes}'),
-        _num(x.balls > 0 ? (x.runs / x.balls * 100).toStringAsFixed(1) : '—'),
-      ]));
-    }
-    final extras = (s.runs - sumBat).clamp(0, 1 << 30);
-    rows.add(TableRow(children: [
-      Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text('Extras', style: TextStyle(fontSize: 12.5, color: p.muted))),
-      _num('$extras'),
-      _num(''),
-      _num(''),
-      _num(''),
-      _num(''),
-    ]));
+    ];
+    final small = tvText(13, p.muted, w5, 1.35);
 
-    final brows = <TableRow>[];
-    for (final b in s.bowl) {
-      final x = s.bowlStats[b];
-      if (x == null || x.balls <= 0) continue;
-      brows.add(TableRow(children: [
-        Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(b, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600))),
-        _num(fmtOvers(x.balls)),
-        _num('${x.runs}'),
-        _num('${x.wickets}', bold: true),
-        _num((x.runs / (x.balls / 6)).toStringAsFixed(2)),
-      ]));
-    }
-
-    TableRow head(List<String> labels) => TableRow(
-          children: [
-            for (int i = 0; i < labels.length; i++)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Text(labels[i].toUpperCase(),
-                    textAlign: i == 0 ? TextAlign.left : TextAlign.right,
-                    style: TextStyle(fontSize: 10, letterSpacing: .5, color: p.muted, fontWeight: FontWeight.w700)),
-              ),
-          ],
+    Widget card(List<Widget> children) => Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: tvCard(
+            p,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+            ),
+          ),
         );
-
-    final (standRuns, standBalls) = partnership(s);
-    final border = TableBorder(horizontalInside: BorderSide(color: p.line.withOpacity(.6)), bottom: BorderSide(color: p.line));
     return [
-      Text('${team.split(',')[0]} ${s.runs}/${s.wickets} (${fmtOvers(s.legal)} ov)${live ? '' : ' · innings complete'}',
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-      if (s.legal > 0)
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(
-              [
-                if (s.target != null) 'Target ${s.target}',
-                'Run rate ${(s.runs * 6 / s.legal).toStringAsFixed(2)}',
-                if (live && s.wickets < 10) 'Partnership $standRuns ($standBalls)',
-              ].join(' · '),
-              style: TextStyle(fontSize: 13, color: p.muted)),
-        ),
-      const SizedBox(height: 8),
-      Table(
-        border: border,
-        columnWidths: const {
-          0: FlexColumnWidth(3),
-          1: FixedColumnWidth(34),
-          2: FixedColumnWidth(34),
-          3: FixedColumnWidth(30),
-          4: FixedColumnWidth(30),
-          5: FixedColumnWidth(48),
-        },
-        children: [head(['Batter', 'R', 'B', '4s', '6s', 'SR']), ...rows],
-      ),
-      if (dnb.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text('Did not bat: ${dnb.join(', ')}', style: TextStyle(fontSize: 12, color: p.muted)),
-        ),
+      card([
+        StatTable(
+            heads: const ['Batter', 'R', 'B', '4s', '6s', 'SR'],
+            widths: const [32, 32, 27, 27, 54],
+            rows: rows,
+            strong: 0),
+        if (dnb.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 2, bottom: 2),
+            child: Text('${live ? 'Yet to bat' : 'Did not bat'}: ${dnb.join(', ')}', style: small),
+          ),
+      ]),
+      card([
+        if (bowled.isEmpty)
+          Text('No overs bowled yet', style: small)
+        else
+          StatTable(
+              heads: const ['Bowler', 'O', 'R', 'W', 'Eco'], widths: const [38, 36, 32, 58], rows: bowled, strong: 2),
+      ]),
       if (s.fow.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text('Fall of wickets: ${s.fow.join(' · ')}', style: TextStyle(fontSize: 12, color: p.muted)),
-        ),
-      const SizedBox(height: 16),
-      const Text('Bowling', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-      const SizedBox(height: 8),
-      if (brows.isEmpty)
-        Text('No overs bowled yet', style: TextStyle(color: p.muted))
-      else
-        Table(
-          border: border,
-          columnWidths: const {
-            0: FlexColumnWidth(3),
-            1: FixedColumnWidth(38),
-            2: FixedColumnWidth(34),
-            3: FixedColumnWidth(30),
-            4: FixedColumnWidth(48),
-          },
-          children: [head(['Bowler', 'O', 'R', 'W', 'Econ']), ...brows],
-        ),
+        card([
+          StatTable(
+              heads: const ['Fall of wickets', 'Score', 'Over'],
+              widths: const [64, 56],
+              rows: [for (final f in s.fow) _fall(f, bat)]),
+        ]),
     ];
   }
 
-  Widget _num(String t, {bool bold = false}) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Text(t,
-            textAlign: TextAlign.right,
-            style: TextStyle(fontSize: 12.5, fontWeight: bold ? FontWeight.w700 : FontWeight.w400)),
-      );
+  static final _fow = RegExp(r'^(\S+) \((.+), ([\d.]+) ov\)$');
+
+  /// "16-1 (V Kohli, 2.2 ov)" as a row.
+  static StatRow _fall(String text, ShortNames names) {
+    final m = _fow.firstMatch(text);
+    return m == null ? StatRow(text, const ['', '']) : StatRow(names.of(m[2]!), [m[1]!, m[3]!]);
+  }
+}
+
+/// The innings' score as on the match screen, with the rate and the target at the other end.
+class _Score extends StatelessWidget {
+  final Innings s;
+  final bool live;
+  const _Score(this.s, {required this.live});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final small = tvText(14, p.muted, w5, 1.3);
+    final (runs, balls) = partnership(s);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                tvFit(Text('${s.runs}/${s.wickets}', style: tvScore(42, p.text, 44))),
+                const SizedBox(height: 4),
+                Text(oversText(s.legal), style: tvText(16, p.text, FontWeight.w600, 1.2)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (s.legal > 0)
+                Text.rich(TextSpan(children: [
+                  TextSpan(text: 'RR ', semanticsLabel: 'Run rate ', style: small),
+                  TextSpan(text: (s.runs * 6 / s.legal).toStringAsFixed(2), style: tvText(15, p.text, w7, 1.3)),
+                ])),
+              if (s.target != null) Text('Target ${s.target}', style: tvText(14, p.text, w5, 1.3)),
+              if (live && s.legal > 0 && s.wickets < 10) Text('Partnership $runs ($balls)', style: small),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }

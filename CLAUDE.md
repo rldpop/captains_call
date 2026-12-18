@@ -124,13 +124,13 @@ the queue.
   the money left for each, and a thin bar each for *Picked*, *Bowlers* and *Keeper*, lime until there are enough; then the filters and the players. At the foot, under the
   thumb, are *Your XI* (11 slots) and its button (`_XIBar`). *Batting order* slides up from it over the list. The
   button ignores taps for 0.4 seconds after the XI changes, so that a double tap on *Auto-fill* can't confirm the XI.
-- **Player plates:** vs the System, a plain card each (`_PlayerRow`, picked 2026-12-18) with a thin outline and no shadow:
+- **Player plates:** the same in every mode, a plain card each (`_PlayerRow`, picked 2026-12-18) with a thin outline and no shadow:
   the role's icon without a tile, a line from border to border, the short name in SemiBold (*M Nawaz*; full names if two would read the same) and
   flag over the specialist phase, the figures, a line, and the price over a **+** or, for a picked player, a **−**; or
   *Taken*, *XI full* or what he costs over the purse. The figures have one heading over the list, SR and Avg, Eco or
   Avg/Eco by who is listed (`_ListHead`), and an all-rounder has two rows, batting with a small bat over bowling with a small
-  ball. It shows no batting number and no count of players. Online and My Club still have plates stood on end with coloured
-  tiles, three to a row (`_PlayerCard`). Role colours here: green bat, teal ball, gold keeper (`roleInk`, and `RoleGround`
+  ball. It shows no batting number and no count of players. Role
+  colours here: green bat, teal ball, gold keeper (`roleInk`, and `RoleGround`
   for tiles), so red means only *can't afford*. A tap on the icon opens the player's record. The plate's parts and the icon filters are in `lib/player_plate.dart`, shared with the Transfer Market and the
   record popup. The team sheets keep the initials avatar.
 - **Tools:** role chips and a country filter. In Quick Play and the tournament the chips are cricket icons with
@@ -138,8 +138,8 @@ the queue.
   All, BAT, BWL, AR and WK, then the specialists PP (powerplay, with bat or ball), MID (middle-order batters)
   and FIN (finishers), which combine with the role and country and turn off on a second tap
   (`phaseMatches` in `lib/engine.dart`). With BWL on, MID and FIN mean bowlers at their best in the middle overs or at
-  the death; with AR, bat or ball, and the country. A *Price* button there flips between dearest and cheapest
-  first. Online and My Club keep text chips with counts. Search is built but hidden (`_showSearch`).
+  the death; with AR, bat or ball, and the country. Online and My Club keep text chips with counts. In every mode a
+  *Price* button over the list flips between dearest and cheapest first. Search is built but hidden (`_showSearch`).
   Picking a player opens a sheet of the 11 batting slots: tapping an open slot puts them there (the open
   slots before it stay open, and the match bats the XI in slot order with the gaps closed), and *Place by
   runs* puts them just below the last pick with as many runs in this era. A full-width *Auto-fill* button
@@ -448,28 +448,29 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
 - Names, plans and buttons are in normal case (*Sharma*, *Rotate strike*, *Bat over 13*; picked 2026-12-18, `tvLabel`
   and `tvName`). Plans, buttons and titles are SemiBold (`tvTitle`); player names on plates, in the bowling table and the
   XI slots are Regular (`tvPlayerName`); large figures stay ExtraBold (`tvFigure`). Only short banners and labels stay in capitals: *YOU'RE BATTING*, *BEST NOW*, the big *FOUR*, *SIX* and
-  *OUT*, small section labels (`SmallLabel`), the scorecard's column heads and the result headings. In tests, find
+  *OUT*, and small section labels (`SmallLabel`). In tests, find
   texts with `said()` and `plate()` from `test/match_finders.dart`.
-- The plan cards (in the panel, and smaller in the popups after a wicket) say in a few words what each plan does, and
+- The plan cards (in the panel, and on one row in the popups after a wicket, `StrategyCards`) say in a few words what each plan does, and
   tag the one that works above full strength in this phase BEST NOW (`planBestIn` in `lib/widgets.dart`, from
   `planStrength`). In the powerplay no batting plan is above full strength, so none is tagged.
-- The bowler, openers, next batter and *New batter in* popups share one card (`_PhaseCard` in
-  `lib/widgets.dart`, used by `BowlCard` and `BatCard`): an initials avatar, the name and the bowling style or
-  batting hand, then a tile for the current phase (solid green) and each one still to come. Phases already
-  over are hidden, and at the death the numbers sit on one slim bar (his overall record if he has none
-  there). A bowler's tiles
-  show economy and strike rate, and the corner shows his overs bowled and his wickets/runs in this match; a
-  batter's show strike rate and average, with his overall record in the corner. Styles exist only in the
-  2023–26 file; the other data sets look them up there by name, and a player not in it shows his role.
+- The bowler, openers, next batter and *New batter in* popups are one table each (picked 2026-12-18 over a card for each
+  player; `lib/pick_table.dart`): a title bar in your side's colour (*Who bowls over 5?*, *Who bats next?*, *Who opens?*), the
+  match in a line, then a 46-high row for each player: the short name over the bowling style or batting hand, and a column for
+  the current phase and each one still to come, economy over strike rate or strike rate over average. What the figures are
+  and the phases are said once, in the heading, with the current phase in lime; the figures stay plain. At the death an *All*
+  column has the whole record. A bowler who has bowled shows his figures (*2-21-1*) in place of his style; the one picked has a
+  tinted row. The openers say *On strike*, with the small lime bat, and *Other end*. No avatars here. A tap chooses, press and
+  hold opens the record. Styles exist only in the 2023–26 file; the other data sets look them up there by name, and a player not
+  in it shows his role.
 - The lists are sorted best first for the current phase (`bowlRating` and `batRating` in `lib/engine.dart`):
   economy and strike rate for bowlers, strike rate and average for batters, each against the pool's and
   counted equally, on the engine's adjusted numbers so thin records don't jump up. The bowler from
   that end, who bowled the over before last, is preselected while he may bowl (over 1's for over 3), and otherwise the top
   one (`_refreshBowler` in `lib/controller.dart`). The openers list keeps the top two of the batting order first, since they are preselected. The
-  next batter in the batting order, who comes in if the clock runs out online, is tagged NEXT IN ORDER.
-- The bowler, next batter and *New batter in* popups start with the score, the over and its phase and, in a
-  chase, the runs needed (`_MatchLine`). After a wicket, a red box says who is out, how and for how many
-  (`_WicketBox`), and the next batter popup names the batter at the other end.
+  next batter in the batting order, who comes in if the clock runs out online, says *Next in order*.
+- The bowler, next batter and *New batter in* popups start with the score, the overs and the phase or, in a chase, the runs
+  needed (`PickScore`). After a wicket, a row with a small red ball says who is out, how and for how many, over the batter at the
+  other end (`PickWicket`). On a short phone or with large text the top of the next batter popup scrolls with the list.
 - A four, a six, a wicket and a no-ball have no banner: the over strip in the panel shows them. Only news that the online
   clock ran out gets one (`ClockNews`), over the foot of the cards. A wicket has no full-screen effect either (the flying
   stumps and the shake went 2026-12-18); the next ball or the popup waits 1.5 seconds (`wicketMs`). The phone vibrates lightly. Every effect ends before the next ball (`_flashFor` and `pauseAfter` in
@@ -479,13 +480,18 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   and so on) with what each batter made of it, *V Kohli 29 (17)*, over the stand's runs, balls and extras. The over waits
   1.2 seconds for it (`newsMs`, `BallNews` in `lib/controller.dart`, `standShares` in `lib/match_model.dart`). If one ball
   brings both, the batter's shows. None in autoplay or after Skip.
-- Elsewhere (the team sheets, the pickers in a match), player cards show an initials avatar in team colours and a country flag.
-- The full scorecard is one tap away during a match: batting, extras, fall of wickets and bowling figures.
-- An innings-break card shows the first-innings total against par, the top 3 batters and bowlers, the target
-  and the required rate.
-- The result panel names a player of the match and up to 3 key moments (the biggest over, the turning wicket,
-  then the winning hit or the best spell), throws confetti when the player wins, and shares a score card
-  image. Player of the match uses impact points against the match run rate R: runs + 0.5 × (runs − balls ×
+- On the team sheets, players show an initials avatar in team colours and a country flag.
+- The scorecard, the innings break, the result and the captain's report have the match screen's look (picked 2026-12-18): a
+  title bar, plain cards with thin lines, one large score (`tvScore`), short names (`ShortNames`, with the plain `StatTable`,
+  in `lib/stat_table.dart`) and no emoji, tints or coloured outlines.
+- The full scorecard is one tap away during a match: a tab for each side over its score, rate, target and partnership, then
+  the batting and extras, the bowling and the fall of wickets, each as a table. A small lime bat marks who is on strike.
+- An innings-break card shows the first-innings total against par, the top 3 batters and bowlers, *They need 171 off 120*
+  and the required rate. Its button has the colour of the side you are about to be.
+- The result card has a bar, green for *Match won* and grey for *Match lost* or *Match tied* (red is for wickets), both
+  totals, and the result once, in lime for a win. The panel names a player of the match and up to 3 key moments (the biggest
+  over, the turning wicket, then the winning hit or the best spell), throws confetti when the player wins, and shares a score
+  card image. Player of the match uses impact points against the match run rate R: runs + 0.5 × (runs − balls ×
   R/6) + 5 for a 50 (10 for a 100), plus 20 a wicket (+5 for a top-4 batter) + (balls × R/6 − runs
   conceded). It goes to the winners' best unless a loser has 1.5 times the points. Code:
   `lib/match_awards.dart`.

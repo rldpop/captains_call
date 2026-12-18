@@ -2,63 +2,49 @@ import 'package:flutter/material.dart';
 
 import 'club.dart';
 import 'match_awards.dart';
+import 'player_plate.dart' show tvCard;
 import 'settings.dart';
+import 'stat_table.dart';
 import 'theme.dart';
-import 'widgets.dart';
+import 'tv_style.dart';
 
-/// The gold player-of-the-match card of the result panel, with the player's avatar when given.
+/// The player of the match: a plain card with a small gold star.
 class PotmCard extends StatelessWidget {
   final String name, team, figures, reason;
-  final Widget? avatar;
-  const PotmCard(
-      {super.key, required this.name, required this.team, required this.figures, required this.reason, this.avatar});
+  const PotmCard({super.key, required this.name, required this.team, required this.figures, required this.reason});
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    // Gold on a solid card: a see-through gold fill turns khaki over the dark green.
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final gold = dark ? p.sixLine : p.orange;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: p.panel,
-        border: Border.all(color: p.sixLine, width: 1.5),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (avatar != null) ...[avatar!, const SizedBox(width: 12)],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return tvCard(
+      p,
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
               children: [
-                Text(team.isEmpty ? '⭐ PLAYER OF THE MATCH' : '⭐ PLAYER OF THE MATCH · ${team.toUpperCase()}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 10, letterSpacing: .8, fontWeight: FontWeight.w800, color: gold)),
-                const SizedBox(height: 4),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: Text(name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(figures, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: gold)),
-                  ],
+                Expanded(
+                  child: Text(team.isEmpty ? 'Player of the match' : 'Player of the match · $team',
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: tvText(13.5, p.muted, w5, 1.3)),
                 ),
-                const SizedBox(height: 4),
-                Text(reason, style: TextStyle(fontSize: 12.5, height: 1.3, color: p.muted)),
+                const SizedBox(width: 8),
+                Icon(Icons.star_rounded, size: 19, color: p.sixLine),
               ],
             ),
-          ),
-        ],
+            const SizedBox(height: 3),
+            Row(
+              children: [
+                Expanded(child: tvFit(Text(name, style: tvTitle(22, p.text, 24)))),
+                const SizedBox(width: 10),
+                Flexible(child: tvFit(Text(figures, style: tvText(18, p.text, w7, 1.25)), Alignment.centerRight)),
+              ],
+            ),
+            const SizedBox(height: 3),
+            Text(reason, style: tvText(13.5, p.muted, w5, 1.35)),
+          ],
+        ),
       ),
     );
   }
@@ -104,11 +90,11 @@ class _PurseCreditState extends State<PurseCredit> with SingleTickerProviderStat
       label: '${fmtMoney(widget.amount)} added to your club purse. Balance ${fmtMoney(total)}',
       excludeSemantics: true,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         decoration: BoxDecoration(
           color: p.panel,
-          border: Border.all(color: p.sixLine, width: 1.5),
-          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: p.line),
+          borderRadius: const BorderRadius.all(cardRadius),
         ),
         child: AnimatedBuilder(
           animation: _c,
@@ -138,13 +124,12 @@ class _PurseCreditState extends State<PurseCredit> with SingleTickerProviderStat
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('CLUB PURSE',
-                          style: TextStyle(fontSize: 11, letterSpacing: .8, fontWeight: FontWeight.w800, color: p.muted)),
+                      Text('Club purse', style: tvText(13.5, p.muted, w5, 1.3)),
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(fmtMoney(shown),
                             maxLines: 1,
-                            style: TextStyle(fontSize: 24, height: 1.2, fontWeight: FontWeight.w900, color: p.text)),
+                            style: tvScore(31, p.text, 34)),
                       ),
                     ],
                   ),
@@ -157,17 +142,12 @@ class _PurseCreditState extends State<PurseCredit> with SingleTickerProviderStat
                       offset: Offset(24 * (1 - _step(0, .2, Curves.easeOut)), 0),
                       child: Opacity(
                         opacity: _step(0, .2),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(color: p.sixBg, borderRadius: BorderRadius.circular(20)),
-                          child: Text('+${fmtMoney(widget.amount)}',
-                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: p.sixFg)),
-                        ),
+                        child: Text('+${fmtMoney(widget.amount)}', style: tvText(17.5, p.lime, w7, 1.25)),
                       ),
                     ),
                     const SizedBox(height: 3),
                     Text(widget.won ? 'Win reward' : 'Match reward',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: p.muted)),
+                        style: tvText(13, p.muted, w5, 1.3)),
                   ],
                 ),
               ],
@@ -199,74 +179,127 @@ class _PurseCreditState extends State<PurseCredit> with SingleTickerProviderStat
   }
 }
 
-/// "Key moments" as a short timeline: an icon on a thin line, the title with when it happened, then
-/// the text. Nothing when there are none.
-class KeyMomentsList extends StatelessWidget {
+/// The match's key moments as a plain list: an icon, the title with when it happened, then the text with the players'
+/// [names] shortened.
+class KeyMomentsCard extends StatelessWidget {
   final List<KeyMoment> moments;
-  const KeyMomentsList(this.moments, {super.key});
+  final ShortNames names;
+  const KeyMomentsCard(this.moments, {super.key, required this.names});
+
+  /// A moment's icon by its emoji, which tournament results are stored with.
+  static IconData _icon(String emoji) => switch (emoji) {
+        '💥' => Icons.bolt_rounded,
+        '🏁' => Icons.sports_score_rounded,
+        '🎯' => Icons.track_changes_rounded,
+        '🤝' => Icons.handshake_outlined,
+        _ => Icons.swap_vert_rounded, // the turning wicket
+      };
+
+  /// "Over 17 · 2nd innings" for "Ov 17 · 2nd inns".
+  static String when(String tag) => tag.replaceFirst('Ov ', 'Over ').replaceFirst(RegExp(r'inns$'), 'innings');
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    if (moments.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SmallLabel('Key moments'),
-        const SizedBox(height: 8),
-        for (var i = 0; i < moments.length; i++)
-          IntrinsicHeight(
+    return ResultList('Key moments', [
+      for (final m in moments)
+        ResultRow(
+          icon: _icon(m.icon),
+          color: p.muted,
+          title: m.title,
+          end: when(m.tag),
+          text: names.within(m.text),
+        ),
+    ]);
+  }
+}
+
+/// A plain card of the result and the captain's report: its title, then rows with a thin line over each.
+class ResultList extends StatelessWidget {
+  final String title;
+  final Widget? end;
+  final List<Widget> rows;
+  const ResultList(this.title, this.rows, {super.key, this.end});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return tvCard(
+      p,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 9),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(
-                  width: 30,
-                  child: Column(
-                    children: [
-                      Text(moments[i].icon, style: const TextStyle(fontSize: 17)),
-                      if (i < moments.length - 1)
-                        Expanded(
-                          child: Container(
-                            width: 1.5,
-                            margin: const EdgeInsets.symmetric(vertical: 3),
-                            color: p.muted.withValues(alpha: .45),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(bottom: i < moments.length - 1 ? 12 : 0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 2,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(moments[i].title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
-                            if (moments[i].tag.isNotEmpty)
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                                decoration: BoxDecoration(color: p.panel2, borderRadius: BorderRadius.circular(6)),
-                                child: Text(moments[i].tag,
-                                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: p.muted)),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Text(moments[i].text, style: TextStyle(fontSize: 13, height: 1.35, color: p.muted)),
-                      ],
-                    ),
-                  ),
-                ),
+                Expanded(child: Semantics(header: true, child: tvFit(Text(title, style: tvTitle(19, p.text, 22))))),
+                if (end case final e?) ...[const SizedBox(width: 8), e],
               ],
             ),
           ),
-      ],
+          for (final r in rows)
+            DecoratedBox(
+              decoration: BoxDecoration(border: Border(top: BorderSide(color: p.line))),
+              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: r),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A row of a [ResultList]: an icon, a title with a few words at its [end], and the [text] under it, then a smaller
+/// [note].
+class ResultRow extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String title, end, text, note;
+  const ResultRow(
+      {super.key,
+      required this.icon,
+      required this.color,
+      required this.title,
+      this.end = '',
+      required this.text,
+      this.note = ''});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20, color: color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Flexible(flex: 4, child: tvFit(Text(title, style: tvText(15, p.text, FontWeight.w600, 1.3)))),
+                    if (end.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      Expanded(
+                          flex: 5,
+                          child: tvFit(Text(end, style: tvText(13, p.muted, w5, 1.3)), Alignment.centerRight)),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 1),
+                Text(text, style: tvText(14.5, p.muted, w5, 1.35)),
+                if (note.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(note, style: tvText(12.5, p.muted, w5, 1.3)),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
