@@ -57,4 +57,58 @@ void main() {
       }
     });
   }
+
+  BallEvent out(String batter) => BallEvent(
+      outcome: 'wicket', desc: '', runs: 0, legal: true, wicket: true, batter: batter, freeHit: false, how: 'b H5');
+
+  /// One innings each of 120 balls at 160, so the match rate is 8 an over.
+  MatchState plain(void Function(Innings a, Innings b) fill) {
+    final m = MatchState(
+      groundName: 'Ground',
+      par: 160,
+      fx: const GroundFx(1, 1),
+      teams: ['Home', 'Away'],
+      xi: [home, away],
+      maxOvers: 20,
+      pitch: 'balanced',
+      firstBat: 0,
+    );
+    final a = Innings(home, away, 1, null)
+      ..runs = 170
+      ..legal = 120;
+    final b = Innings(away, home, 2, 171)
+      ..runs = 150
+      ..legal = 120;
+    fill(a, b);
+    m.finished.addAll([a, b]);
+    return m;
+  }
+
+  test('a quicker fifty beats a slower one with a run more', () {
+    final m = plain((a, b) {
+      a.batStats['H1']!
+        ..runs = 52
+        ..balls = 40;
+      a.batStats['H2']!
+        ..runs = 51
+        ..balls = 35;
+    });
+    expect(MatchAwards.of(m)!.potm!.name, 'H2');
+  });
+
+  test('a batter\'s wicket is worth 25, a bowler\'s 10, and economy 10 a run under the match rate', () {
+    final m = plain((a, b) {
+      b.bowlStats['H5']!
+        ..balls = 24
+        ..runs = 24 // economy 6 against a match rate of 8: 20 points
+        ..wickets = 2;
+      b.overHistory.add(OverRecord(3, 6, 2, 'H5', 'balanced', 'attack', [
+        out('R1'),
+        out('R10'),
+      ]));
+    });
+    final p = MatchAwards.of(m, isTail: (n) => n == 'R10')!.potm!;
+    expect(p.name, 'H5');
+    expect(p.bowlPts, closeTo(25 + 10 + 20, 1e-9));
+  });
 }

@@ -314,6 +314,9 @@ class _Header extends StatelessWidget {
 
 /// Captain's Draft (picked 2026-12-18): both teams side by side, a row for each round, in a table of one height that
 /// scrolls and follows the draft; then what your XI still needs. It takes the purse's place.
+/// How long the System's pick in Captain's Draft covers the table.
+const draftNewsMs = 1500;
+
 class _DraftHeader extends StatefulWidget {
   final GameController g;
   const _DraftHeader(this.g);
@@ -322,21 +325,48 @@ class _DraftHeader extends StatefulWidget {
 }
 
 class _DraftHeaderState extends State<_DraftHeader> {
-  final _scroll = ScrollController();
+  /// Each side's row of names, which scrolls sideways to follow its newest pick.
+  final _scroll = [ScrollController(), ScrollController()];
   late int _picks = _count;
 
   int get _count => widget.g.draftPicks[0].length + widget.g.draftPicks[1].length;
 
-  /// Four rounds show at a time, three on a short phone.
-  int get _rows => MediaQuery.sizeOf(context).height < 700 ? 3 : 4;
-  double get _rowH => 25 * largeText(context);
+  double get _rowH => 34 * largeText(context);
+
+  /// The System's newest pick, shown over the table for a moment ([draftNewsMs]) before the table comes back.
+  String? _news;
+  Timer? _newsT;
+  late int _theirs = widget.g.draftPicks[1].length;
 
   @override
   void didUpdateWidget(_DraftHeader old) {
     super.didUpdateWidget(old);
+    _onSystemPick();
     if (_count == _picks) return;
     _picks = _count;
     _follow();
+  }
+
+  /// One pick by the System brings its message; Auto-fill's many picks, or the user's next pick, take it away.
+  void _onSystemPick() {
+    final theirs = widget.g.draftPicks[1];
+    final added = theirs.length - _theirs;
+    _theirs = theirs.length;
+    if (added == 0) {
+      if (_news != null && widget.g.draftWait) _hideNews(); // the user has picked again
+      return;
+    }
+    if (added != 1 || AppSettings.calm(context)) return _hideNews();
+    _news = theirs.last;
+    _newsT?.cancel();
+    _newsT = Timer(const Duration(milliseconds: draftNewsMs), () {
+      if (mounted) setState(_hideNews);
+    });
+  }
+
+  void _hideNews() {
+    _newsT?.cancel();
+    _news = null;
   }
 
   @override
@@ -345,23 +375,71 @@ class _DraftHeaderState extends State<_DraftHeader> {
     if (_count > 0) _follow(jump: true);
   }
 
-  /// Scrolls so that the round being picked is the last one in view.
+  /// Scrolls each side's row of names to its newest pick.
   void _follow({bool jump = false}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      final to = (math.max(0, widget.g.draftRound - _rows) * _rowH).clamp(0.0, _scroll.position.maxScrollExtent);
-      if (jump || AppSettings.calm(context)) {
-        _scroll.jumpTo(to);
-      } else {
-        _scroll.animateTo(to, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+      if (!mounted) return;
+      for (final c in _scroll) {
+        if (!c.hasClients) continue;
+        final to = c.position.maxScrollExtent;
+        if (jump || AppSettings.calm(context)) {
+          c.jumpTo(to);
+        } else {
+          c.animateTo(to, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+        }
       }
     });
   }
 
   @override
   void dispose() {
-    _scroll.dispose();
+    _newsT?.cancel();
+    for (final c in _scroll) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  /// The System's pick in the table's place (picked 2026-12-21, B): the round, his short name, and his best phase
+  /// with its key figure, or else his role with his overall one.
+  Widget _pickNews(String n) {
+    final p = context.pal, w = widget.g.world, pl = w.pmap[n], t = pl?.phaseTags.firstOrNull;
+    final round = widget.g.draftPicks[1].indexOf(n) + 1;
+    final String why;
+    if (pl == null) {
+      why = roleNames[roleKey(w, n)]!;
+    } else if (t != null) {
+      final s = pl.phase(t.phase);
+      why = '${t.short} · ${t.bowling ? 'Eco ${s.economy.toStringAsFixed(1)}' : 'SR ${s.strikeRate.round()}'}';
+    } else {
+      final bowls = roleKey(w, n) == 'bowl';
+      why = '${roleNames[roleKey(w, n)]} · '
+          '${bowls ? 'Eco ${pl.bowling.economy.toStringAsFixed(1)}' : 'SR ${pl.batting.strikeRate.round()}'}';
+    }
+    return Semantics(
+      liveRegion: true,
+      label: 'System picked $n, $why',
+      excludeSemantics: true,
+      child: ColoredBox(
+        color: p.panel,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                tvFit(Text('SYSTEM’S PICK · ROUND $round',
+                    style: tvText(11.5, p.lime, w7, 1.2).copyWith(letterSpacing: .8))),
+                const SizedBox(height: 5),
+                tvFit(Text(tvShortName(n), style: tvTitle(22, p.text, 26))),
+                const SizedBox(height: 4),
+                tvFit(Text(why, style: tvText(13, p.muted, w5, 1.2))),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -369,31 +447,65 @@ class _DraftHeaderState extends State<_DraftHeader> {
     final p = context.pal, k = largeText(context), g = widget.g, w = g.world;
     final xi = g.selected[0], small = tvText(13, p.muted, w5, 1.2);
     final done = g.draftPicks[1].length >= 11;
+    // the newest pick of the draft, outlined in lime
+    final newest = g.draftWait || g.draftPicks[1].isEmpty ? g.draftPicks[0].lastOrNull : g.draftPicks[1].last;
 
-    Widget cell(int side, int i) {
-      final picks = g.draftPicks[side];
-      if (i < picks.length) {
-        final n = picks[i], role = roleKey(w, n);
-        return InkWell(
-          onTap: () => showPlayerInfo(context, g, n),
-          child: Row(children: [
-            CustomPaint(size: const Size.square(14), painter: FilterIcon(role, roleInk(p, role), p.panel)),
-            const SizedBox(width: 7),
-            Expanded(
-                child: tvFit(Text(tvShortName(n), semanticsLabel: n, style: tvPlayerName(16, p.text, 18)))),
-          ]),
-        );
-      }
-      final now = !done && i == g.draftRound - 1 && (side == 1) == g.draftWait;
-      return tvFit(Text(now ? (side == 0 ? 'Your pick' : 'Picking…') : '–',
-          style: now ? tvText(14, p.lime, w7, 1.2) : small));
+    Widget chip(String n) {
+      final role = roleKey(w, n), last = n == newest;
+      return Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: Material(
+          color: p.panel,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(7),
+              side: BorderSide(color: last ? p.lime : p.line, width: last ? 1.5 : 1)),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(7),
+            onTap: () => showPlayerInfo(context, g, n),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                CustomPaint(size: const Size.square(12), painter: FilterIcon(role, roleInk(p, role), p.panel)),
+                const SizedBox(width: 5),
+                Text(tvShortName(n), semanticsLabel: n, style: tvPlayerName(14.5, p.text, 17)),
+              ]),
+            ),
+          ),
+        ),
+      );
     }
 
-    Widget row(Widget number, Widget a, Widget b) => Row(children: [
-          SizedBox(width: 26, child: number),
-          Expanded(child: a),
-          const SizedBox(width: 12),
-          Expanded(child: b),
+    // a side: its name and count, then its picks in order, in a row that scrolls sideways
+    Widget side(int s) {
+      final picks = g.draftPicks[s];
+      return SizedBox(
+        height: _rowH,
+        child: Row(children: [
+          SizedBox(
+            width: 70 * k,
+            child: tvFit(Text.rich(TextSpan(children: [
+              TextSpan(text: s == 0 ? 'You ' : 'System ', style: small),
+              TextSpan(text: '${picks.length}', style: tvText(14, p.text, w7, 1.2)),
+            ]))),
+          ),
+          Expanded(
+            child: picks.isEmpty
+                ? Align(alignment: Alignment.centerLeft, child: Text('No picks yet', style: small))
+                : ListView(
+                    controller: _scroll[s],
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    children: [for (final n in picks) chip(n)],
+                  ),
+          ),
+        ]),
+      );
+    }
+
+    final bowlers = xi.where(w.canBowl).length, keepers = xi.where(w.isKeeper).length;
+    TextSpan need(String label, int have, int of) => TextSpan(children: [
+          TextSpan(text: label, style: small),
+          TextSpan(text: ' ${math.min(have, of)}/$of', style: tvText(13.5, have >= of ? p.text : p.lime, w7, 1.2)),
         ]);
 
     return Padding(
@@ -428,35 +540,39 @@ class _DraftHeaderState extends State<_DraftHeader> {
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 7, 12, 4),
-              child: row(const SizedBox(), tvFit(Text('You', style: small)), tvFit(Text('System', style: small))),
-            ),
-            Container(height: 1, color: p.line),
             SizedBox(
-              height: _rowH * _rows,
-              child: Scrollbar(
-                controller: _scroll,
-                thumbVisibility: true,
-                child: ListView.builder(
-                  controller: _scroll,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  itemExtent: _rowH,
-                  itemCount: 11,
-                  itemBuilder: (_, i) => row(Text('${i + 1}', style: small), cell(0, i), cell(1, i)),
-                ),
+              height: _rowH * 2 + 8,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 0, 4),
+                    child: Column(children: [side(0), side(1)]),
+                  ),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    child: _news == null ? const SizedBox.shrink() : KeyedSubtree(key: ValueKey(_news), child: _pickNews(_news!)),
+                  ),
+                ],
               ),
             ),
             Container(height: 1, color: p.line),
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
+              padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
               child: Row(
                 children: [
-                  _Rule('Picked', xi.length, 11, flex: 5),
-                  const SizedBox(width: 5),
-                  _Rule('Bowlers', xi.where(w.canBowl).length, 5),
-                  const SizedBox(width: 5),
-                  _Rule('Keeper', xi.where(w.isKeeper).length, 1),
+                  if (!done)
+                    tvFit(Text(g.draftWait ? 'Picking…' : 'Your pick', style: tvText(14, p.lime, w7, 1.2))),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: tvFit(
+                        Text.rich(TextSpan(children: [
+                          need('Bowlers', bowlers, 5),
+                          const TextSpan(text: '   '),
+                          need('Keeper', keepers, 1),
+                        ])),
+                        Alignment.centerRight),
+                  ),
                 ],
               ),
             ),

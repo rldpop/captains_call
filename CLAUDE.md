@@ -86,9 +86,15 @@ offers *Captain's Draft* first, then *Purse* (`quickDraft`, true at launch; `dra
   and his card says *Need a bowler*, *Need a keeper* or *Bowler or WK* (`draftNeed` in `lib/engine.dart`).
 - **The System** takes one of the best left by price, with a little luck, within at most 5 bowlers, 2 all-rounders, 6
   batters and 2 keepers (`draftPick`).
-- **The screen** (`_DraftHeader` in `lib/squad_screen.dart`, version A): in the purse's place, both teams side by side, a row
-  for each round, in a table of one height (4 rounds, 3 on short phones) that scrolls and follows the draft. The filters, the
-  cards and the XI bar are those of every mode. *Auto-fill* finishes the draft for both sides, and asks first.
+- **The screen** (`_DraftHeader` in `lib/squad_screen.dart`, name chips C, picked 2026-12-21 over the table of rounds): in
+  the purse's place, a row for each side, *You 6* and *System 6*, with its picks as name chips (role icon and short name, a tap
+  opens the record) in pick order. The row scrolls sideways and follows the newest pick, which is outlined in lime, so the
+  header keeps one height. Under them is *Your pick* or *Picking…*, with *Bowlers 1/5* and *Keeper 0/1* (lime until met).
+  The filters, the cards and the XI bar are those of every mode. *Auto-fill* finishes the draft for both sides, and asks first.
+- **The System's pick** (design B, 2026-12-21): for 1.5 seconds (`draftNewsMs`) it covers the two rows: *SYSTEM'S PICK ·
+  ROUND 3*, the short name, and his specialist phase with its key figure (*Middle-overs · Eco 7.0*, *Powerplay · SR 193*),
+  or else his role with his overall figure (`_pickNews`). The user's next pick takes it away at once; Auto-fill and reduced
+  animations show none.
 
 ## Daily Challenge (the tournament)
 
@@ -459,7 +465,10 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
     newest ball and move as the next one comes (`strikerShown`), so a single never looks like the other batter's. The bowler has a table like it: his overs, runs and wickets (*3*, *12*, *3*), lined up
     under the batters' R, B and 4s, and a small ball after his name, without Eco or SR. A tap on a row opens the player's record, the only place here with the T20I
     figures of those three. When bowling, a row under him says *1 over left* and has *Change bowler*.
-  - **Panel** (`PlayPanel`): one height in every view, so the cards above never move. At its top is the **over strip**
+  - **Panel** (`PlayPanel`): one height in every view, so the cards above never move; only while an over is bowled
+    (`g.midOver`, not in autoplay) the bowling table is hidden and the panel grows up into its room (`extra`, built
+    2026-12-21, B), with bigger balls and, under the band, one score line: *116/3  12.3 ov* and, in a chase, *44 needed
+    from 55*, the two figures in lime; no run rate (`_scoreLine`). At its top is the **over strip**
     (`_OverStrip`), the only place that shows a ball: never add a second one, as it splits the player's focus. Between
     overs it has the last over's balls on one row, under its runs and the plan the other side used (*Last over 14
     RUNS*, *They bowled ATTACK*), in a band of your side's colour. While an over runs, the other side's plan shows there from the first ball (*They bowl
@@ -473,7 +482,7 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
     it runs, *Skip to the end of the over*; online, who you are waiting for; in autoplay, *Stop autoplay* (the big ball
     shows only for a wicket). The online clock runs in the heading over the plans, with a thin bar under it, and covers
     nothing. A tap just after the view changes is ignored, so that a double tap can't press the next button.
-  - **Bowling table** (`BowlingTable`): in the room left under the players, the bowlers of the side in the field, named as
+  - **Bowling table** (`BowlingTable`): between overs, in the room left under the players, the bowlers of the side in the field, named as
     in the tables above (*J Bumrah*): today's figures as on a scorecard, overs-runs-wickets (*3-22-1*, *1.3-9-0* mid-over, `bowlFigures`), or for one yet to bowl
     the phase to come that suits him best (`bestPhase`): *Bowl now* (*Best now* for theirs) in your side's colour, or
     *Mid* or *Death* in grey (picked 2026-12-18). Then the economy in this phase and those to come, all in
@@ -525,8 +534,23 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
 - Milestones have no popup (picked 2026-12-18): they show in the panel, in place of the ball's own words. *FOUR* shows
   first, then *FIFTY*, *HUNDRED* or *150* in lime with the batter's score and his fours and sixes, or *50 STAND* (100, 150
   and so on) with what each batter made of it, *V Kohli 29 (17)*, over the stand's runs, balls and extras. The over waits
-  1.2 seconds for it (`newsMs`, `BallNews` in `lib/controller.dart`, `standShares` in `lib/match_model.dart`). If one ball
+  1.2 seconds for it (`newsMs`, `BallNews` in `lib/commentary.dart`, `standShares` in `lib/match_model.dart`). If one ball
   brings both, the batter's shows. None in autoplay or after Skip.
+- Commentary (built 2026-12-21) shows the same way, and the over waits 1.5 seconds for it (`commentMs`). Code:
+  `ballNews` in `lib/commentary.dart`; one per ball, in this order:
+  - a batter's 50 or 100;
+  - in a chase, *SCORES LEVEL* (*1 to win off 5 balls*) on the ball that levels them, *50 NEEDED OFF 30* and
+    *16 NEEDED OFF 12* (*Required rate 10.00*), *LAST OVER* (*9 to win off 6*) and *LAST BALL* (*4 to win, 3 to tie*);
+  - three or more boundaries in a row off the balls a batter faces: *KOHLI ON FIRE*, with the shots (*4, 4, 6*); six
+    sixes are *SIX SIXES*. Wides between don't break the run, and it carries over the end of an over;
+  - *FAST 30*: past 30 in under 15 balls;
+  - two boundaries in a row: *2 IN A ROW*;
+  - a 50 stand;
+  - in a chase with 12 balls or more left, the required rate going past 10, 12, 15 or 18: *ASKING RATE 12*, *Need 70 off
+    35*, each once an innings.
+  After a wicket it only changes the line under the dismissal, in place of *Stand of 12 ends*: *J Bumrah on a hat-trick*,
+  *HAT-TRICK* in place of *OUT* (his own wickets on his own legal balls in a row, across his overs; run outs don't count),
+  or for a wicket within 20 runs of the one before, *2 wickets for 12 runs* (*Collapse: 3 wickets for 15 runs*).
 - On the team sheets, players show an initials avatar in team colours and a country flag.
 - The scorecard, the innings break, the result and the captain's report have the match screen's look (picked 2026-12-18): a
   title bar, plain cards with thin lines, one large score (`tvScore`), short names (`ShortNames`, with the plain `StatTable`,
@@ -538,9 +562,9 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
 - The result card has a bar, green for *Match won* and grey for *Match lost* or *Match tied* (red is for wickets), both
   totals, and the result once, in lime for a win. The panel names a player of the match and up to 3 key moments (the biggest
   over, the turning wicket, then the winning hit or the best spell), throws confetti when the player wins, and shares a score
-  card image. Player of the match uses impact points against the match run rate R: runs + 0.5 × (runs − balls ×
-  R/6) + 5 for a 50 (10 for a 100), plus 20 a wicket (+5 for a top-4 batter) + (balls × R/6 − runs
-  conceded). It goes to the winners' best unless a loser has 1.5 times the points. Code:
+  card image. Player of the match uses impact points against the match run rate R: runs + (runs − balls × R/6) +
+  5 for a 50 (10 for a 100), plus 25 a wicket of a batter, all-rounder or keeper and 10 of a bowler (`isTail`), plus
+  10 × (R − economy) after 2 overs or more (balls × R/6 − runs conceded after fewer; changed 2026-12-21). It goes to the winners' best unless a loser has 1.5 times the points. Code:
   `lib/match_awards.dart`.
 - After an online match that paid, a *Club purse* card under the result shows the amount dropping into the purse while the
   balance counts up (`PurseCredit` in `lib/result_widgets.dart`). The app adds it to its own copy of the balance at once
@@ -562,6 +586,8 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
     `minAvg`), the same in every era. *Slow start* and *Weak finish* show only when the side scored under the usual
     in that phase, in runs and with the wickets counted, and had no such player (for the powerplay, in the top 3).
     A chase that got there has no weak finish. The PP and FIN chips in team selection use another rule (`phaseTags`).
+  - *Smart bowling change* is only for a bowler brought on as a change; one whose first over in that phase was over 1
+    or 2 gets *Right pick to open the bowling*. The full report lists only the groups with a call in them.
   - A bowler who bowled at least half his overs in his best phase isn't blamed for the rest going elsewhere (the
     quota and the no-two-in-a-row rule force that). Each player appears in at most one right call and one wrong
     call, the biggest. It is worked out on the phone and stored nowhere. Code: `lib/captain_report.dart`,

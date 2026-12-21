@@ -7,8 +7,9 @@ import 'match_model.dart';
 ///
 /// Player of the match: impact points, measured against how easy runs were in this match. With the match
 /// run rate R (all runs over all overs, both innings):
-///   batting  = runs + 0.5 × (runs − balls × R/6) + 5 for a fifty (10 for a hundred)
-///   bowling  = 20 per wicket (+5 more for one of the top 4 in the order) + (balls × R/6 − runs conceded)
+///   batting  = runs + (runs − balls × R/6) + 5 for a fifty (10 for a hundred)
+///   bowling  = 25 per wicket of a batter, all-rounder or keeper, 10 per wicket of a bowler, plus for economy
+///              10 × (R − economy) after at least 2 overs, or (balls × R/6 − runs conceded) after fewer
 /// An all-rounder adds both. The award goes to the winning side's best, unless a loser has at least 1.5
 /// times as many points; after a tie both sides are considered.
 class MatchAwards {
@@ -19,18 +20,19 @@ class MatchAwards {
   final int? winner;
   const MatchAwards(this.potm, this.moments, this.winner);
 
-  /// Null when the match didn't finish two innings (a forfeit online).
-  static MatchAwards? of(MatchState m) {
+  /// Null when the match didn't finish two innings (a forfeit online). [isTail] says whether a batter is a
+  /// bowler, whose wicket is worth less; without it every wicket counts as a batter's.
+  static MatchAwards? of(MatchState m, {bool Function(String name)? isTail}) {
     if (m.finished.length < 2) return null;
     final a = m.finished[0], b = m.finished[1];
     final firstIdx = m.firstBat, secondIdx = 1 - m.firstBat;
     final int? winner = b.runs > a.runs ? secondIdx : (b.runs < a.runs ? firstIdx : null);
     final balls = a.legal + b.legal;
     final rate = balls == 0 ? 0.0 : (a.runs + b.runs) / (balls / 6);
-    return MatchAwards(_potm(m, rate, winner), _moments(m, winner), winner);
+    return MatchAwards(_potm(m, rate, winner, isTail ?? (_) => false), _moments(m, winner), winner);
   }
 
-  static Potm? _potm(MatchState m, double rate, int? winner) {
+  static Potm? _potm(MatchState m, double rate, int? winner, bool Function(String) isTail) {
     final perBall = rate / 6;
     // Kept by side as well as name: online, the same cricketer can be in both teams, and both phones must agree.
     final cands = <(int, String), Potm>{};
@@ -42,14 +44,14 @@ class MatchAwards {
         final st = e.value;
         if (st.balls == 0 && st.runs == 0) continue;
         final c = cand(batTeam, e.key)..bat = st;
-        c.batPts = st.runs + 0.5 * (st.runs - st.balls * perBall) + (st.runs >= 100 ? 10 : (st.runs >= 50 ? 5 : 0));
+        c.batPts = st.runs + (st.runs - st.balls * perBall) + (st.runs >= 100 ? 10 : (st.runs >= 50 ? 5 : 0));
       }
-      final top4 = s.used.take(4).toSet();
-      final topWkts = <String, int>{};
+      // a batter's wicket is worth more than a tail-ender's; run outs aren't the bowler's
+      final wktPts = <String, double>{};
       for (final o in s.overHistory) {
         for (final ev in o.events) {
-          if (ev.wicket && !ev.how.startsWith('run out') && top4.contains(ev.batter)) {
-            topWkts[o.bowler] = (topWkts[o.bowler] ?? 0) + 1;
+          if (ev.wicket && !ev.how.startsWith('run out')) {
+            wktPts[o.bowler] = (wktPts[o.bowler] ?? 0) + (isTail(ev.batter) ? 10 : 25);
           }
         }
       }
@@ -57,7 +59,9 @@ class MatchAwards {
         final st = e.value;
         if (st.balls == 0) continue;
         final c = cand(1 - batTeam, e.key)..bowl = st;
-        c.bowlPts = 20.0 * st.wickets + 5.0 * (topWkts[e.key] ?? 0) + (st.balls * perBall - st.runs);
+        // economy: 10 points for each run an over under the match rate, once he has bowled 2 overs
+        final eco = st.balls >= 12 ? 10 * (rate - st.runs / (st.balls / 6)) : st.balls * perBall - st.runs;
+        c.bowlPts = (wktPts[e.key] ?? 0) + eco;
       }
     }
     if (cands.isEmpty) return null;

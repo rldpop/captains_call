@@ -208,8 +208,14 @@ void main() {
       startOver(g);
       g.notifyListeners();
       await tester.pump();
+      await tester.pump();
       expect(said('Skip to the end of the over'), findsOneWidget);
-      expect(places(), before);
+      final now = places();
+      expect(now.take(2), before.take(2), reason: 'the cards above stay');
+      expect(now[2].bottom, before[2].bottom);
+      expect(now[2].top, lessThan(before[2].top), reason: 'the panel takes the room of the bowling table');
+      expect(now[2].top, greaterThanOrEqualTo(now[1].bottom));
+      expect(find.byType(BowlingTable), findsNothing);
       await leave(tester, g);
     }
   });
@@ -313,18 +319,32 @@ void main() {
 
     testWidgets('a fifty, a partnership and a wicket', (tester) async {
       for (final size in [const Size(360, 740), const Size(412, 936)]) {
-        for (final what in ['fifty', 'stand', 'wicket']) {
+        for (final what in ['fifty', 'stand', 'wicket', 'collapse', 'fire']) {
           final g = stand();
           final s = g.match!.inn, a = s.striker, b = s.non;
           await show(tester, g, size: size);
           startOver(g);
-          final e = what == 'wicket'
+          if (what == 'fire') {
+            // two fours before this one
+            for (var i = 0; i < 2; i++) {
+              g.match!.pending!.events.add(ball('four', '4', 4, b));
+              s.legal++;
+              s.runs += 4;
+              s.batStats[b]!
+                ..runs += 4
+                ..balls += 1
+                ..fours += 1;
+            }
+          }
+          final out = what == 'wicket' || what == 'collapse';
+          final e = out
               ? BallEvent(
                   outcome: 'wicket', desc: 'W', runs: 0, legal: true, wicket: true, batter: a, freeHit: false, how: 'c Root b Archer')
               : ball('four', '4', 4, what == 'fifty' ? a : b);
           g.match!.pending!.events.add(e);
           s.legal++;
-          if (what == 'wicket') {
+          if (out) {
+            if (what == 'collapse') s.fow.last = '95-3 (${s.used[2]}, 11.1 ov)';
             s.wickets++;
             s.fow.add('104-4 ($a, 12.1 ov)');
           } else {
@@ -335,22 +355,31 @@ void main() {
               ..balls += 1
               ..fours += 1;
           }
+          g.notifyListeners();
+          await tester.pump();
+          await tester.pump();
           final places = tester.getRect(find.byType(PlayPanel));
           g.showBall(e, g.match!.pending!);
           g.notifyListeners();
           await tester.pump();
-          if (what == 'wicket') {
+          if (out) {
             expect(find.text('OUT'), findsOneWidget);
             expect(find.text('$a 47 (31)'), findsOneWidget);
-            expect(find.text('c Root b Archer  ·  Stand of 45 ends'), findsOneWidget);
+            expect(find.text(what == 'wicket' ? 'c Root b Archer  ·  Stand of 45 ends' : 'c Root b Archer  ·  2 wickets for 9 runs'),
+                findsOneWidget);
             await tester.pump(Duration(milliseconds: g.ballMs));
             expect(find.text('OUT'), findsOneWidget);
           } else {
             expect(find.text('FOUR'), findsOneWidget, reason: 'the ball itself comes first');
-            expect(g.pauseAfter, g.ballMs + GameController.newsMs, reason: 'the over waits for the news');
+            expect(g.pauseAfter, g.ballMs + (what == 'fire' ? GameController.commentMs : GameController.newsMs),
+                reason: 'the over waits for the news');
             await tester.pump(Duration(milliseconds: g.ballMs));
             expect(find.text('FOUR'), findsNothing);
-            if (what == 'fifty') {
+            if (what == 'fire') {
+              expect(find.text('${splitName(b).$2.toUpperCase()} ON FIRE'), findsOneWidget);
+              expect(find.text('$b  4, 4, 4'), findsOneWidget);
+              expect(find.text('3 boundaries in a row, 12 runs'), findsOneWidget);
+            } else if (what == 'fifty') {
               expect(find.text('FIFTY'), findsOneWidget);
               expect(find.text('$a 51 (32)'), findsOneWidget);
               expect(find.text('6 fours, 1 six'), findsOneWidget);
@@ -579,8 +608,7 @@ void main() {
       startOver(g);
       g.notifyListeners();
       await tester.pump();
-      await tester.tap(bowlerRow(pick));
-      await tester.pump(const Duration(milliseconds: 400));
+      expect(bowlerRow(pick), findsNothing, reason: 'the table is hidden while the over is bowled');
       expect(g.selBowler, before, reason: 'he finishes his over');
       expect(said('Tap to bowl'), findsNothing);
       await leave(tester, g);

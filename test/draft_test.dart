@@ -62,6 +62,7 @@ void main() {
     ));
     await tester.pump(const Duration(milliseconds: 600));
     if (_shots.isEmpty || shot.isEmpty) return;
+    await tester.pump(const Duration(milliseconds: 300)); // an outline's change of colour starts on the frame above
     await tester.runAsync(() async {
       final image = await (key.currentContext!.findRenderObject() as RenderRepaintBoundary).toImage(pixelRatio: 2);
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
@@ -196,12 +197,31 @@ void main() {
     expect(find.text('Picking…'), findsOneWidget);
     await tester.pump(turn);
     expect(find.text('Round 2 of 11'), findsOneWidget);
+    // the System's pick covers the table for a moment, then the table is back
+    final theirs = g.selected[1].single;
+    expect(find.textContaining('SYSTEM’S PICK · ROUND 1'), findsOneWidget);
+    expect(find.text(tvShortName(theirs)).hitTestable(), findsOneWidget);
+    await show(tester, g, shot: 'draft_system_pick');
+    await tester.pump(const Duration(milliseconds: draftNewsMs));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('SYSTEM’S PICK'), findsNothing);
+    expect(find.text('Your pick').hitTestable(), findsOneWidget);
+    // picking again takes it away at once
+    g.togglePlayer(g.filteredPool().firstWhere((n) => !w.canBowl(n) && !w.isKeeper(n)));
+    await tester.pump(turn);
+    expect(find.textContaining('SYSTEM’S PICK · ROUND 2'), findsOneWidget);
+    g.togglePlayer(g.filteredPool().firstWhere((n) => !w.canBowl(n) && !w.isKeeper(n)));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('SYSTEM’S PICK'), findsNothing);
+    await tester.pump(turn);
     final top = tester.getTopLeft(find.text('Best first'));
 
     while (g.selected[0].length < 6) {
       g.togglePlayer(g.filteredPool().firstWhere((n) => !w.canBowl(n) && !w.isKeeper(n)));
       await tester.pump(turn);
     }
+    await tester.pump(const Duration(milliseconds: draftNewsMs));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('Best first')), top, reason: 'the table keeps its height');
     expect(find.text('Your pick').hitTestable(), findsOneWidget, reason: 'it follows the draft');

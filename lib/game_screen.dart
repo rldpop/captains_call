@@ -57,7 +57,7 @@ class GameScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final g = GameScope.of(context);
     final m = g.match!;
-    final awards = m.done ? MatchAwards.of(m) : null;
+    final awards = m.done ? MatchAwards.of(m, isTail: g.world.isTail) : null;
     // Back asks before leaving a match in play; after the result it goes straight home.
     return PopScope(
       canPop: false,
@@ -121,8 +121,12 @@ class _MatchInPlayState extends State<_MatchInPlay> {
   bool _fiveCards = false;
   double _room = 0; // the height left under the players, for the bowling table
 
+  /// While an over is bowled the bowling table is hidden and the panel takes its room. [_room] is measured only while it
+  /// shows, as the panel growing makes the view smaller.
+  bool _hidden = false;
+
   void _measure(double view) {
-    if (!mounted) return;
+    if (!mounted || _hidden) return;
     final box = _cards.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
     final room = view - box.size.height - _foot;
@@ -136,6 +140,7 @@ class _MatchInPlayState extends State<_MatchInPlay> {
     final g = widget.g;
     // Shield tail may come and go at a wicket: the sizes change only once the over is done
     if (!g.midOver) _fiveCards = !g.userBowling && g.shieldUseful;
+    _hidden = g.midOver && !g.autoOn;
     // the cards' heights grow with the phone's text size up to 1.3, and so does the text in them
     return MediaQuery.withClampedTextScaling(
         maxScaleFactor: 1.3,
@@ -166,7 +171,7 @@ class _MatchInPlayState extends State<_MatchInPlay> {
                             PlayersCard(g, size, onChangeBowler: () => _pickBowler(context, g)),
                           ],
                         ),
-                        BowlingTable(g, size, room: _room),
+                        if (!_hidden) BowlingTable(g, size, room: _room),
                       ],
                     ),
                   ),
@@ -175,7 +180,7 @@ class _MatchInPlayState extends State<_MatchInPlay> {
               );
             }),
           ),
-          PlayPanel(g, size, fiveCards: _fiveCards),
+          PlayPanel(g, size, fiveCards: _fiveCards, extra: _hidden ? math.max(0.0, _room) : 0),
         ],
       );
     }));

@@ -464,11 +464,13 @@ void main() {
       final bat = potm.bat;
       if (bat != null) {
         final ms = bat.runs >= 100 ? 10 : (bat.runs >= 50 ? 5 : 0);
-        expect(potm.batPts, closeTo(bat.runs + 0.5 * (bat.runs - bat.balls * perBall) + ms, 1e-9));
+        expect(potm.batPts, closeTo(bat.runs + (bat.runs - bat.balls * perBall) + ms, 1e-9));
       }
       final bowl = potm.bowl;
       if (bowl != null) {
-        expect(potm.bowlPts, greaterThanOrEqualTo(20.0 * bowl.wickets + bowl.balls * perBall - bowl.runs - 1e-9));
+        final eco = bowl.balls >= 12 ? 10 * (perBall * 6 - bowl.runs / (bowl.balls / 6)) : bowl.balls * perBall - bowl.runs;
+        // 10 to 25 a wicket (run outs aren't the bowler's)
+        expect(potm.bowlPts, inInclusiveRange(10.0 * bowl.wickets + eco - 1e-9, 25.0 * bowl.wickets + eco + 1e-9));
       }
       expect(aw.moments.length, inInclusiveRange(1, 3));
 

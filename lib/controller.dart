@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 import 'club.dart';
+import 'commentary.dart';
 import 'settings.dart';
 import 'sounds.dart';
 import 'engine.dart';
@@ -12,6 +13,8 @@ import 'match_awards.dart';
 import 'match_model.dart';
 import 'models.dart';
 import 'tournament.dart';
+
+export 'commentary.dart' show BallNews;
 import 'services/backend.dart';
 import 'stadiums.dart';
 import 'team_names.dart';
@@ -30,23 +33,6 @@ const bowlPlans = {
   'yorker': 'Yorkers',
   'contain': 'Contain runs',
 };
-
-/// What a ball brought besides its runs: a batter's 50, 100, 150… or a partnership's. It takes the place of the ball's
-/// own words in the panel (_OverStrip in play_widgets.dart) for as long as [ball] is the newest one.
-class BallNews {
-  final BallEvent ball;
-
-  /// "FIFTY" or "50 STAND".
-  final String title;
-  final String note;
-
-  /// The batter and his score, for a batter's milestone.
-  final String who;
-
-  /// What each batter at the crease made of a partnership.
-  final Map<String, StandShare> shares;
-  const BallNews(this.ball, this.title, {this.who = '', this.note = '', this.shares = const {}});
-}
 
 class AiChoice {
   final String? bowler;
@@ -218,52 +204,32 @@ class GameController extends ChangeNotifier {
   BallNews? news;
   Timer? _newsT;
 
-  /// Call for every ball once its runs are on the score, with the balls of its over so far. The ball's own words show
-  /// first, for one ball gap; then the news takes their place, and the over waits for it ([pauseAfter]).
-  void _checkNews(BallEvent e, Iterable<BallEvent> over) {
+  /// The asking-rate marks already shown, by innings (1 or 2).
+  final Map<int, Set<int>> _ratesShown = {};
+
+  /// Call for every ball once its runs are on the score, with the balls of its over so far and its bowler. A wicket's
+  /// news shows with it; any other ball's own words show first, for one ball gap, then the news takes their place,
+  /// and the over waits for it ([pauseAfter]).
+  void _checkNews(BallEvent e, List<BallEvent> over, String bowler) {
     if (autoOn || _skip) return;
-    final s = match?.inn;
-    final n = s == null ? null : _newsOf(e, s, over);
+    final m = match;
+    if (m == null) return;
+    final s = m.inn, shown = _ratesShown.putIfAbsent(s.num, () => {});
+    final n = ballNews(e, s, over, bowler: bowler, maxBalls: m.maxOvers * 6, ratesShown: shown);
     if (n == null) return;
-    _holdMs = newsMs;
+    if (n.rate > 0) shown.addAll([for (final r in rateMarks) if (r <= n.rate) r]);
     _newsT?.cancel();
+    if (e.wicket) {
+      news = n; // it changes only the words under the dismissal, and the wicket has its own pause
+      return;
+    }
+    _holdMs = n.mark > 0 ? newsMs : commentMs;
     _newsT = Timer(Duration(milliseconds: ballMs), () {
-      news = n.$1;
-      Sounds.instance.play(n.$2 >= 100 ? Sfx.century : Sfx.fifty);
+      news = n;
+      if (n.mark > 0) Sounds.instance.play(n.mark >= 100 ? Sfx.century : Sfx.fifty);
       if (AppSettings.instance.vibrate) HapticFeedback.lightImpact();
       notifyListeners();
     });
-  }
-
-  /// The milestone that [e] reached, and its mark. A batter's goes before his partnership's.
-  static (BallNews, int)? _newsOf(BallEvent e, Innings s, Iterable<BallEvent> over) {
-    if (e.wicket || e.runs <= 0) return null;
-    int? passed(int runs) => runs ~/ 50 > (runs - e.runs) ~/ 50 ? runs ~/ 50 * 50 : null;
-    String count(int n, String one, String many) => '$n ${n == 1 ? one : many}';
-
-    final bx = s.batStats[e.batter];
-    final mark = e.legal && bx != null ? passed(bx.runs) : null;
-    if (mark != null) {
-      return (
-        BallNews(e, switch (mark) { 50 => 'FIFTY', 100 => 'HUNDRED', _ => '$mark' },
-            who: '${e.batter} ${bx!.runs} (${bx.balls})',
-            note: [
-              if (bx.fours > 0) count(bx.fours, 'four', 'fours'),
-              if (bx.sixes > 0) count(bx.sixes, 'six', 'sixes'),
-            ].join(', ')),
-        mark,
-      );
-    }
-    final (runs, balls) = partnership(s);
-    final stand = passed(runs);
-    if (stand == null) return null;
-    final (shares, extras) = standShares(s, over);
-    return (
-      BallNews(e, '$stand STAND',
-          shares: shares,
-          note: '$runs runs off $balls balls${extras == 0 ? '' : ', ${count(extras, 'extra', 'extras')}'}'),
-      stand,
-    );
   }
 
   void _resetNews() {
@@ -869,7 +835,7 @@ class GameController extends ChangeNotifier {
     final data = {
       'stage': c.stage, 'batFirst': m.firstBat == 0, 'mine': inns(mine), 'theirs': inns(theirs),
       // kept with the result so the tournament page can show the match again
-      'summary': MatchSummary.of(m, MatchAwards.of(m)).toJson(),
+      'summary': MatchSummary.of(m, MatchAwards.of(m, isTail: world.isTail)).toJson(),
     };
     _tourPlaying = false;
     _tourUnsent = data;
@@ -959,6 +925,7 @@ class GameController extends ChangeNotifier {
     _dropTeamSheet();
     _seenTimeoutAt = -1;
     _resetNews();
+    _ratesShown.clear();
     matchId = id;
     mySide = side;
     _endDraft();
@@ -1520,7 +1487,7 @@ class GameController extends ChangeNotifier {
       final e = all[i];
       final m = match;
       if (m != null) _replayBall(m, bowler, e);
-      _checkNews(e, all.take(i + 1));
+      _checkNews(e, all.take(i + 1).toList(), bowler);
       shownBalls = all.take(i + 1).toList();
       _flashFor(e);
       _n();
@@ -1608,9 +1575,12 @@ class GameController extends ChangeNotifier {
 
   /// How long a milestone stays in the panel, during which no ball is bowled.
   static const newsMs = 1200;
-  int _holdMs = 0; // extra pause after this ball, set when it brings a milestone
 
-  /// The pause after a ball that is not a wicket: one ball gap, plus [newsMs] if it brings a milestone.
+  /// How long other news stays: a run of boundaries, the chase's equation, the asking rate. It has more to read.
+  static const commentMs = 1500;
+  int _holdMs = 0; // extra pause after this ball, set when it brings news
+
+  /// The pause after a ball that is not a wicket: one ball gap, plus [newsMs] or [commentMs] if it brings news.
   int get pauseAfter {
     final h = _holdMs;
     _holdMs = 0;
@@ -2216,6 +2186,7 @@ class GameController extends ChangeNotifier {
     final teams = [myTeam, aiName];
     final v = world.venues[groundIdx.clamp(0, world.venues.length - 1)];
     _resetNews();
+    _ratesShown.clear();
     inningsBreak = null;
     _resultPlayed = false;
     Sounds.instance.preload();
@@ -2748,7 +2719,7 @@ class GameController extends ChangeNotifier {
 
   void showBall(BallEvent e, OverCtx ctx) {
     shownBalls = List.of(ctx.events);
-    _checkNews(e, ctx.events);
+    _checkNews(e, ctx.events, ctx.bowler);
     _flashFor(e);
   }
 

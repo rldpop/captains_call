@@ -549,8 +549,10 @@ class _Builder {
         final runs = sum(l, (o) => o.o.runs);
         final tag = '${oversList(l)} · ${inn.name}';
         if (ph == best && val >= CaptainReport._minImpact && eco(b, ph) <= w.poolEco(ph) - .3) {
+          // one who bowled over 1 or 2 opened the bowling: he wasn't brought on as a change
+          final opened = l.first.o.over <= 2;
           add(true, VerdictCat.phase,
-              'Smart bowling change: $b (economy ${f1(eco(b, ph))} in ${_thePhase[ph]}), ${spell(runs, bowlerWk(l), l.length)}.',
+              '${opened ? 'Right pick to open the bowling' : 'Smart bowling change'}: $b (economy ${f1(eco(b, ph))} in ${_thePhase[ph]}), ${spell(runs, bowlerWk(l), l.length)}.',
               tag, val, [b]);
         } else if (ph != best && !usedBest && eco(b, ph) >= eco(b, best) + 1.2 && val <= -CaptainReport._minImpact) {
           add(false, VerdictCat.phase,

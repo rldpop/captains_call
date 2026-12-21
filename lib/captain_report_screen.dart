@@ -154,7 +154,7 @@ class CaptainReportScreen extends StatelessWidget {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
                   children: [
-                    // the groups with something to say first; the others are a line each
+                    // only the groups with something to say
                     for (final c in VerdictCat.values)
                       if (report.ofCat(c).isNotEmpty) ...[
                         ResultList(c.label, [
@@ -164,12 +164,6 @@ class CaptainReportScreen extends StatelessWidget {
                           ])
                             VerdictRow(v),
                         ]),
-                        gap,
-                      ],
-                    for (final c in VerdictCat.values)
-                      if (report.ofCat(c).isEmpty) ...[
-                        ResultList(c.label, const [],
-                            end: Text('Nothing stood out', style: tvText(13.5, p.muted, w5, 1.3))),
                         gap,
                       ],
                     Text(
