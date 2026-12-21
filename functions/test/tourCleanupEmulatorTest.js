@@ -7,7 +7,8 @@ const assert = require("assert");
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore } = require("firebase-admin/firestore");
 const { istDay } = require("../lib/cc/clubRules.js");
-const { TOUR_REV } = require("../lib/cc/tournamentRules.js");
+const T = require("../lib/cc/tournamentRules.js");
+const { TOUR_REV } = T;
 
 const PROJECT = "demo-captains";
 initializeApp({ projectId: PROJECT });
@@ -82,7 +83,9 @@ const exists = async (p) => (await db.doc(p).get()).exists;
   assert.ok(!(await exists(`tournaments/${today}/board/${a.uid}`)), "the old challenges' board is cleared");
   assert.strictEqual(remade.board.length, 0);
   assert.strictEqual(remade.state.stage, 0, "today's run starts again");
-  assert.strictEqual(remade.state.budgetL, 10000);
+  assert.strictEqual(remade.state.budgetL, T.PURSES_L[0]);
+  assert.strictEqual(remade.era, T.eraOfDay(today), "the day's era");
+  assert.ok(remade.challenges.every((ch) => ch.era === remade.era));
 
   console.log("TOUR CLEANUP TEST: all checks passed");
   process.exit(0);

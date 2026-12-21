@@ -34,8 +34,10 @@ final _topics = [
         'and so on until both teams have 11. A pick is final, and your last places are kept for the bowlers and the keeper '
         'you still need.',
     'Daily Challenge: three challenges a day, the same for every captain (sign in with Google). '
-        'Build an XI from the 2023–26 era’s players on a purse of ₹100 Cr, ₹120 Cr, then ₹140 Cr, '
-        'while the System’s XI costs up to ₹100 Cr, ₹130 Cr, then ₹150 Cr. '
+        'The era changes each day: on days of the month ending in 1, 4, 7 or 0 the players are from 2023–26, '
+        'on 2, 5 or 8 from 2016–22, and on 3, 6 or 9 from 2005–15. '
+        'Build an XI from that era’s players on a purse of ₹110 Cr, ₹120 Cr, then ₹130 Cr; '
+        'the System’s XI has the same purse. '
         'Each challenge opens only when you win the one before, and every captain meets the same System XIs. '
         'You get 3 tries at each challenge: a loss, a tie or leaving a match uses one and takes '
         '₹2 Cr off that challenge’s purse, and the third ends your run for the day. Players who play all three make the day’s '

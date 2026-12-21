@@ -16,7 +16,7 @@ import { istDay } from "./clubRules";
 import { rnd } from "./world";
 import { world } from "./dataset";
 import {
-  BOARD_SIZE, BoardEntry, Challenge, Inns, MAX_TRIES, TOUR_REV, TourState, boardEntry, makeChallenges, rollTour, tourRules, xiBlocker,
+  BOARD_SIZE, BoardEntry, Challenge, Inns, MAX_TRIES, TOUR_REV, eraOfDay, TourState, boardEntry, makeChallenges, rollTour, tourRules, xiBlocker,
   scoreBlocker, settle, leave, cleanSummary,
 } from "./tournamentRules";
 
@@ -81,11 +81,12 @@ async function challengesFor(day: string): Promise<Challenge[]> {
     if (current(s)) return { ch: s.data()!.challenges as Challenge[], made: false, replaced: false };
     let ch: Challenge[];
     try {
-      ch = makeChallenges(tourRules(world()), rnd);
+      const era = eraOfDay(day);
+      ch = makeChallenges(tourRules(world(), era), rnd, era);
     } catch (e) {
       throw new HttpsError("failed-precondition", e instanceof Error ? e.message : String(e));
     }
-    tx.set(dayRef(day), { day, rev: TOUR_REV, challenges: ch, createdAt: FieldValue.serverTimestamp() });
+    tx.set(dayRef(day), { day, rev: TOUR_REV, era: eraOfDay(day), challenges: ch, createdAt: FieldValue.serverTimestamp() });
     return { ch, made: true, replaced: s.exists };
   });
   if (replaced) {
@@ -122,8 +123,12 @@ async function withTour(req: CallableRequest, f: (st: TourState, ch: Challenge[]
     return { err, state: st };
   });
   if (err) throw new HttpsError("failed-precondition", err);
-  return { day, challenges, state, maxTries: MAX_TRIES, board: await topBoard(day, uid) };
+  return { day, era: eraOf(challenges, day), challenges, state, maxTries: MAX_TRIES, board: await topBoard(day, uid) };
 }
+
+/** The era the day's challenges were made from: saved with them, else the day's. */
+const eraOf = (ch: Challenge[], day: string): number =>
+  (typeof ch[0]?.era === "number" ? ch[0].era : eraOfDay(day));
 
 const int = (v: unknown) => (typeof v === "number" ? v : NaN);
 const inns = (v: unknown): Inns => {
@@ -149,7 +154,8 @@ export const tourStart = onCall(OPTS, async (req) => {
     if (st.status === "out") return "You have used all your tries. Your tournament is over for today. Come back tomorrow!";
     if (st.status === "champion") return "You have won all of today’s challenges. Come back tomorrow!";
     if (stage !== st.stage) return "That challenge is not open. Reload the tournament.";
-    const why = xiBlocker(tourRules(world()), xi, st.budgetL, ch[st.stage]);
+    const era = eraOf(ch, istDay());
+    const why = xiBlocker(tourRules(world(), era), xi, st.budgetL, ch[st.stage]);
     if (why) return why;
     st.status = "playing";
     st.xi = xi;

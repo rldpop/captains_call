@@ -1,55 +1,137 @@
 // Tournament vs System rules, server side. Pure (no Firebase) so they can be tested with plain node.
 //
 // Each India day the server makes three challenges, the same for everyone: a stadium and a System XI picked
-// from the 2023–26 era's players at their tournament prices, within ₹100 Cr, ₹130 Cr and ₹150 Cr. The tournament
+// from the day's era (eraOfDay) at its tournament prices, within ₹110 Cr, ₹120 Cr and ₹130 Cr. The tournament
 // prices (functions/tournament_prices.json, from buildTournamentPrices.js) are worked out from the stats the
-// way Play vs System prices an era (₹3.5–20 Cr, median ₹9.5 Cr), not the club card prices, so the purses
-// go as far as they do there. The player's purse is fixed for each challenge: ₹100 Cr, ₹120 Cr, then ₹140 Cr.
+// way Play vs System prices an era, so the purses go as far as they do there. The player's purse is the
+// System's for each challenge: ₹110 Cr, ₹120 Cr, then ₹130 Cr.
 // A loss, a tie or a match left unfinished uses one of the challenge's MAX_TRIES tries and takes ₹2 Cr off the
 // purse for the retry; the third ends the player's run for the day. The next challenge starts on its full
 // purse. The purse is tournament money only: it never reaches the club wallet.
 import * as fs from "fs";
 import * as path from "path";
 import { ClubRules, Prices } from "./clubRules";
-import { World } from "./world";
+import { World, loadDataset } from "./world";
 
 export const STAGES = 3;
 export const TOUR_OVERS = 20;
-export const PURSES_L = [10_000, 12_000, 14_000]; // the player's purse for each challenge, in lakhs
+export const PURSES_L = [11_000, 12_000, 13_000]; // the player's purse for each challenge, in lakhs
 export const LOSS_CUT_L = 200; // ₹2 Cr off the challenge's purse for each try lost there
-export const SYSTEM_BUDGETS_L = [10_000, 13_000, 15_000];
+export const SYSTEM_BUDGETS_L = PURSES_L; // the System's XI costs up to the player's full purse
 /**
  * The player data the challenges and runs belong to. A day's challenges or a player's run saved under another
  * value (or none) is replaced, so changing this restarts the day's tournament for everyone. "2023-26": the
- * pool became the 2023–26 era only (2026-12-13).
+ * pool became the 2023–26 era only (2026-12-13). "eras": the era changes by day, purses ₹110–130 Cr (2026-12-21).
  */
-export const TOUR_REV = "2023-26";
+export const TOUR_REV = "eras";
 export const MAX_TRIES = 3; // tries at each challenge: a loss, a tie or a match left uses one
 
-let _prices: Prices | null = null;
-/** The tournament price table in lakhs, functions/tournament_prices.json (written by buildTournamentPrices.js). */
-export function tourPrices(): Prices {
-  if (!_prices) {
+/** Quick Play's eras, in the order of `eras` in lib/controller.dart. */
+export const ERAS = ["2005–15", "2016–22", "2023–26"];
+export const LATEST_ERA = 2;
+
+/**
+ * The day's era, by the last digit of the India date's day of the month: 1, 4, 7 and 0 the latest (2023–26),
+ * 2, 5 and 8 the middle (2016–22), 3, 6 and 9 the oldest (2005–15). `day` is "YYYY-MM-DD".
+ */
+export function eraOfDay(day: string): number {
+  const d = Number(day.slice(-1));
+  if (!Number.isInteger(d)) return LATEST_ERA;
+  return d === 0 || d % 3 === 1 ? 2 : d % 3 === 2 ? 1 : 0;
+}
+
+interface EraTable { label: string; players: Prices; roles: Record<string, [string, boolean, boolean, number]> }
+let _eras: EraTable[] | null = null;
+/** The tournament price tables, functions/tournament_prices.json (written by buildTournamentPrices.js). */
+function eraTables(): EraTable[] {
+  if (!_eras) {
     const raw = JSON.parse(fs.readFileSync(path.join(__dirname, "../../tournament_prices.json"), "utf8"));
-    _prices = raw.players as Prices;
+    _eras = raw.eras as EraTable[];
   }
-  return _prices;
+  return _eras;
+}
+
+/** The tournament price table of an era (the latest by default), in lakhs. */
+export const tourPrices = (era = LATEST_ERA): Prices => eraTables()[era].players;
+
+const _worlds = new Map<number, World>();
+/** Roles and keeper flags of an older era's players, from its table (the server has no other data for it). */
+function eraWorld(era: number): World {
+  let w = _worlds.get(era);
+  if (!w) {
+    const players = Object.entries(eraTables()[era].roles).map(([name, [role, canBowl, keeper]]) => ({ name, role, canBowl, keeper }));
+    w = new World(loadDataset({ players }));
+    _worlds.set(era, w);
+  }
+  return w;
 }
 
 /**
- * The tournament pool: the 2023–26 era's players (the keys of the price table) at their tournament prices.
- * Roles and keeper flags come from `w`, the online data, which takes them from the 2023–26 era.
+ * The tournament pool of an era: its players (the keys of the era's price table) at their tournament prices.
+ * For the latest era, roles and keeper flags come from `w`, the online data, which takes them from the 2023–26
+ * era; for the older ones, from the era's table.
  */
-export const tourRules = (w: World) => new ClubRules(tourPrices(), w);
+export const tourRules = (w: World, era = LATEST_ERA) =>
+  new ClubRules(tourPrices(era), era === LATEST_ERA ? w : eraWorld(era));
 
 /** Lower-case parts of the stadium names (lib/stadiums.dart, featuredStadiums). The app finds the ground by these. */
 export const STADIUM_KEYS = ["wankhede", "perth stadium", "lord's", "mount maunganui", "kingsmead", "gaddafi"];
 
-/** The System's team names (aiNames in lib/controller.dart). */
-export const TEAM_NAMES = [
-  "Royal Strikers", "Harbour Titans", "Desert Falcons", "Coastal Kings", "Mountain Warriors",
-  "Thunder Riders", "Silver Panthers", "Capital Lions", "Ocean Hawks", "Storm Chasers",
+// ---------------------------------------------------------------- the System's team names
+// lib/team_names.dart has the same rules, for Quick Play and My Club; keep the two the same.
+
+/** Era names, by ERAS index (eraTeamNames in lib/team_names.dart). */
+export const ERA_TEAM_NAMES = [
+  ["Class of 2007", "Class of 2010", "Class of 2012", "The 2007 Originals", "All Stars XI", "World XI"],
+  ["Class of 2016", "Class of 2019", "Class of 2021", "Power Hitters '21", "All Stars XI", "World XI"],
+  ["Class of 2023", "Class of 2024", "Class of 2025", "All Stars XI", "World XI"],
 ];
+
+/**
+ * The only players a team is named after, and what they are called (STAR_NAMES in lib/team_names.dart), as
+ * the user chose them (2026-12-21). Where two players share a surname, only the famous one.
+ */
+export const STAR_NAMES: Record<string, string> = {
+  "MS Dhoni": "Dhoni", "SL Malinga": "Malinga", "DJ Bravo": "Bravo", "MEK Hussey": "Hussey",
+  "BB McCullum": "McCullum", "DA Miller": "Miller", "Shahid Afridi": "Afridi", "SA Yadav": "Surya",
+  "AB de Villiers": "AB", "V Kohli": "Virat", "RG Sharma": "Rohit", "JC Buttler": "Buttler", "DJG Sammy": "Sammy",
+  "EJG Morgan": "Morgan", "CH Gayle": "Gayle", "DA Warner": "Warner", "TM Dilshan": "Dilshan", "SR Watson": "Watson",
+  "SP Narine": "Narine", "KP Pietersen": "Pietersen", "Mohammad Hafeez": "Hafeez", "Babar Azam": "Babar",
+  "GJ Maxwell": "Maxwell", "MJ Guptill": "Guptill", "KS Williamson": "Kane", "GD Phillips": "Phillips",
+  "Shakib Al Hasan": "Shakib", "SS Iyer": "Iyer", "HH Pandya": "Hardik", "Shoaib Malik": "Malik", "SD Hope": "Hope",
+  "HC Brook": "Brook", "SV Samson": "Sanju",
+};
+
+/** A team named after its captain: "Dhoni's XI", "Team Dhoni" or "Dhoni Eleven". */
+export function captainTeamName(captain: string, rand: () => number): string {
+  const n = STAR_NAMES[captain] ?? captain;
+  const forms = [`${n}${n.endsWith("s") ? "'" : "'s"} XI`, `Team ${n}`, `${n} Eleven`];
+  return forms[Math.floor(rand() * forms.length)];
+}
+
+/**
+ * The System's name for `xi`: after its captain, the most-capped of the STAR_NAMES players in it (most T20Is
+ * in the era, `matchesOf`), or, with none of them or when `eraName`, an era name. Names in `used` are not given
+ * again, so a day's teams all differ: a star whose name is taken passes it to the next.
+ */
+export function systemTeamName(
+  xi: string[], matchesOf: (n: string) => number, era: number, eraName: boolean, used: Set<string>,
+  rand: () => number,
+): string {
+  const free = (s: string) => ![...used].some((u) => u.split(/[\s']/).includes(STAR_NAMES[s]));
+  if (!eraName) {
+    const stars = xi.filter((n) => STAR_NAMES[n] !== undefined)
+      .sort((a, b) => matchesOf(b) - matchesOf(a) || a.localeCompare(b));
+    const cap = stars.find(free);
+    if (cap) return captainTeamName(cap, rand);
+  }
+  const pool = ERA_TEAM_NAMES[era] ?? ERA_TEAM_NAMES[LATEST_ERA];
+  const left = pool.filter((s) => !used.has(s));
+  return (left.length ? left : pool)[Math.floor(rand() * (left.length ? left.length : pool.length))];
+}
+
+/** T20Is in the era for each player of an era's table. */
+export const eraMatches = (era: number) => (n: string): number => Number(eraTables()[era]?.roles[n]?.[3] ?? 0);
 
 export interface Challenge {
   stage: number; // 0, 1, 2
@@ -57,6 +139,7 @@ export interface Challenge {
   stadium: string; // a STADIUM_KEYS entry
   overs: number;
   systemBudgetL: number;
+  era: number; // the player data: an ERAS index
   xi: string[];
 }
 
@@ -214,8 +297,11 @@ export function pickSystemXI(rules: ClubRules, budgetL: number, rand: () => numb
   return xi;
 }
 
-/** The day's three challenges: different stadiums and team names, the System getting richer each time. */
-export function makeChallenges(rules: ClubRules, rand: () => number): Challenge[] {
+/**
+ * The day's three challenges: different stadiums and team names, the System getting richer each time. A team
+ * with a star (STAR_NAMES) is named after him, any other after the era.
+ */
+export function makeChallenges(rules: ClubRules, rand: () => number, era = LATEST_ERA): Challenge[] {
   const pick = <T>(arr: T[], k: number): T[] => {
     const a = [...arr];
     for (let i = a.length - 1; i > 0; i--) {
@@ -224,11 +310,14 @@ export function makeChallenges(rules: ClubRules, rand: () => number): Challenge[
     }
     return a.slice(0, k);
   };
-  const grounds = pick(STADIUM_KEYS, STAGES), names = pick(TEAM_NAMES, STAGES);
-  return SYSTEM_BUDGETS_L.map((b, stage) => ({
-    stage, team: names[stage], stadium: grounds[stage], overs: TOUR_OVERS, systemBudgetL: b,
-    xi: pickSystemXI(rules, b, rand),
-  }));
+  const grounds = pick(STADIUM_KEYS, STAGES);
+  const used = new Set<string>(), matchesOf = eraMatches(era);
+  return SYSTEM_BUDGETS_L.map((b, stage) => {
+    const xi = pickSystemXI(rules, b, rand);
+    const team = systemTeamName(xi, matchesOf, era, false, used, rand);
+    used.add(team);
+    return { stage, team, stadium: grounds[stage], overs: TOUR_OVERS, systemBudgetL: b, era, xi };
+  });
 }
 
 /** Why `xi` cannot play challenge `c` on a purse of `budgetL`, or "". */

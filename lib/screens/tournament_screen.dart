@@ -365,7 +365,7 @@ class _OpenPlate extends StatelessWidget {
                       children: [
                         tvFit(Text.rich(TextSpan(children: [
                           TextSpan(text: 'Challenge ${c.stage + 1}', style: small.copyWith(color: p.lime)),
-                          TextSpan(text: ' · $where', style: small),
+                          TextSpan(text: ' · ${eras[t.era.clamp(0, eras.length - 1)].label} era · $where', style: small),
                         ]))),
                         const SizedBox(height: 3),
                         tvFit(tvLabel(c.team, tvTitle(20, p.text, 23))),
@@ -904,6 +904,7 @@ class TourRulesSheet extends StatelessWidget {
     ('A loss costs ₹2 Cr', 'A tie or leaving counts as a loss'),
     ('Play all three for the top 10', 'Most wins first, then net run rate'),
     ('New ones at midnight', 'India time, the same for everyone'),
+    ('A new era each day', 'Players of 2023–26, then 2016–22, then 2005–15'),
   ];
 
   @override
@@ -925,6 +926,7 @@ class TourRulesSheet extends StatelessWidget {
       Text('−₹2', style: tvText(15, p.muted, w7, 1.2)),
       Icon(Icons.emoji_events, size: 21, color: p.muted),
       Icon(Icons.schedule_rounded, size: 21, color: p.muted),
+      Icon(Icons.history_rounded, size: 21, color: p.muted),
     ];
     return tvCard(
       p,

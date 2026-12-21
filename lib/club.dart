@@ -35,6 +35,13 @@ String priceTier(double cr) => cr <= 9 ? 'low' : (cr <= 11 ? 'top' : 'none');
 Map<String, double> clubPricesFromJson(Map<String, dynamic> j) =>
     {for (final e in (j['players'] as Map).entries) e.key as String: (e.value as num).toDouble() / 100};
 
+/// The Daily Challenge price table of each era (`eras` of assets/tournament_prices.json, in the order of `eras`
+/// in controller.dart), in ₹ Cr; empty when the file has none.
+List<Map<String, double>> tourEraPricesFromJson(Map<String, dynamic> j) => [
+      for (final e in (j['eras'] as List?) ?? const [])
+        {for (final p in ((e as Map)['players'] as Map).entries) p.key as String: (p.value as num).toDouble() / 100},
+    ];
+
 /// ₹ amount in Cr, with up to two decimals (0.15, 1.65, 20).
 String fmtCr(double v) {
   var s = v.toStringAsFixed(2);

@@ -1,8 +1,8 @@
 // Daily Challenge, as the server reports it (functions/src/cc/tournament.ts). The server owns the day's
 // challenges and each player's run; the app only displays them and plays the matches.
 //
-// Each India day there are three challenges, the same for everyone. The player's purse is fixed
-// for each one: ₹100 Cr, ₹120 Cr, then ₹140 Cr. A loss, a tie or leaving a match uses one of the challenge's
+// Each India day there are three challenges, the same for everyone, with the players of the day's era
+// (tourEraOfDay). The player's purse is fixed for each one, as is the System's: ₹110 Cr, ₹120 Cr, then ₹130 Cr. A loss, a tie or leaving a match uses one of the challenge's
 // 3 tries and takes ₹2 Cr off its purse; the third ends the run for the day. The purse never reaches the club
 // wallet.
 import 'match_awards.dart';
@@ -11,11 +11,20 @@ import 'stadiums.dart';
 
 /// The full purse for each challenge, ₹ Cr (PURSES_L in functions/src/cc/tournamentRules.ts). The server sends
 /// the purse to play with ([Tournament.budget]); this is for showing what losses took off it.
-const tourPurses = [100.0, 120.0, 140.0];
+const tourPurses = [110.0, 120.0, 130.0];
 
-/// What the System's XI may cost in each challenge, ₹ Cr, for the rules. Each challenge has its own from the server
-/// ([TourChallenge.systemBudget]).
-const tourSystemPurses = [100.0, 130.0, 150.0];
+/// What the System's XI may cost in each challenge, ₹ Cr, for the rules: the same as the player's full purse.
+/// Each challenge has its own from the server ([TourChallenge.systemBudget]).
+const tourSystemPurses = tourPurses;
+
+/// The day's era, an index of `eras` in controller.dart (eraOfDay in functions/src/cc/tournamentRules.ts), by
+/// the last digit of the India date's day of the month: 1, 4, 7 and 0 the latest (2023–26), 2, 5 and 8 the
+/// middle (2016–22), 3, 6 and 9 the oldest (2005–15). [day] is "YYYY-MM-DD"; the latest when it isn't one.
+int tourEraOfDay(String day) {
+  final d = int.tryParse(day.isEmpty ? '' : day.substring(day.length - 1));
+  if (d == null) return 2;
+  return d == 0 || d % 3 == 1 ? 2 : (d % 3 == 2 ? 1 : 0);
+}
 
 /// One of the day's challenges: the System's team, its XI and purse, and the stadium.
 class TourChallenge {
@@ -116,6 +125,9 @@ class BoardEntry {
 /// Today's tournament: the challenges, the player's run and the leaderboard.
 class Tournament {
   final String day;
+
+  /// The day's player data: an index of `eras` in controller.dart.
+  final int era;
   final List<TourChallenge> challenges;
 
   /// The next challenge to play (3 once all are won).
@@ -137,6 +149,7 @@ class Tournament {
   const Tournament({
     this.board = const [],
     this.maxTries = 3,
+    this.era = 2,
     required this.day,
     required this.challenges,
     required this.stage,
@@ -148,8 +161,10 @@ class Tournament {
   factory Tournament.fromServer(Map<String, dynamic> j) {
     Map<String, dynamic> m(dynamic v) => v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
     final st = m(j['state']);
+    final day = (j['day'] ?? '').toString();
     return Tournament(
-      day: (j['day'] ?? '').toString(),
+      day: day,
+      era: ((j['era'] as num?)?.toInt() ?? tourEraOfDay(day)).clamp(0, 2),
       challenges: [for (final c in (j['challenges'] as List?) ?? const []) TourChallenge.fromServer(m(c))],
       stage: (st['stage'] as num?)?.toInt() ?? 0,
       budget: ((st['budgetL'] as num?)?.toDouble() ?? 10000) / 100,

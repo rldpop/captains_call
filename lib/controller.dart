@@ -14,21 +14,9 @@ import 'models.dart';
 import 'tournament.dart';
 import 'services/backend.dart';
 import 'stadiums.dart';
+import 'team_names.dart';
 
 enum AppPhase { lobby, squad, toss, game }
-
-const aiNames = [
-  'Royal Strikers',
-  'Harbour Titans',
-  'Desert Falcons',
-  'Coastal Kings',
-  'Mountain Warriors',
-  'Thunder Riders',
-  'Silver Panthers',
-  'Capital Lions',
-  'Ocean Hawks',
-  'Storm Chasers',
-];
 
 const batPlans = {
   'balanced': 'Balanced',
@@ -85,12 +73,17 @@ const eras = [
 const defaultEra = 2;
 
 class GameController extends ChangeNotifier {
-  GameController({required this.eraWorlds, required this.onlineWorld, World? clubWorld, World? tourWorld})
+  GameController(
+      {required this.eraWorlds, required this.onlineWorld, World? clubWorld, World? tourWorld, List<World>? tourWorlds})
       : clubWorld = clubWorld ?? onlineWorld,
-        // Without the table, the 2023–26 players at the same prices worked out here (never the card prices,
+        // Without the tables, each era's players at the same prices worked out here (never the card prices,
         // which the server refuses).
-        tourWorld = tourWorld ?? World(Dataset(eraWorlds[defaultEra].players, (clubWorld ?? onlineWorld).venues,
-            eraWorlds[defaultEra].leaguePar));
+        tourWorlds = [
+          for (var i = 0; i < eraWorlds.length; i++)
+            (i == defaultEra ? tourWorld : null) ??
+                tourWorlds?.elementAtOrNull(i) ??
+                World(Dataset(eraWorlds[i].players, (clubWorld ?? onlineWorld).venues, eraWorlds[i].leaguePar)),
+        ];
 
   /// One World per entry of [eras]; used by Quick Play.
   final List<World> eraWorlds;
@@ -102,9 +95,18 @@ class GameController extends ChangeNotifier {
   /// the Transfer Market and My Club matches use this, on the vs System stadiums.
   final World clubWorld;
 
-  /// Daily Challenge: the 2023–26 era's players on their 2023–26 stats, at their tournament prices
+  /// Daily Challenge, one per entry of [eras]: the era's players on its stats, at their tournament prices
   /// (assets/tournament_prices.json), worked out from those stats as vs System prices an era.
-  final World tourWorld;
+  final List<World> tourWorlds;
+
+  /// The era of the tournament match being played, fixed when it starts.
+  int _tourMatchEra = defaultEra;
+
+  /// The Daily Challenge era: the match's while one is on, else the day's.
+  int get tourEra => tourMode ? _tourMatchEra : (tournament?.era ?? defaultEra);
+
+  /// The Daily Challenge's players today (or in the match being played).
+  World get tourWorld => tourWorlds[tourEra.clamp(0, tourWorlds.length - 1)];
 
   /// The Quick Play era. It changes only Quick Play: never the user's squad.
   int eraIdx = defaultEra;
@@ -705,7 +707,6 @@ class GameController extends ChangeNotifier {
     draftMode = draft;
     clubMode = pool != null;
     squadPool = pool ?? [];
-    aiName = aiNames[rnd.nextInt(aiNames.length)];
     // With a club, the System picks around the user's whole squad (completeXI skips players in
     // either list), so none of the user's players is ever taken by the opponent.
     // In a draft it starts with nobody.
@@ -713,6 +714,11 @@ class GameController extends ChangeNotifier {
       [],
       if (draft) [] else world.orderXI(world.completeXIFull([squadPool, []], 1, jitter: 9, aiQuota: true).xi),
     ];
+    // Named after a star in its XI (team_names.dart), or with none, now and then, and in a draft (no players
+    // yet) after the era. My Club plays the 2023–26 players.
+    final w = world;
+    aiName = systemTeamName(selected[1], (n) => w.pmap[n]?.matches ?? 0, clubMode ? defaultEra : eraIdx, rnd,
+        eraName: rnd.nextInt(4) == 0);
     locked = false;
     manualOrd = false;
     swapIdx = null;
@@ -732,7 +738,8 @@ class GameController extends ChangeNotifier {
   // The server makes three challenges a day, the same for everyone, and keeps each player's run
   // (functions/src/cc/tournament.ts). The matches are played here, on the club data, as in Quick Play:
   // the server checks the XI when it is locked (tourStart) and gets the two innings when the match ends
-  // (tourResult). The server sets the purse: ₹100, ₹120 and ₹140 Cr, less ₹2 Cr a loss.
+  // (tourResult). The server sets the purse: ₹110, ₹120 and ₹130 Cr, less ₹2 Cr a loss. The players are the
+  // day's era (Tournament.era).
 
   /// Today's tournament as the server last sent it (null until loaded).
   Tournament? tournament;
@@ -803,11 +810,12 @@ class GameController extends ChangeNotifier {
     final c = t?.next;
     if (t == null || c == null) return 'There is no challenge to play right now.';
     if (phase != AppPhase.lobby) return '';
-    final w = tourWorld;
+    final w = tourWorlds[t.era.clamp(0, tourWorlds.length - 1)];
     final sys = [for (final n in c.xi) w.matchName(n)].whereType<String>().toList();
     if (sys.length != 11) return 'Today’s challenge does not match the game data. Update the app.';
     _lobbyOvers = overs;
     _lobbyGround = groundIdx;
+    _tourMatchEra = t.era;
     tourMode = true;
     tourChallenge = c;
     tourBudget = t.budget;

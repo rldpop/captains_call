@@ -54,8 +54,10 @@ void main() {
   }
 
   /// An era, match length or stadium to pick, by what a screen reader says.
-  Finder card(Pattern says) => find.byWidgetPredicate((w) =>
-      w is ChoiceCard && (says is String ? w.says == says : says.allMatches(w.says).isNotEmpty));
+  Finder card(Pattern says) => find.byWidgetPredicate((w) {
+        final s = switch (w) { SetupTab t => t.says, StadiumRow r => r.says, _ => null };
+        return s != null && (says is String ? s == says : says.allMatches(s).isNotEmpty);
+      });
 
   Future<void> tapText(WidgetTester tester, String text) async {
     await tester.ensureVisible(said(text));
@@ -70,7 +72,7 @@ void main() {
     expect(find.text('My Club · Transfer Market'), findsOneWidget);
     expect(find.text('Sign in'), findsOneWidget);
     expect(said('Transfer Market'), findsNothing);
-    expect(find.byType(ChoiceCard), findsNothing);
+    expect(find.byType(SetupTab), findsNothing);
   });
 
   testWidgets('Home animations are off by default; a double tap on the grass brings out the batter', (tester) async {
@@ -105,11 +107,15 @@ void main() {
     final x = [for (final e in eras.reversed) tester.getCenter(card(e.label)).dx];
     expect(x, orderedEquals([...x]..sort()));
 
-    // the stadiums offered, each with its average score in its own card
+    // the stadiums offered, a row each with its average score
     expect(card(RegExp('average score')), findsNWidgets(4));
+    expect(find.text('avg 1st innings'), findsOneWidget);
     for (final n in ['Wankhede', 'Lord’s', 'Bay Oval', 'Gaddafi']) {
-      expect(find.descendant(of: card(RegExp('^$n, ')), matching: find.text('avg')), findsOneWidget);
+      expect(find.descendant(of: card(RegExp('^$n, ')), matching: find.textContaining(RegExp(r'^\d{3}$'))),
+          findsOneWidget);
     }
+    // what each way of picking the teams means
+    expect(find.text('Pick in turns, no purse'), findsOneWidget);
     expect(card(RegExp('^(Perth|Kingsmead)')), findsNothing);
 
     await tester.tap(card(RegExp('^Gaddafi, ')));
@@ -146,7 +152,7 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel(RegExp('^Stadium: Wankhede')));
     await tester.pumpAndSettle();
-    expect(find.text('avg score'), findsNWidgets(3));
+    expect(card(RegExp('average score')), findsNWidgets(3));
     await tester.tap(card(RegExp('^Bay Oval, ')));
     await tester.pumpAndSettle();
     expect(ground(), contains('Bay Oval'));

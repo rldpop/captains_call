@@ -16,9 +16,16 @@ World loadClubWorld() =>
 
 /// Daily Challenge's data, as main.dart builds it: the 2023–26 players at their tournament prices
 /// (assets/tournament_prices.json).
-World loadTourWorld() {
-  final modern = Dataset.fromJson(_json('assets/player_stats_2023_2026.json'));
+World loadTourWorld() => loadTourWorlds()[defaultEra];
+
+/// Daily Challenge's data for each era, as main.dart builds it: the era's players at their tournament prices.
+List<World> loadTourWorlds() {
   final online = Dataset.fromJson(_json('assets/player_stats_online.json'));
-  return World(Dataset(modern.players, online.venues, modern.leaguePar),
-      prices: clubPricesFromJson(_json('assets/tournament_prices.json')));
+  final prices = tourEraPricesFromJson(_json('assets/tournament_prices.json'));
+  World era(int i) {
+    final d = Dataset.fromJson(_json(eras[i].asset));
+    return World(Dataset(d.players, online.venues, d.leaguePar), prices: prices[i]);
+  }
+
+  return [for (var i = 0; i < eras.length; i++) era(i)];
 }

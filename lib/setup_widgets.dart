@@ -120,25 +120,69 @@ Future<T?> showSetupSheet<T>(BuildContext context,
       ),
     );
 
-/// A card to choose: the picked one has a line of the page's colour round it. [says] is what a screen reader reads out.
-class ChoiceCard extends StatelessWidget {
-  final bool on, solid;
-  final PageSide side;
-  final String says;
-  final double height;
-  final VoidCallback? onTap;
-  final Widget child;
+/// A plain card with thin lines between its [rows], as the match screen's tables.
+class SetupList extends StatelessWidget {
+  final List<Widget> rows;
+  const SetupList(this.rows, {super.key});
 
-  /// [solid]: the picked card is filled with the page's colour, for small ones.
-  const ChoiceCard(
-      {super.key,
-      required this.on,
-      this.solid = false,
-      required this.side,
-      required this.says,
-      required this.height,
-      required this.onTap,
-      required this.child});
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Material(
+      color: p.panel,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: const BorderRadius.all(cardRadius), side: BorderSide(color: p.line)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, r) in rows.indexed) ...[
+            if (i > 0) Divider(height: 1, thickness: 1, color: p.line),
+            r,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A row of choices as tabs after a small [label]: the picked one has its words in full colour over a line of the
+/// page's colour (picked 2026-12-21).
+class SetupTabs extends StatelessWidget {
+  final String label;
+  final List<SetupTab> tabs;
+  const SetupTabs(this.label, this.tabs, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final k = largeText(context), captions = tabs.any((t) => t.caption.isNotEmpty);
+    return SizedBox(
+      height: (captions ? 54 : 44) * k,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(width: 12),
+          SizedBox(
+            width: 50 * k,
+            child: Align(
+                alignment: Alignment.centerLeft,
+                child: tvFit(Text(label, style: tvText(13, context.pal.muted, w5, 1.2)))),
+          ),
+          for (final t in tabs) Expanded(child: t),
+          const SizedBox(width: 6),
+        ],
+      ),
+    );
+  }
+}
+
+/// One of [SetupTabs]. [says] is what a screen reader reads out.
+class SetupTab extends StatelessWidget {
+  final String title, caption, says;
+  final bool on;
+  final PageSide side;
+  final VoidCallback onTap;
+  const SetupTab(this.title,
+      {super.key, this.caption = '', required this.says, required this.on, required this.side, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -149,88 +193,142 @@ class ChoiceCard extends StatelessWidget {
       label: says,
       excludeSemantics: true,
       onTap: onTap,
-      child: Material(
-        color: on && solid ? side.tile : p.panel2,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(solid ? 10 : 12),
-            side: BorderSide(color: on ? side.edge : p.line, width: on ? 2 : 1)),
-        child: InkWell(onTap: onTap, child: SizedBox(height: height * largeText(context), child: child)),
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    tvFit(Text(title, style: tvTitle(17, on ? p.text : p.muted, 20)), Alignment.center),
+                    if (caption.isNotEmpty)
+                      tvFit(Text(caption, style: tvText(11.5, p.muted, w5, 1.2)), Alignment.center),
+                  ],
+                ),
+              ),
+            ),
+            Container(
+              height: 3,
+              margin: const EdgeInsets.symmetric(horizontal: 8),
+              decoration: BoxDecoration(
+                  color: on ? side.solid : Colors.transparent, borderRadius: const BorderRadius.all(Radius.circular(2))),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// A stadium to pick: its flag on a tile, its name, what it suits, and its average score.
-class StadiumCard extends StatelessWidget {
+/// The stadiums as a table: a row each with its flag, name, what it suits and its average first-innings score, and a
+/// round mark on the one picked. [title] heads it, with what the figures are over them.
+class StadiumList extends StatelessWidget {
+  final List<Venue> venues;
+  final double leaguePar;
+  final Venue? picked;
+  final String title;
+  final PageSide side;
+  final ValueChanged<Venue> onPick;
+  const StadiumList(this.venues,
+      {super.key,
+      required this.leaguePar,
+      required this.picked,
+      this.title = '',
+      required this.side,
+      required this.onPick});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 5),
+          child: Row(
+            children: [
+              Expanded(
+                  child: title.isEmpty
+                      ? const SizedBox()
+                      : Semantics(header: true, child: tvLabel(title, tvTitle(15, p.text, 18)))),
+              ExcludeSemantics(child: Text('avg 1st innings', style: tvText(11.5, p.muted, w5, 1.2))),
+              const SizedBox(width: 42),
+            ],
+          ),
+        ),
+        SetupList([
+          for (final v in venues)
+            StadiumRow(v, leaguePar: leaguePar, on: identical(v, picked), side: side, onTap: () => onPick(v)),
+        ]),
+      ],
+    );
+  }
+}
+
+/// A stadium in [StadiumList].
+class StadiumRow extends StatelessWidget {
   final Venue venue;
   final double leaguePar;
   final bool on;
-
-  /// Across the whole sheet, with room for larger words.
-  final bool wide;
   final PageSide side;
   final VoidCallback onTap;
-  const StadiumCard(this.venue,
-      {super.key,
-      required this.leaguePar,
-      required this.on,
-      this.wide = false,
-      required this.side,
-      required this.onTap});
+  const StadiumRow(this.venue,
+      {super.key, required this.leaguePar, required this.on, required this.side, required this.onTap});
+
+  /// What a screen reader reads out.
+  String get says {
+    final (word, _) = groundSuits(venue, leaguePar);
+    return '${groundName(venue)}, $word ground, average score ${groundAverage(venue)}';
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
     final (word, icon) = groundSuits(venue, leaguePar);
-    final avg = groundAverage(venue), name = groundName(venue);
     final ink = switch (icon) { 'bat' => p.green, 'bowl' => p.bowlMark, _ => p.muted };
-    return ChoiceCard(
-      on: on,
-      side: side,
-      says: '$name, $word ground, average score $avg',
-      height: 56,
+    return Semantics(
+      button: true,
+      selected: on,
+      label: says,
+      excludeSemantics: true,
       onTap: onTap,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Ink(
-            width: wide ? 50 : 38,
-            color: on ? side.tile : quietTile(p),
-            child: Center(child: GroundFlag(venue, width: wide ? 30 : 26)),
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          height: 46 * largeText(context),
+          child: Row(
+            children: [
+              const SizedBox(width: 12),
+              GroundFlag(venue, width: 22),
+              const SizedBox(width: 10),
+              Expanded(child: tvFit(tvLabel(groundName(venue), tvTitle(17, p.text, 20)))),
+              const SizedBox(width: 6),
+              CustomPaint(size: const Size.square(14), painter: FilterIcon(icon, ink, p.panel)),
+              const SizedBox(width: 4),
+              Text(word, style: tvText(12.5, p.muted, w5, 1.2)),
+              const SizedBox(width: 10),
+              SizedBox(
+                width: 36,
+                child: tvFit(Text('${groundAverage(venue)}', style: tvScore(20, p.text, 22)), Alignment.centerRight),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                width: 20,
+                height: 20,
+                decoration: BoxDecoration(
+                    shape: BoxShape.circle, border: Border.all(color: on ? side.solid : p.line, width: 2)),
+                alignment: Alignment.center,
+                child: on
+                    ? Container(width: 10, height: 10, decoration: BoxDecoration(color: side.solid, shape: BoxShape.circle))
+                    : null,
+              ),
+              const SizedBox(width: 12),
+            ],
           ),
-          SizedBox(width: wide ? 12 : 7),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                tvFit(tvLabel(name, wide ? tvTitle(20, p.text, 22) : tvTitle(16, p.text, 19))),
-                const SizedBox(height: 1),
-                tvFit(Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CustomPaint(size: const Size.square(14), painter: FilterIcon(icon, ink, p.panel2)),
-                    const SizedBox(width: 4),
-                    Text(word, style: tvText(12.5, p.muted, w5, 1.2)),
-                  ],
-                )),
-              ],
-            ),
-          ),
-          const SizedBox(width: 4),
-          SizedBox(
-            width: wide ? 76 : 40,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                tvFit(Text('$avg', style: tvFigure(wide ? 25 : 22, p.text, wide ? 26 : 23)), Alignment.center),
-                tvFit(Text(wide ? 'avg score' : 'avg', style: tvText(12, p.muted, w5, 1.2)), Alignment.center),
-              ],
-            ),
-          ),
-          if (!wide) const SizedBox(width: 4),
-        ],
+        ),
       ),
     );
   }

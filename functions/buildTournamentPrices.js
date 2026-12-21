@@ -1,8 +1,9 @@
-// Writes the Tournament vs System price table. The tournament pool is the 2023–26 era only: every player of
+// Writes the Tournament vs System price tables. `players` is the 2023–26 era: every player of
 // assets/player_stats_2023_2026.json that is also a market player (functions/club_catalog.json), priced the
 // way Play vs System prices an era (World._buildPrices in lib/engine.dart) from their 2023–26 stats, so the
-// ₹100 / ₹130 / ₹150 Cr tournament purses go as far as the ₹100 Cr purse does there. The table's players are
-// the pool: the server accepts no one else in a tournament XI.
+// ₹110 / ₹120 / ₹130 Cr tournament purses go as far as the ₹100 Cr purse does there. The club copies it.
+// `eras` has a table for each of Quick Play's eras, for the day's era. A table's players are the pool: the
+// server accepts no one else in a tournament XI.
 // The prices run ₹2–20 Cr in ₹0.5 Cr steps; test/tournament_test.dart checks they match the app's formula.
 //
 // Usage (from the functions folder), after buildOnlineDataset.js (the market is its players.json), and before
@@ -77,13 +78,43 @@ function buildPrices(ps) {
   return out;
 }
 
-const cr = buildPrices(players);
-const prices = {};
-for (const n of Object.keys(cr).sort((a, b) => cr[b] - cr[a] || a.localeCompare(b))) prices[n] = Math.round(cr[n] * 100);
-const json = JSON.stringify({ source: "player_stats_2023_2026.json + club_catalog.json", players: prices });
+/** Prices in lakhs, dearest first. */
+function lakhs(ps) {
+  const cr = buildPrices(ps);
+  const out = {};
+  for (const n of Object.keys(cr).sort((a, b) => cr[b] - cr[a] || a.localeCompare(b))) out[n] = Math.round(cr[n] * 100);
+  return out;
+}
+
+const prices = lakhs(players);
+
+// The Daily Challenge's era changes each day (eraOfDay in src/cc/tournamentRules.ts), in the order of `eras` in
+// lib/controller.dart. Each era is priced on its own players, the way Quick Play prices it. `roles` gives the
+// server what it needs to check an XI and pick the System's (it has no other data for the older eras).
+const eraFiles = [
+  ["2005–15", "player_stats_till_2014.json"],
+  ["2016–22", "player_stats_2015_2022.json"],
+];
+// [role, canBowl, keeper, T20Is in the era]; the matches pick the System's captain, who names the team.
+const roleOf = (p) => [p.role ?? "Batter", p.canBowl === true, p.keeper === true, Number(p.matches ?? 0)];
+const eras = eraFiles.map(([label, f]) => {
+  const d = read(path.join("..", "assets", f));
+  const ps = Array.isArray(d) ? d : d.players;
+  return { label, file: f, players: lakhs(ps), roles: Object.fromEntries(ps.map((p) => [p.name, roleOf(p)])) };
+});
+eras.push({
+  label: "2023–26", file: "player_stats_2023_2026.json", players: prices,
+  roles: Object.fromEntries(players.map((p) => [p.name, roleOf(p)])),
+});
+
+const json = JSON.stringify({ source: "player_stats_2023_2026.json + club_catalog.json", players: prices, eras });
 for (const out of [path.join(__dirname, "tournament_prices.json"), path.join(__dirname, "..", "assets", "tournament_prices.json")]) {
   fs.writeFileSync(out, json);
-  console.log(`Wrote ${out} (${Object.keys(prices).length} players)`);
+  console.log(`Wrote ${out}`);
 }
-const v = Object.values(prices).sort((a, b) => a - b);
-console.log(`₹${v[0] / 100}–${v[v.length - 1] / 100} Cr, median ₹${v[Math.floor(v.length / 2)] / 100} Cr`);
+for (const e of eras) {
+  const v = Object.values(e.players).sort((a, b) => a - b);
+  const cheap11 = v.slice(0, 11).reduce((a, b) => a + b, 0) / 100;
+  console.log(`${e.label}: ${v.length} players, ₹${v[0] / 100}–${v[v.length - 1] / 100} Cr, ` +
+    `median ₹${v[Math.floor(v.length / 2)] / 100} Cr, cheapest 11 ₹${cheap11} Cr`);
+}

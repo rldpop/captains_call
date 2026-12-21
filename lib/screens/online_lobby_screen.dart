@@ -352,19 +352,11 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
       context,
       title: 'Pick a stadium',
       color: PageSide.online(context.pal).solid,
-      builder: (context) => Column(
-        children: [
-          for (final (k, i) in offeredVenueIndices(w.venues).indexed) ...[
-            if (k > 0) const SizedBox(height: 8),
-            StadiumCard(w.venues[i],
-                leaguePar: w.leaguePar,
-                on: g.onlineGroundIdx == i,
-                wide: true,
-                side: PageSide.online(context.pal),
-                onTap: () => Navigator.pop(context, i)),
-          ],
-        ],
-      ),
+      builder: (context) => StadiumList([for (final i in offeredVenueIndices(w.venues)) w.venues[i]],
+          leaguePar: w.leaguePar,
+          picked: w.venues[g.onlineGroundIdx],
+          side: PageSide.online(context.pal),
+          onPick: (v) => Navigator.pop(context, w.venues.indexOf(v))),
     );
     if (i != null) g.setOnlineGround(i);
   }
@@ -550,8 +542,8 @@ class _NameSheetState extends State<_NameSheet> {
       );
 }
 
-/// The club on one row: the team name (a tap changes it), the squad's size, the purse, and the way to the Transfer
-/// Market.
+/// The club in plain text (picked 2026-12-21): the team name (a tap changes it), the squad's size and the purse, and
+/// under a line the way to the Transfer Market.
 class _ClubRow extends StatelessWidget {
   final GameController g;
   final TeamName name;
@@ -560,91 +552,91 @@ class _ClubRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal, side = PageSide.online(p), k = largeText(context);
+    final p = context.pal, k = largeText(context);
     final c = g.clubOrNull;
     final none = g.clubBusy ? '…' : '–';
     final team = TeamName.tidy(name.text.text);
     final shown = name.loading ? 'Loading…' : (team.isEmpty ? 'No name yet' : team);
-    Widget col(String label, String value, double w) => SizedBox(
-          width: w,
-          child: MergeSemantics(
+    Widget figure(String label, String value) => MergeSemantics(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                tvFit(Text(label, style: tvText(12, p.muted, w5, 1.15)), Alignment.center),
-                const SizedBox(height: 3),
-                tvFit(Text(value, style: tvText(17, p.text, w7, 1.15)), Alignment.center),
+                tvFit(Text(value, style: tvScore(20, p.text, 22)), Alignment.center),
+                tvFit(Text(label, style: tvText(11.5, p.muted, w5, 1.2)), Alignment.center),
               ],
             ),
           ),
         );
-    return SizedBox(
-      height: 62 * k,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: Semantics(
-              button: true,
-              label: 'Team name: $shown. Change it',
-              excludeSemantics: true,
-              onTap: onName,
-              child: Material(
-                color: side.solid,
-                child: InkWell(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: 58 * k,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  label: 'Team name: $shown. Change it',
+                  excludeSemantics: true,
                   onTap: onName,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 12, right: 6, bottom: 3),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (shown.length <= 14)
-                          tvFit(tvLabel(shown, tvTitle(21, Colors.white, 23)))
-                        else // a long name takes two lines
-                          Flexible(
-                            child: Text(shown,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: tvTitle(15.5, Colors.white, 17)),
-                          ),
-                        const SizedBox(height: 2),
-                        tvFit(Row(mainAxisSize: MainAxisSize.min, children: [
-                          const Icon(Icons.edit, size: 13, color: Colors.white),
-                          const SizedBox(width: 4),
-                          Text('Team name', style: tvText(12.5, Colors.white, w5, 1.2)),
-                        ])),
-                      ],
+                  child: InkWell(
+                    onTap: onName,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 12, right: 4),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (shown.length <= 16)
+                            tvFit(tvLabel(shown, tvTitle(20, p.text, 22)))
+                          else // a long name takes two lines
+                            Flexible(
+                              child: Text(shown,
+                                  maxLines: 2, overflow: TextOverflow.ellipsis, style: tvTitle(15.5, p.text, 17)),
+                            ),
+                          tvFit(Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(Icons.edit, size: 12, color: p.muted),
+                            const SizedBox(width: 4),
+                            Text('Team name', style: tvText(12, p.muted, w5, 1.2)),
+                          ])),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
+              figure('players', c == null ? none : '${c.squad.length}'),
+              VerticalDivider(width: 1, thickness: 1, color: p.line, indent: 10, endIndent: 10),
+              figure('purse', c == null ? none : (g.wallet.balance < .005 ? '₹0' : fmtMoney(g.wallet.balance))),
+            ],
           ),
-          col('Squad', c == null ? none : '${c.squad.length}', 46),
-          col('Purse', c == null ? none : (g.wallet.balance < .005 ? '₹0' : fmtMoney(g.wallet.balance)), 68),
-          Semantics(
-            button: true,
-            child: Material(
-              color: side.fill,
-              child: InkWell(
-                onTap: onMarket,
-                child: SizedBox(
-                  width: 88,
-                  child: Row(
-                    children: [
-                      const SizedBox(width: 9),
-                      Expanded(child: tvFit(Text('TRANSFER\nMARKET',
-                              semanticsLabel: 'Transfer Market', style: tvTitle(14, p.text, 16)))),
-                      Icon(Icons.chevron_right_rounded, size: 22, color: p.text),
-                    ],
-                  ),
-                ),
+        ),
+        Divider(height: 1, thickness: 1, color: p.line),
+        Semantics(
+          button: true,
+          child: InkWell(
+            onTap: onMarket,
+            child: SizedBox(
+              height: 40 * k,
+              child: Row(
+                children: [
+                  const SizedBox(width: 12),
+                  Icon(Icons.swap_horiz_rounded, size: 18, color: p.bowlMark),
+                  const SizedBox(width: 8),
+                  Expanded(child: tvFit(tvLabel('Transfer Market', tvTitle(16, p.text, 19)))),
+                  ExcludeSemantics(child: Text('Buy, sell and swap', style: tvText(12, p.muted, w5, 1.2))),
+                  Icon(Icons.chevron_right_rounded, size: 22, color: p.muted),
+                  const SizedBox(width: 6),
+                ],
               ),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -673,11 +665,13 @@ class _MatchStrip extends StatelessWidget {
         child: InkWell(
           onTap: tap,
           child: Container(
-            width: 46,
-            margin: const EdgeInsets.symmetric(vertical: 5),
-            decoration: BoxDecoration(color: on ? side.solid : null, borderRadius: BorderRadius.circular(8)),
+            width: 44,
+            margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
+            decoration: BoxDecoration(
+                border: Border.all(color: on ? side.edge : Colors.transparent, width: 2),
+                borderRadius: BorderRadius.circular(8)),
             alignment: Alignment.center,
-            child: tvFit(Text('$n', style: tvFigure(23, on ? Colors.white : p.muted, 24)), Alignment.center),
+            child: tvFit(Text('$n', style: tvScore(21, on ? p.text : p.muted, 22)), Alignment.center),
           ),
         ),
       );
@@ -690,18 +684,13 @@ class _MatchStrip extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Ink(
-              color: p.panel2,
-              padding: const EdgeInsets.symmetric(horizontal: 5),
-              child: Row(children: [
-                overs(20),
-                overs(5),
-                const SizedBox(width: 6),
-                ExcludeSemantics(child: tvLabel('overs', tvTitle(15, p.text, 18))),
-                const SizedBox(width: 7),
-              ]),
-            ),
-            VerticalDivider(width: 1, thickness: 1, color: p.line),
+            const SizedBox(width: 6),
+            overs(20),
+            overs(5),
+            const SizedBox(width: 6),
+            Center(child: ExcludeSemantics(child: Text('overs', style: tvText(12.5, p.muted, w5, 1.2)))),
+            const SizedBox(width: 10),
+            VerticalDivider(width: 1, thickness: 1, color: p.line, indent: 10, endIndent: 10),
             Expanded(
               child: Semantics(
                 button: true,
@@ -716,7 +705,7 @@ class _MatchStrip extends StatelessWidget {
                       const SizedBox(width: 10),
                       // on a narrow phone or with large text the name needs the flag's room
                       if (MediaQuery.sizeOf(context).width / largeText(context) >= 340) ...[
-                        Center(child: GroundFlag(v, width: 27)),
+                        Center(child: GroundFlag(v, width: 22)),
                         const SizedBox(width: 9),
                       ],
                       Expanded(
@@ -724,13 +713,14 @@ class _MatchStrip extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            tvFit(tvLabel(name, tvTitle(18, p.text, 20))),
-                            tvFit(Text('Avg $avg · $word', style: tvText(12.5, p.muted, w5, 1.2))),
+                            tvFit(tvLabel(name, tvTitle(17, p.text, 20))),
+                            tvFit(Text('Avg $avg · $word', style: tvText(12, p.muted, w5, 1.2))),
                           ],
                         ),
                       ),
                       const SizedBox(width: 6),
-                      Ink(width: 30, color: side.fill, child: Icon(Icons.expand_more_rounded, size: 22, color: p.text)),
+                      Icon(Icons.expand_more_rounded, size: 22, color: p.muted),
+                      const SizedBox(width: 8),
                     ],
                   ),
                 ),
@@ -743,7 +733,8 @@ class _MatchStrip extends StatelessWidget {
   }
 }
 
-/// A way to play, like the plates of the home page. [main] has the page's colour, and [prize] shows what a win pays.
+/// A way to play, a plain card as in team selection (picked 2026-12-21): the icon without a tile, a line, the title
+/// over a few words. [main] has a line of the page's colour round it, and [prize] shows what a win pays.
 class _WayPlate extends StatelessWidget {
   final PageSide side;
   final IconData icon;
@@ -755,60 +746,51 @@ class _WayPlate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final tile = main ? side.solid : quietTile(p), on = main ? Colors.white : p.text;
     return Opacity(
       opacity: onTap == null ? .55 : 1,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: const BorderRadius.all(cardRadius),
-          boxShadow: p.bg.computeLuminance() >= .5
-              ? const [BoxShadow(color: Color(0x1F10321E), blurRadius: 12, offset: Offset(0, 4))]
-              : null,
-        ),
-        child: tvCard(
-          p,
-          edge: main ? side.edge : null,
-          MergeSemantics(
-            child: Semantics(
-              button: true,
-              enabled: onTap != null,
-              child: InkWell(
-                onTap: onTap,
-                child: SizedBox(
-                  height: 76 * largeText(context),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Ink(width: 52, color: tile, child: Icon(icon, size: 28, color: on)),
-                      const SizedBox(width: 11),
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            tvFit(Text(line, style: tvText(13, p.muted, w5, 1.2))),
-                            const SizedBox(height: 1),
-                            tvFit(tvLabel(title, tvTitle(22.5, p.text, 26))),
-                          ],
-                        ),
+      child: tvCard(
+        p,
+        edge: main ? side.edge : null,
+        MergeSemantics(
+          child: Semantics(
+            button: true,
+            enabled: onTap != null,
+            child: InkWell(
+              onTap: onTap,
+              child: SizedBox(
+                height: 70 * largeText(context),
+                child: Row(
+                  children: [
+                    const SizedBox(width: 14),
+                    Icon(icon, size: 26, color: main ? p.bowlMark : p.muted),
+                    const SizedBox(width: 12),
+                    Container(width: 1, height: 40, color: p.line),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          tvFit(tvLabel(title, tvTitle(21, p.text, 24))),
+                          tvFit(Text(line, style: tvText(12.5, p.muted, w5, 1.2))),
+                        ],
                       ),
+                    ),
+                    if (prize.isNotEmpty) ...[
                       const SizedBox(width: 6),
-                      if (prize.isNotEmpty)
-                        Ink(
-                          width: 74,
-                          color: side.fill,
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              tvFit(tvMoney(prize, p.text, 25), Alignment.center),
-                              const SizedBox(height: 2),
-                              tvFit(Text('for a win', style: tvText(12, p.text, w5, 1.2)), Alignment.center),
-                            ],
-                          ),
-                        ),
-                      Ink(width: 28, color: tile, child: Icon(Icons.chevron_right_rounded, size: 24, color: on)),
+                      Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          tvMoney(prize, p.text, 22),
+                          Text('for a win', style: tvText(11.5, p.muted, w5, 1.2)),
+                        ],
+                      ),
                     ],
-                  ),
+                    const SizedBox(width: 4),
+                    Icon(Icons.chevron_right_rounded, size: 24, color: p.muted),
+                    const SizedBox(width: 6),
+                  ],
                 ),
               ),
             ),

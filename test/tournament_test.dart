@@ -20,27 +20,31 @@ import 'real_fonts.dart';
 
 /// The club server plus the tournament callables, with the rules of functions/src/cc/tournamentRules.ts.
 class FakeTourServer extends FakeClubServer {
-  FakeTourServer(super.world);
+  FakeTourServer(super.world, {this.era = defaultEra});
+
+  /// The day's era (an index of `eras`), sent with the challenges; [world] must be that era's tournament data.
+  final int era;
 
   late final List<Map<String, dynamic>> challenges = [
-    for (final (i, b) in [10000, 13000, 15000].indexed)
+    for (final (i, b) in [11000, 12000, 13000].indexed)
       {
         'stage': i,
         'team': ['Royal Strikers', 'Harbour Titans', 'Desert Falcons'][i],
         'stadium': ['wankhede', 'kingsmead', 'gaddafi'][i],
         'overs': 20,
         'systemBudgetL': b,
+        'era': era,
         'xi': world.completeXIFull([[], []], 1, aiQuota: true, budget: b / 100).xi,
       },
   ];
   int stage = 0;
 
-  /// Set by a test to try another purse; otherwise 100 / 120 / 140 Cr less 2 Cr for each loss there.
+  /// Set by a test to try another purse; otherwise 110 / 120 / 130 Cr less 2 Cr for each loss there.
   int? purseL;
   int get budgetL {
     final s = stage.clamp(0, 2);
     final losses = results.where((r) => r['stage'] == s && r['won'] != true).length;
-    return purseL ?? [10000, 12000, 14000][s] - 200 * losses.clamp(0, 2);
+    return purseL ?? [11000, 12000, 13000][s] - 200 * losses.clamp(0, 2);
   }
 
   String status = 'open';
@@ -55,6 +59,7 @@ class FakeTourServer extends FakeClubServer {
 
   Map<String, dynamic> get _reply => {
         'day': Wallet.dayOf(DateTime.now()),
+        'era': era,
         'challenges': challenges,
         'state': {'stage': stage, 'budgetL': budgetL, 'status': status, 'results': results},
         'board': board,
@@ -181,7 +186,7 @@ void main() {
     final (g, server) = await signedIn();
     final t = g.tournament!;
     expect(t.challenges.length, 3);
-    expect(t.budget, 100);
+    expect(t.budget, 110);
     expect(t.canPlay, isTrue);
     g.setOvers(5);
     g.setGround(4);
@@ -192,13 +197,13 @@ void main() {
     expect(g.aiName, 'Royal Strikers');
     expect(g.overs, 20);
     expect(tourWorld.venues[g.groundIdx].name.toLowerCase(), contains('wankhede'));
-    expect(g.purse, 100);
+    expect(g.purse, 110);
     expect(g.poolSource.length, tourWorld.players.length);
     expect(g.poolSource.where(g.takenByOpponent).length, 11);
 
     g.autoFill();
     expect(g.selected[0].length, 11);
-    expect(tourWorld.teamCost(g.selected[0]), lessThanOrEqualTo(100));
+    expect(tourWorld.teamCost(g.selected[0]), lessThanOrEqualTo(110));
     expect(g.selected[0].where(g.selected[1].contains), isEmpty);
 
     g.backToLobby(); // before the XI is locked: nothing is sent, nothing is lost
@@ -206,7 +211,7 @@ void main() {
     expect(g.overs, 5, reason: 'the lobby settings come back');
     expect(g.groundIdx, 4);
     expect(g.tourMode, isFalse);
-    expect(g.purse, 100);
+    expect(g.purse, 100, reason: 'Quick Play’s purse again');
   });
 
   test('tournament prices are worked out from the stats as vs System prices an era, not the card prices', () {
@@ -230,6 +235,49 @@ void main() {
     expect(cheapest, greaterThan(40), reason: 'no near-free XI');
     expect(dearest, greaterThan(150), reason: 'even ₹150 Cr cannot buy the 11 dearest');
   });
+
+  test('the era by the day: 1, 4, 7, 0 the latest, 2, 5, 8 the middle, 3, 6, 9 the oldest', () {
+    expect([for (var d = 0; d < 10; d++) tourEraOfDay('2026-12-1$d')], [2, 2, 1, 0, 2, 1, 0, 2, 1, 0]);
+    expect(tourEraOfDay('2026-12-31'), 2);
+    expect(Tournament.fromServer({'day': '2026-12-13'}).era, 0, reason: 'from the day when the server does not say');
+    expect(Tournament.fromServer({'day': '2026-12-13', 'era': 1}).era, 1);
+  });
+
+  test('every era\'s tournament prices are its Quick Play prices', () {
+    final tw = loadTourWorlds();
+    for (final (i, w) in tw.indexed) {
+      expect(w.price.keys.toSet(), worlds[i].players.map((p) => p.name).toSet(), reason: eras[i].label);
+      final own = World(Dataset(w.players, w.venues, w.leaguePar));
+      for (final n in w.price.keys) {
+        expect(w.priceOf(n), own.priceOf(n), reason: '${eras[i].label} $n');
+      }
+    }
+  });
+
+  for (final era in [0, 1]) {
+    test('a ${eras[era].label} day: that era\'s players and prices, also for the whole match', () async {
+      final tw = loadTourWorlds();
+      final server = FakeTourServer(tw[era], era: era)..isSignedIn = true;
+      final g = GameController(eraWorlds: worlds, onlineWorld: clubWorld, clubWorld: clubWorld, tourWorlds: tw)
+        ..onlineAvailable = true
+        ..clubApi = server;
+      expect(await g.loadTournament(), '');
+      expect(g.tournament!.era, era);
+      expect(g.tourWorld, same(tw[era]));
+      expect(g.startTournament(), '');
+      expect(g.world, same(tw[era]));
+      expect(g.purse, 110);
+      expect(g.poolSource.length, tw[era].players.length);
+      g.autoFill();
+      expect(tw[era].teamCost(g.selected[0]), lessThanOrEqualTo(110));
+      g.lockSquad();
+      await Future<void>.delayed(Duration.zero);
+      expect(server.calls.last, 'tourStart');
+      expect(g.tourMode, isTrue);
+      g.tournament = Tournament.fromServer({...server._reply, 'era': 2});
+      expect(g.world, same(tw[era]), reason: 'a reload on a new day does not change the match being played');
+    });
+  }
 
   test('a bigger purse lets the user pick a dearer XI', () async {
     final (g, server) = await signedIn();
@@ -381,9 +429,9 @@ void main() {
       // won: one line; next: open, with both purses; locked: one line
       expect(find.text('181/6 v 150/9'), findsOneWidget);
       expect(find.text('₹118 Cr'), findsOneWidget);
-      expect(find.text('₹130 Cr'), findsOneWidget);
+      expect(find.text('₹120 Cr'), findsOneWidget);
       expect(find.text('2 tries left'), findsOneWidget);
-      expect(find.text('₹150 Cr XI'), findsOneWidget);
+      expect(find.text('₹130 Cr XI'), findsOneWidget);
       expect(find.byIcon(Icons.lock_rounded), findsOneWidget);
       // the top three, the last of them being you
       expect(find.text('Team 2'), findsOneWidget);
@@ -545,7 +593,7 @@ void main() {
       child: MaterialApp(theme: buildTheme(true), home: const SquadScreen()),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('vs Royal Strikers · ₹100 Cr XI'), findsOneWidget);
+    expect(find.text('vs Royal Strikers · ₹110 Cr XI'), findsOneWidget);
     expect(find.text('Win to unlock challenge 2 · try 1 of 3'), findsOneWidget);
     await tester.tap(said('Confirm XI'));
     await tester.pumpAndSettle();
@@ -579,7 +627,7 @@ void main() {
     }
     final r = g.tournament!.resultOf(0)!;
     expect(g.tourMsg, startsWith('You won with an NRR of ${r.nrrText}. Next purse: ₹120 Cr.'));
-    expect(g.tourMsg, contains('Harbour Titans with a ₹130 Cr XI'));
+    expect(g.tourMsg, contains('Harbour Titans with a ₹120 Cr XI'));
     g.backToLobby();
     await tester.pump(const Duration(seconds: 5));
   });

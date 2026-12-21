@@ -45,8 +45,8 @@ fielding; the batting side sees the bowler first) → watch the over ball by bal
 batter comes in and either side may change its plan for the rest of the over → innings break with the
 target → the chase → result and scorecard.
 
-**Tournament loop (signed in, daily):** today's challenge 1 on ₹100 Cr → win → challenge 2 on ₹120 Cr against a
-₹130 Cr System XI → win → challenge 3 on ₹140 Cr against ₹150 Cr → each challenge allows 3 tries, each loss takes ₹2 Cr off
+**Tournament loop (signed in, daily):** today's era → challenge 1 on ₹110 Cr against a ₹110 Cr System XI → win →
+challenge 2 on ₹120 Cr against ₹120 Cr → win → challenge 3 on ₹130 Cr against ₹130 Cr → each challenge allows 3 tries, each loss takes ₹2 Cr off
 that challenge's purse, and the third loss at one ends the run; everything resets at midnight India time.
 
 **Club loop (signed in):** play 20-over online matches → earn money → buy, sell and swap players in the
@@ -58,7 +58,7 @@ Transfer Market → field a stronger squad online.
 |---|---|---|---|---|---|
 | Quick Play | The System (AI) | One era: 2005–15 (179 players), 2016–22 (162) or 2023–26 (119, the default) | ₹100 Cr purse | No | Nothing |
 | Quick Play: Captain's Draft | The System | The same eras, picked in turns | None | No | Nothing |
-| Daily Challenge | The System, 3 daily challenges | The 119 players of the 2023–26 era, at tournament prices (₹5.5–20 Cr) | ₹100 / ₹120 / ₹140 Cr by challenge, less ₹2 Cr per loss there | Google | Nothing |
+| Daily Challenge | The System, 3 daily challenges | One era a day, by the date: 2023–26, 2016–22 or 2005–15, at tournament prices | ₹110 / ₹120 / ₹130 Cr by challenge, less ₹2 Cr per loss there | Google | Nothing |
 | My Club vs System | The System | The player's club squad | None: the players are already owned | Google | Nothing |
 | Play Online | A random player who chose the same match length | The player's club squad | None | Google | 20 overs: ₹1 Cr for a win, ₹30 L for a loss or tie. 5 overs: nothing |
 | Play with a friend | A friend who joins the player's room with its code | The player's club squad | None | Google | Nothing |
@@ -94,13 +94,19 @@ offers *Captain's Draft* first, then *Purse* (`quickDraft`, true at launch; `dra
 
 - **Challenges:** the server makes three challenges each India day, the same for every player, the first
   time anyone asks for them (`tournaments/{day}` in Firestore). Each has a stadium (one of the six featured
-  grounds), 20 overs, a System team name and a System XI picked from the 2023–26 players at their tournament
-  prices within ₹100 Cr, ₹130 Cr and ₹150 Cr. The System XI has its usual shape: a keeper and 4 more batters,
-  5 bowlers and one more batter or all-rounder.
-- **The purse:** fixed for each challenge: ₹100 Cr, ₹120 Cr, then ₹140 Cr (`PURSES_L`). Each loss, tie or left
-  match takes ₹2 Cr off that challenge's purse for the retry (`LOSS_CUT_L`), so challenge 1 is played on ₹100, ₹98,
-  then ₹96 Cr; the next challenge starts on its full purse. The player builds an XI from the 119 players of the
-  2023–26 era (not the club squad), without the System's players. The net run rate doesn't change the purse; it
+  grounds), 20 overs, a System team name and a System XI picked from the day's era at its tournament
+  prices within ₹110 Cr, ₹120 Cr and ₹130 Cr, the player's full purse. The System XI has its usual shape: a keeper
+  and 4 more batters, 5 bowlers and one more batter or all-rounder.
+- **The era** (built 2026-12-21) goes by the last digit of the India date's day of the month: 1, 4, 7 and 0 the
+  2023–26 players (119), 2, 5 and 8 the 2016–22 (162), 3, 6 and 9 the 2005–15 (179) (`eraOfDay` in
+  `tournamentRules.ts`, `tourEraOfDay` in `lib/tournament.dart`). It is saved with the challenges and sent as `era`;
+  the app plays the match on that era's data (`tourWorlds`, `tourEra` in `lib/controller.dart`) and keeps it for the
+  match even if the day turns. The page shows it on the next challenge (*Challenge 2 · 2016–22 era · Wankhede*), and the
+  rules sheet has a row for it.
+- **The purse:** fixed for each challenge: ₹110 Cr, ₹120 Cr, then ₹130 Cr (`PURSES_L`, and `SYSTEM_BUDGETS_L`, the
+  same). Each loss, tie or left match takes ₹2 Cr off that challenge's purse for the retry (`LOSS_CUT_L`), so
+  challenge 1 is played on ₹110, ₹108, then ₹106 Cr; the next challenge starts on its full purse. The player builds
+  an XI from the day's era (not the club squad), without the System's players. The net run rate doesn't change the purse; it
   only ranks the leaderboard. An all-out side counts its full 20 overs in the NRR, as in cricket.
 - **The run:** the challenges are played in order, and each opens only when the one before is won (the
   server refuses any other). Each challenge allows 3 tries (`MAX_TRIES`): a loss, a tie or leaving a match
@@ -124,7 +130,7 @@ offers *Captain's Draft* first, then *Purse* (`quickDraft`, true at launch; `dra
   confirmation before the XI is locked (leaving after that is a loss and uses a try), and the NRR and the next purse on
   the result card.
 - **Money:** the tournament purse is for the tournament only. It never reaches the club wallet, and it goes
-  back to ₹100 Cr at midnight India time with the next day's challenges.
+  back to ₹110 Cr at midnight India time with the next day's challenges.
 - **How it runs:** the match is played on the phone, as in Quick Play, with autoplay. The server checks
   the XI when it is locked (`tourStart`) and gets both innings when the match ends (`tourResult`), works out
   the NRR and sets the purse for the next match. A result the phone could not send is sent the next time the tournament page
@@ -175,12 +181,13 @@ offers *Captain's Draft* first, then *Purse* (`quickDraft`, true at launch; `dra
   practice the cheapest player costs ₹4–5.5 Cr and the median about ₹10–11.5 Cr, so the cheapest legal XI
   costs about ₹70 Cr. Batting value weights strike rate above average. Bowling value uses economy, average
   and strike rate. Small samples are discounted, and all-rounders get extra credit for their second skill.
-- **Tournament prices:** the tournament uses only the 119 players of the 2023–26 era (all of them market
-  players), priced the same way from their 2023–26 stats, which also decide their balls in tournament matches
-  (₹5.5–20 Cr, median ₹10 Cr; the cheapest 11 cost ₹69 Cr and the 11 dearest ₹179.5 Cr), so the
-  tournament's ₹100–150 Cr purses go as far as Quick Play's ₹100 Cr. `functions/buildTournamentPrices.js` writes
-  `assets/tournament_prices.json` and `functions/tournament_prices.json`; the app and the server both use it.
-- **Club prices:** the tournament prices, copied into `assets/club_catalog.json` by
+- **Tournament prices:** each era's players priced the same way from that era's stats, which also decide their
+  balls in tournament matches, so they are the Quick Play prices. 2023–26: ₹5.5–20 Cr, median ₹10 Cr, cheapest 11
+  ₹69 Cr; 2016–22: ₹4–20 Cr, median ₹11.5 Cr, cheapest 11 ₹72.5 Cr; 2005–15: ₹5–20 Cr, median ₹11 Cr, cheapest 11
+  ₹69.5 Cr. `functions/buildTournamentPrices.js` writes `assets/tournament_prices.json` and
+  `functions/tournament_prices.json`: `players` is the 2023–26 table (the club copies it), and `eras` has a table
+  for each era with its players' roles, which the server uses for the older eras. The app and the server both use it.
+- **Club prices:** the tournament's 2023–26 prices, copied into `assets/club_catalog.json` by
   `functions/buildClubCatalog.js`, so every player costs the same in the market, online, My Club and the
   tournament.
 
@@ -260,7 +267,16 @@ spare) or a tie. There is no Super Over.
 
 ## The System (AI opponent)
 
-- Plays under one of ten made-up team names, such as Royal Strikers, Harbour Titans and Desert Falcons.
+- **Team name** (built 2026-12-21, replacing ten made-up names): after a star in its XI, *Dhoni's XI*, *Team Dhoni* or
+  *Dhoni Eleven*, or else after the era (*Class of 2010*, *The 2007 Originals*, *All Stars XI*, *World XI*; 5 or 6 for each
+  era). The stars are only the user's 33, by these names (`starNames`, `STAR_NAMES`): Dhoni, Malinga, Bravo (DJ),
+  Hussey (MEK), McCullum (BB), Miller (DA), Afridi (Shahid), Surya (SA Yadav), AB (de Villiers), Virat, Rohit, Buttler,
+  Sammy, Morgan, Gayle, Warner, Dilshan, Watson, Narine, Pietersen, Hafeez, Babar, Maxwell, Guptill, Kane (Williamson),
+  Phillips (GD), Shakib, Iyer (SS), Hardik, Malik (Shoaib), Hope (SD), Brook and Sanju. With two in the XI, the one with
+  more T20Is in the era. 25 of them are in 2005–15, 25 in 2016–22 and 12 in 2023–26. Quick Play and My Club take the era a quarter of the time anyway, and a Captain's Draft
+  always (it starts with no players). A Daily Challenge day's three names all differ. Code: `lib/team_names.dart` and the
+  same rules in `functions/src/cc/tournamentRules.ts` (`systemTeamName`); keep the two the same. The server reads the
+  matches from the era tables in `tournament_prices.json`.
 - **XI:** 5 bowlers, 5 batters and one more batter or all-rounder, including a keeper and within the ₹100 Cr
   purse. Some randomness makes it change from match to match.
 - **Bowling:** the eligible bowler with the best economy for the phase, with a little noise. Plans: Attack
@@ -386,12 +402,16 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   Challenge and teal Play Online (`PageSide` in `lib/setup_widgets.dart`). The old gold (`goldSolid`, with dark ink) is softer
   than a six's gold (`sixBg`). Each has its icon on a tile, a line over the title, and one live figure in a tinted block: the
   ₹100 Cr purse, the challenges won today (*1/3*) and the club purse (*Sign in* when signed out).
-- Choosing a match (shared parts in `lib/setup_widgets.dart`): Quick Play opens as a sheet over the home page
-  (`showQuickPlay` in `lib/screens/vs_system_screen.dart`) with the era, the overs, a card for each stadium and *Pick your
-  XI*. Play Online (`lib/screens/online_lobby_screen.dart`) has the club on one row (team name, which a tap changes, squad,
-  purse, Transfer Market), the overs and stadium on one line, whose stadium opens a list, and a plate for each way to
-  play: *Find opponent* with what a win pays, *Play with a friend* and *My Club v System*. Every stadium card has its
-  average score inside it.
+- Choosing a match (shared parts in `lib/setup_widgets.dart`), in the calm look of team selection (picked 2026-12-21): plain
+  cards with thin lines, no tiles or tinted blocks. Quick Play opens as a sheet over the home page (`showQuickPlay` in
+  `lib/screens/vs_system_screen.dart`): one card of tabs for the teams (*Captain's Draft* over *Pick in turns, no purse*,
+  *Purse* over *₹100 Cr to spend*), the era and the overs, the picked one with a line of the page's colour under it
+  (`SetupTabs`); then the stadiums as a table, a row each with its flag, what it suits, its average first-innings score
+  and a round mark on the one picked (`StadiumList`); then *Start the draft* or *Pick your XI*. Play Online
+  (`lib/screens/online_lobby_screen.dart`) has the club in plain text under its bar (team name, which a tap changes,
+  players and purse, then a *Transfer Market* row), the overs (the picked one outlined) and stadium on one line, whose
+  stadium opens the same table, and a plain plate for each way to play, its icon without a tile: *Find opponent*, outlined
+  in teal with what a win pays, *Play with a friend* and *My Club v System*.
 - The home page has no tagline under the title (taken out 2026-12-21). The grass below its cards is empty unless
   Settings → *Home animations* is on (`homeAnimations` in `lib/settings.dart`, off by default since 2026-12-21). Off, a
   double tap on the grass brings out the batter for that visit, an easter egg (`_egg` in `lib/lobby_screen.dart`). On,

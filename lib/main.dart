@@ -50,19 +50,20 @@ Future<void> main() async {
   final onlineWorld = World(online, prices: prices);
   final clubWorld =
       World(featured.isEmpty ? online : Dataset(online.players, featured, online.leaguePar), prices: prices);
-  // Daily Challenge uses the 2023–26 era's players only, on their 2023–26 stats, priced the way vs System
-  // prices an era (functions/buildTournamentPrices.js), so its ₹100–150 Cr purses go as far as Quick Play's.
-  final tourPrices =
-      clubPricesFromJson(jsonDecode(await rootBundle.loadString('assets/tournament_prices.json')) as Map<String, dynamic>);
-  final modern = eraData[defaultEra]; // 2023–26
-  final tourWorld =
-      World(featured.isEmpty ? modern : Dataset(modern.players, featured, modern.leaguePar), prices: tourPrices);
+  // Daily Challenge uses one era a day (the server says which), each on its own stats, priced the way vs System
+  // prices an era (functions/buildTournamentPrices.js), so its ₹110–130 Cr purses go as far as Quick Play's.
+  final tourPrices = tourEraPricesFromJson(
+      jsonDecode(await rootBundle.loadString('assets/tournament_prices.json')) as Map<String, dynamic>);
+  final tourWorlds = [
+    for (final (i, d) in eraData.indexed)
+      World(featured.isEmpty ? d : Dataset(d.players, featured, d.leaguePar), prices: tourPrices.elementAtOrNull(i)),
+  ];
   final theme = await ThemeController.load();
   await AppSettings.instance.load();
   await AppSettings.instance.countLaunch();
   Sounds.instance.preload(); // in the background, so the first six isn't silent
   final controller =
-      GameController(eraWorlds: eraWorlds, onlineWorld: onlineWorld, clubWorld: clubWorld, tourWorld: tourWorld);
+      GameController(eraWorlds: eraWorlds, onlineWorld: onlineWorld, clubWorld: clubWorld, tourWorlds: tourWorlds);
   try {
     await Firebase.initializeApp();
     controller.onlineAvailable = true;
