@@ -1,11 +1,13 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'settings.dart';
 
 /// Wrap any screen with [BallEffects]. Whenever [seq] changes, the effect for
 /// [kind] plays on top of [child]:
-///   'six'  -> the ball flies off the top of the screen, then SIX banners sweep in (1s)
-///   'wkt'  -> ball hits the stumps, stumps & bails fly apart
-/// Any other kind is ignored. Touches pass through to [child] (IgnorePointer).
+///   'six'  -> the ball flies off the top of the screen, then SIX banners sweep in (1s). Not played at
+///             present, and no screen uses this: the panel shows every ball (play_widgets.dart).
+/// Any other kind plays nothing and ends one that is running (the rest of the over was skipped). Touches pass
+/// through to [child] (IgnorePointer).
 class BallEffects extends StatefulWidget {
   final int seq;
   final String kind;
@@ -19,7 +21,6 @@ class BallEffects extends StatefulWidget {
 class _BallEffectsState extends State<BallEffects> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(vsync: this);
   late int _seen = widget.seq;
-  String _kind = '';
   double _drift = 0; // sideways direction of the six, varies per ball
 
   @override
@@ -27,10 +28,13 @@ class _BallEffectsState extends State<BallEffects> with SingleTickerProviderStat
     super.didUpdateWidget(old);
     if (widget.seq == _seen) return;
     _seen = widget.seq;
-    if (widget.kind != 'six' && widget.kind != 'wkt') return;
-    _kind = widget.kind;
-    if (_kind == 'six') _drift = math.Random(_seen).nextDouble() * 2 - 1;
-    _c.duration = Duration(milliseconds: _kind == 'six' ? 1000 : 1700);
+    if (widget.kind != 'six') {
+      _c.stop(); // the build that follows takes it off the screen
+      return;
+    }
+    if (AppSettings.calm(context)) return; // Settings → Reduced animations, or the phone's own setting
+    _drift = math.Random(_seen).nextDouble() * 2 - 1;
+    _c.duration = const Duration(milliseconds: 1000);
     _c.forward(from: 0);
   }
 
@@ -40,25 +44,12 @@ class _BallEffectsState extends State<BallEffects> with SingleTickerProviderStat
     super.dispose();
   }
 
-  /// Small screen shake when the stumps are hit.
-  Offset _shake(double t) {
-    if (_kind != 'wkt' || t < 0.17 || t > 0.45) return Offset.zero;
-    final u = (t - 0.17) / 0.28;
-    final amp = 9.0 * (1 - u);
-    return Offset(math.sin(u * 38) * amp, math.cos(u * 31) * amp * .6);
-  }
-
   @override
   Widget build(BuildContext context) {
     return Stack(
       fit: StackFit.expand,
       children: [
-        AnimatedBuilder(
-          animation: _c,
-          child: widget.child,
-          builder: (context, child) =>
-              Transform.translate(offset: _c.isAnimating ? _shake(_c.value) : Offset.zero, child: child),
-        ),
+        widget.child,
         IgnorePointer(
           child: AnimatedBuilder(
             animation: _c,
@@ -67,7 +58,7 @@ class _BallEffectsState extends State<BallEffects> with SingleTickerProviderStat
               final t = _c.value;
               return CustomPaint(
                 size: Size.infinite,
-                painter: _kind == 'six' ? _SixPainter(t, _drift) : _StumpsPainter(t),
+                painter: _SixPainter(t, _drift),
               );
             },
           ),
@@ -160,149 +151,4 @@ class _SixPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SixPainter o) => o.t != t;
-}
-
-// ─────────────────────── WICKET: stumps knocked down ───────────────────────
-
-class _StumpsPainter extends CustomPainter {
-  final double t;
-  _StumpsPainter(this.t);
-
-  static const _hit = 0.17; // moment of impact
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width, h = size.height;
-    final cx = w / 2;
-    final ground = h * 0.60;
-    final stumpH = math.min(h * 0.26, 190.0);
-    final gap = math.min(w * 0.085, 38.0);
-    final sw = math.max(7.0, gap * .26);
-    final top = ground - stumpH;
-
-    final fadeOut = t > 0.78 ? 1 - (t - 0.78) / 0.22 : 1.0;
-    final fadeIn = _clamp01(t / 0.05);
-    final a = (fadeOut * fadeIn).clamp(0.0, 1.0);
-
-    // dim the scene + red tint on impact
-    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.black.withOpacity(.42 * a));
-    if (t > _hit) {
-      final f = _clamp01(1 - (t - _hit) / 0.5);
-      canvas.drawRect(
-        Offset.zero & size,
-        Paint()
-          ..shader = RadialGradient(
-            colors: [Colors.transparent, Colors.redAccent.withOpacity(.45 * f)],
-            stops: const [0.45, 1],
-          ).createShader(Offset.zero & size),
-      );
-    }
-
-    // pitch strip under the stumps
-    canvas.drawOval(
-      Rect.fromCenter(center: Offset(cx, ground + 6), width: gap * 5.2, height: 14),
-      Paint()..color = Colors.black.withOpacity(.35 * a),
-    );
-
-    // ball dropping in
-    if (t < _hit + 0.05) {
-      final p = _clamp01(t / _hit);
-      final by = -30 + (top - 4 + 30) * p * p;
-      final trail = Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Colors.transparent, Colors.white.withOpacity(.7)],
-        ).createShader(Rect.fromLTWH(cx - 3, by - 90, 6, 90));
-      canvas.drawRect(Rect.fromLTWH(cx - 2, by - 90, 4, 90), trail);
-      canvas.drawCircle(Offset(cx, by), 9, Paint()..color = const Color(0xFFD7263D));
-      canvas.drawArc(Rect.fromCircle(center: Offset(cx, by), radius: 6.5), -.5, 2.2, false,
-          Paint()..style = PaintingStyle.stroke..strokeWidth = 1..color = Colors.white.withOpacity(.8));
-    }
-
-    // impact burst
-    if (t >= _hit && t < _hit + 0.22) {
-      final f = (t - _hit) / 0.22;
-      final c = Offset(cx, top);
-      canvas.drawCircle(
-        c,
-        20 + 110 * f,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 4 * (1 - f)
-          ..color = Colors.white.withOpacity(.9 * (1 - f)),
-      );
-      final sr = math.Random(5);
-      for (var i = 0; i < 14; i++) {
-        final ang = sr.nextDouble() * 2 * math.pi, dist = (30 + sr.nextDouble() * 110) * f;
-        canvas.drawCircle(c + Offset(math.cos(ang), math.sin(ang)) * dist, 2.4 * (1 - f),
-            Paint()..color = const Color(0xFFFFD27A).withOpacity(1 - f));
-      }
-    }
-
-    final u = _clamp01((t - _hit) / (1 - _hit)); // 0 before impact
-    final wood = Paint()..shader = const LinearGradient(colors: [Color(0xFFF3D391), Color(0xFFC99A4B)]).createShader(Rect.fromLTWH(0, 0, sw, stumpH));
-    final edge = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..color = const Color(0xFF6B4A1B).withOpacity(a);
-
-    // stumps: left, middle, right  (dx, upward kick, spin)
-    const cfg = [
-      [-1.00, 0.55, -3.2],
-      [0.18, 0.95, 2.1],
-      [1.05, 0.70, 3.6],
-    ];
-    for (var i = 0; i < 3; i++) {
-      final sx = cx + (i - 1) * gap;
-      final mid = Offset(sx, top + stumpH / 2);
-      final dx = cfg[i][0] * u * w * 0.33;
-      final dy = -cfg[i][1] * u * h * 0.30 + 2.6 * u * u * h * 0.30;
-      canvas.save();
-      canvas.translate(mid.dx + dx, mid.dy + dy);
-      canvas.rotate(cfg[i][2] * u);
-      final r = RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: sw, height: stumpH), Radius.circular(sw / 2.4));
-      canvas.saveLayer(r.outerRect.inflate(4), Paint()..color = Colors.white.withOpacity(a));
-      canvas.translate(-sw / 2, -stumpH / 2);
-      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(0, 0, sw, stumpH), Radius.circular(sw / 2.4)), wood);
-      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(0, 0, sw, stumpH), Radius.circular(sw / 2.4)), edge);
-      canvas.restore();
-      canvas.restore();
-    }
-
-    // two bails flying high
-    const bails = [
-      [-0.55, 1.55, -9.0],
-      [0.65, 1.80, 11.0],
-    ];
-    for (var i = 0; i < 2; i++) {
-      final bx = cx + (i == 0 ? -gap / 2 : gap / 2);
-      final by = top - 4;
-      final dx = bails[i][0] * u * w * 0.4;
-      final dy = -bails[i][1] * u * h * 0.34 + 2.8 * u * u * h * 0.34;
-      canvas.save();
-      canvas.translate(bx + dx, by + dy);
-      canvas.rotate(bails[i][2] * u);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: gap * .95, height: sw * .55), const Radius.circular(3)),
-        Paint()..color = const Color(0xFFF7E3B0).withOpacity(a),
-      );
-      canvas.restore();
-    }
-
-    // dust puffs on the ground
-    if (t > _hit && t < _hit + 0.4) {
-      final f = (t - _hit) / 0.4;
-      for (var i = -2; i <= 2; i++) {
-        canvas.drawCircle(
-          Offset(cx + i * gap * .8 + i * 18 * f, ground - 4 * f),
-          8 + 16 * f,
-          Paint()..color = const Color(0xFFD9C7A0).withOpacity(.28 * (1 - f)),
-        );
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_StumpsPainter o) => o.t != t;
 }

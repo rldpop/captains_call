@@ -1,8 +1,15 @@
 // Callable functions for server-authoritative online matches.
 // Clients never write match data: they call these, and read `ccMatches/{id}` (read-only).
 //
-// Flow:  ccFindMatch (random opponent, no code) -> ccLineup (both) -> ccToss -> ccOpeners -> [ccOver (both) -> ccBatter on wickets]* -> done
-// (ccCreate/ccJoin remain for private, code-based matches.)
+// Flow:  ccFindMatch (random opponent, no code) -> ccLineup (both) -> ccToss -> ccOpeners -> [over]* -> done
+// Each over: ccOver from the bowling side (bowler + plan), then ccOver from the batting side, which sees the
+// bowler (never the plan) and locks last; that plays the over. When a wicket stops it: ccBatter (next batter,
+// and the batting plan may change), then ccReplan from the bowling side, which sees the new batter and may
+// change its plan; the over then carries on. A plan stays secret until both sides have chosen: `game.chunk` then
+// carries both with the balls they were played with.
+// Play with a friend: ccCreate makes a room under a 5-character code and ccJoin joins it by that code;
+// both then carry on from ccLineup. Friend matches pay no club rewards, and a room nobody joins closes
+// after ROOM_OPEN_MS.
 import { onCall, HttpsError, CallableRequest } from "firebase-functions/v2/https";
 import { getFirestore, FieldValue, Transaction } from "firebase-admin/firestore";
 import { emptyStats, performancePoints } from "../engine";
@@ -11,8 +18,8 @@ import { world } from "./dataset";
 import { payMatchRewards, squadOf, clubRules } from "./club";
 import { onlineToday, onlineTodayNow, assertUnderLimit, countMatch, MAX_ONLINE_PER_DAY } from "./limits";
 import {
-  Game, Side, other, newGame, applyOpeners, eligibleBowlers, remaining, startOver, runOver,
-  resumeAfterBatter, coinFlip, compactFinished,
+  Game, Side, other, newGame, applyOpeners, eligibleBowlers, remaining, startOver, runOver, bowlingSide,
+  sendInBatter, changePlan, ballsLeftInOver, plansOf, publicGame, coinFlip, compactFinished,
 } from "./match";
 
 // index.ts calls initializeApp(); resolve Firestore lazily so import order never matters.
@@ -128,11 +135,14 @@ function autoXI(pool: Map<string, number>): string[] {
   return xi;
 }
 
+/** Each over starts with the bowling side naming its bowler; the batting side chooses once it can see him. */
+const overStart = (g: Game) => ({ type: "over", side: bowlingSide(g) });
+
 function awaitingAfter(g: Game): Record<string, unknown> {
   if (g.done) return { type: "done" };
   if (g.ctx) return { type: "batter", side: g.inn.batSide };
   if (g.inn.legal === 0 && g.inn.overHistory.length === 0) return { type: "openers", side: g.inn.batSide };
-  return { type: "over" };
+  return overStart(g);
 }
 
 /** Points for one side: sum of each card's performancePoints + win/tie bonus. */
@@ -154,7 +164,8 @@ function sideAward(g: Game, side: Side, names: string[]): number {
 }
 
 // ---------------------------------------------------------------- decision timer
-// Each online decision (openers, the over's bat plan / bowler + plan, next batter) has 30s; the XI has 60s.
+// Each online decision (openers, the bowler + plan, the bat plan, the next batter, the plan after a new batter)
+// has 30s, one side at a time; the XI has 60s.
 // The phones count down locally and auto-pick at 0; `deadlineMs` is the server-side backstop:
 // once it passes, either player may call ccTimeout and the server auto-picks for whoever is late.
 // The deadline also covers the time the phones spend animating the balls just played, plus a grace.
@@ -164,6 +175,7 @@ const TOSS_MS = 5_000; // toss winner's bat/bowl call (after the coin has landed
 export const OFFLINE_MS = 60_000; // no ping for this long = lost connection -> forfeit
 const GRACE_MS = 5_000; // network + clock differences
 const BALL_ANIM_MS = 900; // per ball replayed on the phones before the controls come back
+const SHEET_MS = 15_000; // both phones show the team sheets before the openers (GameController.sheetSecs)
 const TOSS_REVEAL_MS = 4_500; // GameController.tossRevealMs
 const deadline = (animMs = 0) => Date.now() + DECISION_MS + GRACE_MS + animMs;
 function animMsOf(g: Game): number {
@@ -174,18 +186,26 @@ function animMsOf(g: Game): number {
 
 /**
  * Writes the game back and, if it just ended, settles points — all in one transaction.
+ * While an over waits at a wicket its plans go to `secret/pending` and the game both phones read shows none.
  * A finished game is stored compacted (no ball-by-ball / over logs) and its secret docs
  * (lineups, pending over choices) are deleted, so a completed match keeps only scores and result.
+ * `awaiting` replaces the next step worked out from the game; `animMs` the time for the balls just played.
  */
-function saveGame(tx: Transaction, ref: FirebaseFirestore.DocumentReference, m: FirebaseFirestore.DocumentData, g: Game) {
+function saveGame(
+  tx: Transaction, ref: FirebaseFirestore.DocumentReference, m: FirebaseFirestore.DocumentData, g: Game,
+  opts: { awaiting?: Record<string, unknown>; animMs?: number } = {},
+) {
   const upd: Record<string, unknown> = {
-    game: clean(g.done ? compactFinished(g) : g), awaiting: awaitingAfter(g), waiting: { bat: false, bowl: false },
-    deadlineMs: g.done ? null : deadline(animMsOf(g)),
+    game: clean(g.done ? compactFinished(g) : publicGame(g)), awaiting: opts.awaiting ?? awaitingAfter(g),
+    waiting: { bat: false, bowl: false }, deadlineMs: g.done ? null : deadline(opts.animMs ?? animMsOf(g)),
   };
+  const pending = ref.collection("secret").doc("pending");
+  if (!g.done) tx.set(pending, g.ctx ? { key: "ctx", ...clean(plansOf(g.ctx)) } : { key: "played" });
   if (g.done) {
     for (const d of ["pending", "lineup_A", "lineup_B"]) tx.delete(ref.collection("secret").doc(d));
     const awards = { A: sideAward(g, "A", m.xi.A), B: sideAward(g, "B", m.xi.B) };
     upd.status = "finished";
+    upd.endedAtMs = Date.now();
     upd.result = { winner: g.winner, title: g.resultTitle };
     upd.awards = awards;
     upd.clubRewards = payMatchRewards(tx, m, g.winner, null); // lakhs, 20-over matches only
@@ -219,7 +239,7 @@ function startGame(
   const g = newGame({ A: m.players.A.name, B: m.players.B.name }, m.xi, m.config.overs, m.config.ground, firstBat);
   tx.update(ref, {
     status: "live", tossChoice: choice, game: clean(g), awaiting: { type: "openers", side: firstBat },
-    waiting: { bat: false, bowl: false }, deadlineMs: deadline(), // the toss screen has already been shown
+    waiting: { bat: false, bowl: false }, deadlineMs: deadline(SHEET_MS), // the toss screen has already been shown
   });
 }
 
@@ -231,11 +251,40 @@ function playPendingOver(
   const w = world();
   startOver(w, g, pend.bowl.bowler, pend.bat.plan, pend.bowl.plan);
   runOver(w, g);
-  if (!g.done) tx.set(ref.collection("secret").doc("pending"), { key: "played" }); // when done, saveGame deletes it
+  saveGame(tx, ref, m, g);
+}
+
+/** The key of the over waiting for its choices: the bowling side's choice is kept under it in secret/pending. */
+const overKey = (g: Game) => `${g.innings}_${Math.floor(g.inn.legal / 6)}`;
+
+/** Puts back the plans of an over waiting at a wicket (kept in secret/pending). Read before any write. */
+async function restorePlans(tx: Transaction, ref: FirebaseFirestore.DocumentReference, g: Game): Promise<void> {
+  if (!g.ctx) return;
+  const d = (await tx.get(ref.collection("secret").doc("pending"))).data();
+  if (d?.key !== "ctx") return; // stopped before plans were kept secret: the game itself still has them
+  Object.assign(g.ctx, { batPlan: d.batPlan, bowlPlan: d.bowlPlan, batPlans: d.batPlans, bowlPlans: d.bowlPlans });
+}
+
+/**
+ * The new batter is in. If balls are left in the over, the bowling side now sees him and may change its plan
+ * (awaiting "replan"); otherwise the over ends here.
+ */
+function afterNewBatter(
+  tx: Transaction, ref: FirebaseFirestore.DocumentReference, m: FirebaseFirestore.DocumentData, g: Game,
+) {
+  if (ballsLeftInOver(g)) {
+    saveGame(tx, ref, m, g, { awaiting: { type: "replan", side: bowlingSide(g), batter: g.inn.striker }, animMs: 0 });
+    return;
+  }
+  runOver(world(), g);
   saveGame(tx, ref, m, g);
 }
 
 // ---------------------------------------------------------------- callables
+/** How long a friend's room stays open for the friend to join. */
+export const ROOM_OPEN_MS = 10 * 60_000;
+
+/** Play with a friend, step 1: opens a room under a short code for the friend to join with ccJoin. */
 export const ccCreate = onCall(OPTS, async (req) => {
   const uid = uidOf(req);
   const overs = Number(req.data?.overs), ground = Number(req.data?.ground);
@@ -243,8 +292,10 @@ export const ccCreate = onCall(OPTS, async (req) => {
   if (!Number.isInteger(ground) || ground < 0 || ground >= world().venues.length) throw new HttpsError("invalid-argument", "Bad stadium.");
   assertUnderLimit(await onlineTodayNow(uid)); // counted when someone joins (ccJoin)
   const name = await displayName(req);
+  await sweepEndedMatches().catch((e) => console.warn("sweepEndedMatches failed", e));
   const doc = {
-    status: "waiting", createdAt: FieldValue.serverTimestamp(), config: { overs, ground },
+    status: "waiting", friend: true, createdAt: FieldValue.serverTimestamp(), roomExpiresMs: Date.now() + ROOM_OPEN_MS,
+    config: { overs, ground },
     players: { A: { uid, name } }, playerUids: [uid], awaiting: { type: "lineup" }, locked: { A: false, B: false },
   };
   // Short, easy-to-share code (no look-alike characters). create() fails if the code is taken, so retry.
@@ -284,6 +335,7 @@ export const ccFindMatch = onCall(OPTS, async (req) => {
   const ground = Number.isInteger(g) && g >= 0 && g < venues ? (g as number) : rndInt(venues);
   const prevId = typeof req.data?.matchId === "string" ? req.data.matchId.trim().toUpperCase() : "";
   const name = await displayName(req);
+  await sweepEndedMatches().catch((e) => console.warn("sweepEndedMatches failed", e));
 
   return db().runTransaction(async (tx) => {
     // ---- reads first
@@ -354,11 +406,13 @@ export const ccJoin = onCall(OPTS, async (req) => {
   const name = await displayName(req);
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(mref(id));
-    if (!snap.exists) throw new HttpsError("not-found", "Match not found.");
+    if (!snap.exists) throw new HttpsError("not-found", "No room has that code. Check it with your friend.");
     const m = snap.data()!;
-    if (m.players?.B?.uid === uid || m.players?.A?.uid === uid) return; // already in: idempotent
+    if (m.players?.B?.uid === uid) return; // already in: idempotent
+    if (m.players?.A?.uid === uid) throw new HttpsError("failed-precondition", "That is your own room. Send the code to your friend.");
     if (m.quick) throw new HttpsError("failed-precondition", "That match is not joinable by code.");
-    if (m.status !== "waiting") throw new HttpsError("failed-precondition", "That match already has two players.");
+    if (m.status !== "waiting") throw new HttpsError("failed-precondition", "That room already has two players.");
+    if (Number(m.roomExpiresMs ?? Infinity) < Date.now()) throw new HttpsError("not-found", "That room has closed. Ask your friend for a new code.");
     const mine = await onlineToday(tx, uid), theirs = await onlineToday(tx, m.players.A.uid);
     assertUnderLimit(mine);
     if (theirs >= MAX_ONLINE_PER_DAY) {
@@ -367,7 +421,7 @@ export const ccJoin = onCall(OPTS, async (req) => {
     const now = Date.now();
     tx.update(mref(id), {
       "players.B": { uid, name }, playerUids: [m.players.A.uid, uid], status: "lineup",
-      deadlineMs: now + XI_MS + GRACE_MS, seen: { A: now, B: now },
+      deadlineMs: now + XI_MS + GRACE_MS, seen: { A: now, B: now }, roomExpiresMs: FieldValue.delete(),
     });
     countMatch(tx, uid, mine);
     countMatch(tx, m.players.A.uid, theirs);
@@ -430,11 +484,16 @@ export const ccOpeners = onCall(OPTS, async (req) => {
     if (m.status !== "live" || m.awaiting?.type !== "openers" || m.awaiting.side !== side) throw new HttpsError("failed-precondition", "Not your turn to pick openers.");
     if (a === b || !g.inn.bat.includes(a) || !g.inn.bat.includes(b)) throw new HttpsError("invalid-argument", "Bad openers.");
     applyOpeners(g, a, b);
-    tx.update(ref, { game: clean(g), awaiting: { type: "over" }, waiting: { bat: false, bowl: false }, deadlineMs: deadline() });
+    tx.update(ref, { game: clean(g), awaiting: overStart(g), waiting: { bat: false, bowl: false }, deadlineMs: deadline() });
   });
   return { ok: true };
 });
 
+/**
+ * The choices for the next over, one side at a time. The bowling side goes first with {plan, bowler}: the
+ * bowler is shown to the batting side (awaiting.bowler), the plan stays secret. The batting side then sends
+ * {plan} and locks last, which plays the over.
+ */
 export const ccOver = onCall(OPTS, async (req) => {
   const uid = uidOf(req);
   const id = text(req.data?.matchId, "match id", 40);
@@ -446,53 +505,86 @@ export const ccOver = onCall(OPTS, async (req) => {
     const g = m.game as Game;
     if (m.status !== "live" || m.awaiting?.type !== "over") throw new HttpsError("failed-precondition", "Not waiting for over choices.");
     const role: "bat" | "bowl" = side === g.inn.batSide ? "bat" : "bowl";
-    const key = `${g.innings}_${Math.floor(g.inn.legal / 6)}`;
-    const pref = db().doc(`ccMatches/${id}/secret/pending`);
+    const key = overKey(g);
+    const pref = ref.collection("secret").doc("pending");
     const ps = await tx.get(pref);
-    let pend: Record<string, any> = ps.exists && ps.data()!.key === key ? ps.data()! : { key };
+    const pend: Record<string, any> = ps.exists && ps.data()!.key === key ? ps.data()! : { key };
     if (pend[role]) return { already: true };
 
-    if (role === "bat") {
-      if (!BAT_PLANS.includes(plan)) throw new HttpsError("invalid-argument", "Bad batting plan.");
-      pend.bat = { plan };
-    } else {
+    if (role === "bowl") {
       if (!BOWL_PLANS.includes(plan)) throw new HttpsError("invalid-argument", "Bad bowling plan.");
       const el = eligibleBowlers(w, g);
       if (typeof bowlerIn !== "string" || !el.includes(bowlerIn)) throw new HttpsError("invalid-argument", "That bowler is not eligible.");
       pend.bowl = { bowler: bowlerIn, plan };
-    }
-    if (!(pend.bat && pend.bowl)) {
+      if (pend.bat) { // the batting side chose first (a match that began before choices took turns)
+        playPendingOver(tx, ref, m, g, pend);
+        return { played: true };
+      }
       tx.set(pref, pend);
-      tx.update(ref, { [`waiting.${role}`]: true });
+      tx.update(ref, {
+        awaiting: { type: "over", side: g.inn.batSide, bowler: bowlerIn }, waiting: { bat: false, bowl: true },
+        deadlineMs: deadline(),
+      });
       return { waiting: true };
     }
+    if (!pend.bowl) throw new HttpsError("failed-precondition", "Wait until the bowler has been chosen.");
+    if (!BAT_PLANS.includes(plan)) throw new HttpsError("invalid-argument", "Bad batting plan.");
+    pend.bat = { plan };
     playPendingOver(tx, ref, m, g, pend);
     return { played: true };
   });
   return result;
 });
 
+/**
+ * After a wicket the batting side sends in the next batter ({batter}) and may change its plan for the rest of
+ * the over ({plan}, optional). The bowling side then sees the new batter and may change its plan (ccReplan).
+ */
 export const ccBatter = onCall(OPTS, async (req) => {
   const uid = uidOf(req);
   const id = text(req.data?.matchId, "match id", 40);
   const batter = text(req.data?.batter, "batter");
-  const w = world();
+  const plan = req.data?.plan === undefined ? null : text(req.data.plan, "plan", 20);
+  if (plan !== null && !BAT_PLANS.includes(plan)) throw new HttpsError("invalid-argument", "Bad batting plan.");
   await db().runTransaction(async (tx) => {
     const { ref, m, side } = await loadMatch(tx, id, uid);
     const g = m.game as Game;
     if (m.status !== "live" || m.awaiting?.type !== "batter" || m.awaiting.side !== side) throw new HttpsError("failed-precondition", "Not your turn to pick a batter.");
     if (!remaining(g.inn).includes(batter)) throw new HttpsError("invalid-argument", "That batter is not available.");
-    resumeAfterBatter(w, g, batter);
+    await restorePlans(tx, ref, g);
+    sendInBatter(g, batter);
+    if (plan !== null && g.ctx) changePlan(g.ctx, "bat", plan);
+    afterNewBatter(tx, ref, m, g);
+  });
+  return { ok: true };
+});
+
+/** The bowling side has seen the new batter: {plan} for the rest of the over (the same plan to keep it). */
+export const ccReplan = onCall(OPTS, async (req) => {
+  const uid = uidOf(req);
+  const id = text(req.data?.matchId, "match id", 40);
+  const plan = text(req.data?.plan, "plan", 20);
+  if (!BOWL_PLANS.includes(plan)) throw new HttpsError("invalid-argument", "Bad bowling plan.");
+  await db().runTransaction(async (tx) => {
+    const { ref, m, side } = await loadMatch(tx, id, uid);
+    const g = m.game as Game;
+    if (m.status !== "live" || m.awaiting?.type !== "replan" || m.awaiting.side !== side || !g.ctx) {
+      throw new HttpsError("failed-precondition", "Not your turn to set the bowling plan.");
+    }
+    await restorePlans(tx, ref, g);
+    changePlan(g.ctx, "bowl", plan);
+    runOver(world(), g);
     saveGame(tx, ref, m, g);
   });
   return { ok: true };
 });
 
 /**
- * Decision timer ran out: auto-picks for whichever side has not chosen, then carries on.
+ * Decision timer ran out: auto-picks for the side whose turn it is, then carries on.
  * Either player may call it (normally the waiting one). Before the deadline it does nothing and
- * returns `waitMs`. Auto picks: openers = top two of the batting order; next batter = next in the
- * order; bat plan "balanced"; bowler = first eligible, plan "attacking".
+ * returns `waitMs`. Auto picks: openers = top two of the batting order; bowler = first eligible, plan
+ * "attacking" (the batting side then gets its own 30s, now that it can see him); bat plan "balanced";
+ * next batter = next in the order; after a new batter the bowling plan stays as it was.
  */
 export const ccTimeout = onCall(OPTS, async (req) => {
   const uid = uidOf(req);
@@ -510,7 +602,7 @@ export const ccTimeout = onCall(OPTS, async (req) => {
   return db().runTransaction(async (tx) => {
     const { ref, m } = await loadMatch(tx, id, uid);
     const type = m.status === "lineup" ? "lineup" : m.status === "toss" ? "toss" : String(m.awaiting?.type ?? "");
-    if (!["lineup", "toss", "live"].includes(m.status) || !["lineup", "toss", "openers", "over", "batter"].includes(type)) {
+    if (!["lineup", "toss", "live"].includes(m.status) || !["lineup", "toss", "openers", "over", "batter", "replan"].includes(type)) {
       return { done: false };
     }
     const left = Number(m.deadlineMs ?? 0) - Date.now();
@@ -546,7 +638,7 @@ export const ccTimeout = onCall(OPTS, async (req) => {
     if (type === "openers") {
       applyOpeners(g, g.inn.bat[0], g.inn.bat[1]);
       tx.update(ref, {
-        game: clean(g), awaiting: { type: "over" }, waiting: { bat: false, bowl: false }, deadlineMs: deadline(),
+        game: clean(g), awaiting: overStart(g), waiting: { bat: false, bowl: false }, deadlineMs: deadline(),
         timedOut: { side: late, type, at: Date.now() },
       });
       return { done: true, timedOut: [late] };
@@ -554,26 +646,46 @@ export const ccTimeout = onCall(OPTS, async (req) => {
     if (type === "batter") {
       const next = remaining(g.inn)[0];
       if (!next) throw new HttpsError("failed-precondition", "No batter available.");
-      resumeAfterBatter(w, g, next);
+      await restorePlans(tx, ref, g);
+      sendInBatter(g, next);
+      afterNewBatter(tx, ref, m, g);
+      tx.update(ref, { timedOut: { side: late, type, at: Date.now() } });
+      return { done: true, timedOut: [late] };
+    }
+    if (type === "replan") { // the bowling plan stays as it was
+      if (!g.ctx) throw new HttpsError("failed-precondition", "No over in play.");
+      await restorePlans(tx, ref, g);
+      runOver(w, g);
       saveGame(tx, ref, m, g);
       tx.update(ref, { timedOut: { side: late, type, at: Date.now() } });
       return { done: true, timedOut: [late] };
     }
-    // over: fill in whichever choice is missing
-    const key = `${g.innings}_${Math.floor(g.inn.legal / 6)}`;
-    const ps = await tx.get(ref.collection("secret").doc("pending"));
+    // over: the bowling side chooses first, then the batting side, which has seen the bowler
+    const bowlSide = other(g.inn.batSide);
+    const pref = ref.collection("secret").doc("pending");
+    const key = overKey(g);
+    const ps = await tx.get(pref);
     const pend: Record<string, any> = ps.exists && ps.data()!.key === key ? ps.data()! : { key };
-    const sides: Side[] = [];
-    if (!pend.bat) { pend.bat = { plan: "balanced" }; sides.push(g.inn.batSide); }
     if (!pend.bowl) {
       const el = eligibleBowlers(w, g);
       if (!el.length) throw new HttpsError("failed-precondition", "No eligible bowler.");
       pend.bowl = { bowler: el[0], plan: "attacking" };
-      sides.push(other(g.inn.batSide));
+      if (pend.bat) { // the batting side chose first (a match that began before choices took turns)
+        playPendingOver(tx, ref, m, g, pend);
+      } else { // show the bowler; the batting side gets its own time to choose
+        tx.set(pref, pend);
+        tx.update(ref, {
+          awaiting: { type: "over", side: g.inn.batSide, bowler: el[0] }, waiting: { bat: false, bowl: true },
+          deadlineMs: deadline(),
+        });
+      }
+      tx.update(ref, { timedOut: { side: bowlSide, type: "bowler", at: Date.now() } });
+      return { done: true, timedOut: [bowlSide] };
     }
+    pend.bat = { plan: "balanced" };
     playPendingOver(tx, ref, m, g, pend);
-    tx.update(ref, { timedOut: { side: sides.length === 2 ? "both" : sides[0], type, at: Date.now() } });
-    return { done: true, timedOut: sides };
+    tx.update(ref, { timedOut: { side: g.inn.batSide, type: "plan", at: Date.now() } });
+    return { done: true, timedOut: [g.inn.batSide] };
   });
 });
 
@@ -620,7 +732,7 @@ export const ccForfeit = onCall(OPTS, async (req) => {
     const title = `${teamOf(side)} won — ${teamOf(o)} lost connection`;
     const detail = `${teamOf(o)} was offline for over a minute and forfeited the match.`;
     const upd: Record<string, unknown> = {
-      status: "finished", result: { winner: side, title, forfeit: o }, awaiting: { type: "done" },
+      status: "finished", result: { winner: side, title, forfeit: o }, awaiting: { type: "done" }, endedAtMs: now,
       deadlineMs: null, waiting: { bat: false, bowl: false }, settled: true, [`seen.${side}`]: now,
     };
     for (const d of ["pending", "lineup_A", "lineup_B"]) tx.delete(ref.collection("secret").doc(d));
@@ -648,14 +760,59 @@ export const ccForfeit = onCall(OPTS, async (req) => {
   });
 });
 
-/** Leaving ends the match; the opponent is told. No points are awarded for an abandoned match. */
+/**
+ * Leaving ends the match; the opponent is told. No points are awarded for an abandoned match.
+ * The app also calls this when the player leaves the result screen. Once neither player needs the match
+ * any more (both have left, or no opponent ever joined), its record is deleted: results, rewards and points
+ * are already on the players' own docs. Records a player never left are deleted by sweepEndedMatches.
+ */
 export const ccLeave = onCall(OPTS, async (req) => {
   const uid = uidOf(req);
   const id = text(req.data?.matchId, "match id", 40);
   await db().runTransaction(async (tx) => {
     const { ref, m, side } = await loadMatch(tx, id, uid);
-    if (m.status === "finished" || m.status === "abandoned") return;
-    tx.update(ref, { status: "abandoned", abandonedBy: side, awaiting: { type: "none" } });
+    const o = other(side);
+    const ended = m.status === "finished" || m.status === "abandoned";
+    const otherGone = !m.players?.[o]?.uid || m.left?.[o] === true || m.abandonedBy === o;
+    if (otherGone) {
+      deleteMatch(tx, ref);
+    } else if (ended) {
+      tx.update(ref, { [`left.${side}`]: true });
+    } else {
+      tx.update(ref, {
+        status: "abandoned", abandonedBy: side, awaiting: { type: "none" }, [`left.${side}`]: true, endedAtMs: Date.now(),
+      });
+    }
   });
   return { ok: true };
 });
+
+/** Deletes a match record and its secret docs (the only subcollection). */
+function deleteMatch(tx: Transaction, ref: FirebaseFirestore.DocumentReference) {
+  for (const d of ["pending", "lineup_A", "lineup_B"]) tx.delete(ref.collection("secret").doc(d));
+  tx.delete(ref);
+}
+
+/** How long an ended match is kept for a player who never left its result screen (the app was closed). */
+export const ENDED_KEEP_MS = 60 * 60_000;
+
+/**
+ * Deletes up to [limit] matches that ended more than ENDED_KEEP_MS ago, and friend rooms nobody joined
+ * before they closed. Run when a player looks for a match or opens a room, so no scheduled job is needed.
+ * Returns how many it deleted.
+ */
+export async function sweepEndedMatches(now = Date.now(), limit = 20): Promise<number> {
+  const [ended, rooms] = await Promise.all([
+    db().collection("ccMatches").where("endedAtMs", "<", now - ENDED_KEEP_MS).limit(limit).get(),
+    db().collection("ccMatches").where("roomExpiresMs", "<", now).limit(limit).get(),
+  ]);
+  const docs = [...ended.docs, ...rooms.docs.filter((d) => d.data().status === "waiting")];
+  if (!docs.length) return 0;
+  const b = db().batch();
+  for (const d of docs) {
+    for (const n of ["pending", "lineup_A", "lineup_B"]) b.delete(d.ref.collection("secret").doc(n));
+    b.delete(d.ref);
+  }
+  await b.commit();
+  return docs.length;
+}

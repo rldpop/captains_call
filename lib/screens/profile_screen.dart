@@ -6,25 +6,22 @@ import '../services/backend.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'team_name.dart';
+import '../confirm_dialog.dart';
 
 /// Asks, then signs out of Google. Returns true once signed out. Used by the menu and the Profile page.
 Future<bool> askSignOut(BuildContext context) async {
   final g = GameScope.of(context);
   final messenger = ScaffoldMessenger.of(context);
   final who = g.clubApi.accountEmail ?? g.clubApi.accountName;
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (c) => AlertDialog(
-      title: const Text('Sign out?'),
-      content: Text('${who == null ? 'You' : 'Sign out of $who? You'} can sign in again any time: '
-          'your club stays with your Google account.'),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Sign out')),
-      ],
-    ),
+  final ok = await confirmDialog(
+    context,
+    icon: Icons.logout,
+    title: 'Sign out?',
+    message: '${who == null ? 'You' : 'Sign out of $who? You'} can sign in again any time: '
+        'your club stays with your Google account.',
+    confirm: 'Sign out',
   );
-  if (ok != true) return false;
+  if (!ok) return false;
   try {
     await g.signOut();
   } catch (e) {
@@ -32,6 +29,31 @@ Future<bool> askSignOut(BuildContext context) async {
     return false;
   }
   messenger.showSnackBar(const SnackBar(content: Text('Signed out')));
+  return true;
+}
+
+/// Asks twice, then deletes the account and its club for good. Returns true once deleted.
+Future<bool> askDeleteAccount(BuildContext context) async {
+  final g = GameScope.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  final ok = await confirmDialog(
+    context,
+    icon: Icons.delete_forever,
+    title: 'Delete account?',
+    message: 'This permanently deletes your club squad, balance, team name and tournament '
+        'progress, and removes your sign-in from Captain’s Call. It cannot be undone. '
+        'Quick Play keeps working without an account.',
+    confirm: 'Delete for good',
+    destructive: true,
+  );
+  if (!ok) return false;
+  try {
+    await g.deleteAccount();
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text('Could not delete the account: $e')));
+    return false;
+  }
+  messenger.showSnackBar(const SnackBar(content: Text('Your account has been deleted')));
   return true;
 }
 
@@ -117,7 +139,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final g = GameScope.of(context);
     final p = context.pal;
-    return Scaffold(
+    return GroundScaffold(
       appBar: AppBar(title: const Text('Profile')),
       body: SafeArea(
         child: Narrow(
@@ -141,8 +163,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         Text(
           g.onlineAvailable
               ? 'Sign in with Google to keep a club, buy and sell players and play online. '
-                  'Play vs System works without signing in.'
-              : 'Sign-in is not available on this device. Play vs System works without it.',
+                  'Quick Play works without signing in.'
+              : 'Sign-in is not available on this device. Quick Play works without it.',
           textAlign: TextAlign.center,
           style: TextStyle(color: p.muted),
         ),
@@ -207,13 +229,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   _Stat('Balance', fmtMoney(g.wallet.balance)),
                   _Stat('Buys today', '${w.buys}/$maxBuysPerDay'),
                   _Stat('Sells today', '${w.sells}/$maxSellsPerDay'),
-                  _Stat('Exchanges today', '${w.exchanges}/$maxExchangesPerDay'),
+                  _Stat('Swaps today', '${w.exchanges}/$maxExchangesPerDay'),
                   if (_today != null) _Stat('Online matches today', '$_today/${Backend.maxOnlineMatchesPerDay}'),
                 ],
               ),
       ),
       const SizedBox(height: 22),
       PBtn('Sign out', () => askSignOut(context), secondary: true),
+      const SizedBox(height: 10),
+      Center(
+        // Quiet on purpose: grey and small, under Sign out. The confirmation still warns in red.
+        child: TextButton(
+          onPressed: () => askDeleteAccount(context),
+          style: TextButton.styleFrom(foregroundColor: p.muted),
+          child: Text('Delete account',
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: p.muted.withValues(alpha: .8))),
+        ),
+      ),
     ];
   }
 }

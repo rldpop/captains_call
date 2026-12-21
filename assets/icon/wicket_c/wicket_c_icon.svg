@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 120 120">
+  <title>Captain's Call - wicket in the C (initial version)</title>
+  <rect width="120" height="120" rx="26" fill="#F59E0B"/>
+  <path d="M84 36 A34 34 0 1 0 84 84" fill="none" stroke="#1C1917" stroke-width="14" stroke-linecap="round"/>
+  <rect x="51" y="48" width="4" height="28" rx="1" fill="#1C1917"/>
+  <rect x="58" y="48" width="4" height="28" rx="1" fill="#1C1917"/>
+  <rect x="65" y="48" width="4" height="28" rx="1" fill="#1C1917"/>
+  <rect x="50" y="44" width="20" height="3" rx="1" fill="#1C1917"/>
+</svg>

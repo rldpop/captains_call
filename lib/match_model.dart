@@ -73,7 +73,11 @@ class Innings {
 }
 
 class OverCtx {
-  final String bowler, batPlan, bowlPlan, phase;
+  final String bowler, phase;
+  /// The plans in use. Either side may change its plan after a wicket; [batPlans] and [bowlPlans]
+  /// list the plans of this over in order.
+  String batPlan, bowlPlan;
+  final List<String> batPlans, bowlPlans;
   final int runsBefore, wkBefore, overIdx;
   final List<BallEvent> events = [];
   int legalThis = 0, attempts = 0;
@@ -85,7 +89,13 @@ class OverCtx {
     required this.runsBefore,
     required this.wkBefore,
     required this.overIdx,
-  });
+  })  : batPlans = [batPlan],
+        bowlPlans = [bowlPlan];
+
+  void changePlan({String? bat, String? bowl}) {
+    if (bat != null && bat.isNotEmpty && bat != batPlan) batPlans.add(batPlan = bat);
+    if (bowl != null && bowl.isNotEmpty && bowl != bowlPlan) bowlPlans.add(bowlPlan = bowl);
+  }
 }
 
 class LastWicket {
@@ -129,4 +139,42 @@ class MatchState {
   /// Index of the team currently batting (0 = you, 1 = the system).
   int get batTeam => innings == 1 ? firstBat : 1 - firstBat;
   bool get inningsOver => inn.isOver || inn.legal >= maxOvers * 6;
+}
+
+/// The current stand: runs and legal balls since the last wicket, read from the fall of wickets
+/// ("54-2 (Name, 7.3 ov)") so it is right after a reconnect too.
+(int runs, int balls) partnership(Innings s) {
+  var runs = s.runs, balls = s.legal;
+  if (s.fow.isNotEmpty) {
+    final f = s.fow.last;
+    final r = int.tryParse(f.split('-').first.trim());
+    final at = f.lastIndexOf(', '), end = f.lastIndexOf(' ov)');
+    if (r != null && at > 0 && end > at) {
+      final parts = f.substring(at + 2, end).split('.');
+      final ov = int.tryParse(parts[0]) ?? 0, b = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
+      runs = s.runs - r;
+      balls = s.legal - (ov * 6 + b);
+    }
+  }
+  return (runs, balls);
+}
+
+/// What one batter made of a partnership.
+typedef StandShare = ({int runs, int balls});
+
+/// Each batter's part in the current stand, and its extras. Read from the balls since the last wicket: those of the
+/// finished overs, then [over], the ones so far of the over in play.
+(Map<String, StandShare> shares, int extras) standShares(Innings s, Iterable<BallEvent> over) {
+  final shares = <String, StandShare>{for (final n in [s.striker, s.non]) n: (runs: 0, balls: 0)};
+  var extras = 0;
+  for (final e in [for (final o in s.overHistory) ...o.events, ...over].reversed) {
+    if (e.wicket) break;
+    if (!e.legal) {
+      extras += e.runs;
+      continue;
+    }
+    final was = shares[e.batter];
+    if (was != null) shares[e.batter] = (runs: was.runs + e.runs, balls: was.balls + 1);
+  }
+  return (shares, extras);
 }

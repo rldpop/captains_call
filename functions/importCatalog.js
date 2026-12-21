@@ -1,7 +1,7 @@
 // Usage (from the functions folder):
-//   1. node buildOnlineDataset.js       -> writes functions/players.json (2015-2026 T20I eras combined)
-//   2. node buildClubCatalog.js         -> writes the club price table (functions/ and assets/club_catalog.json)
-//                                          with these same prices: the users' squads are dealt and traded from it
+//   1. node buildOnlineDataset.js       -> writes functions/players.json (the 2023-2026 T20I era)
+//   2. node buildClubCatalog.js         -> writes the club price table (functions/ and assets/club_catalog.json):
+//                                          the tournament prices, not these card prices
 //   3. node importCatalog.js            -> dry run: prints ratings, price bands and a starter-feasibility report
 //      node importCatalog.js --write    -> writes to Firestore catalog/ (needs GOOGLE_APPLICATION_CREDENTIALS)
 //      node importCatalog.js --write --prune -> also deletes catalog/ cards that are not in this file

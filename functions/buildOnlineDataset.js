@@ -1,4 +1,5 @@
-// Builds the online-play dataset from the two most recent T20I eras (2015-2022 + 2023-2026).
+// Builds the online-play dataset (online play, My Club, the Transfer Market and the tournament) from the
+// 2023-2026 T20I era only. SOURCES can list more eras, oldest first, to merge them.
 //
 // Usage (from the functions folder):
 //   node buildOnlineDataset.js
@@ -16,7 +17,7 @@ const fs = require("fs");
 const path = require("path");
 
 const ASSETS = path.join(__dirname, "..", "assets");
-const SOURCES = ["player_stats_2015_2022.json", "player_stats_2023_2026.json"]; // oldest first
+const SOURCES = ["player_stats_2023_2026.json"]; // oldest first
 
 const read = (f) => JSON.parse(fs.readFileSync(path.join(ASSETS, f), "utf8"));
 const r2 = (x) => Math.round(x * 100) / 100;

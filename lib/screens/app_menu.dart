@@ -5,8 +5,9 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'how_to_play_screen.dart';
 import 'profile_screen.dart';
+import 'settings_screen.dart';
 
-/// The home page's ☰ menu: the account, Profile, the theme, How to play, and sign in / out.
+/// The home page's ☰ menu: the account, Profile, the theme, Settings, How to play, and sign in / out.
 class AppMenu extends StatelessWidget {
   final ThemeController themeCtl;
   const AppMenu({super.key, required this.themeCtl});
@@ -78,6 +79,12 @@ class AppMenu extends StatelessWidget {
                 value: themeCtl.dark,
                 onChanged: (_) => themeCtl.toggle(),
               ),
+            ),
+            ListTile(
+              leading: Icon(Icons.tune, color: p.text),
+              title: Text('Settings', style: item),
+              subtitle: Text('Sound, vibration and animations', style: TextStyle(fontSize: 12, color: p.muted)),
+              onTap: () => _open(context, const SettingsScreen()),
             ),
             ListTile(
               leading: Icon(Icons.help_outline, color: p.text),

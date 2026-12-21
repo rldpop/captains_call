@@ -3,7 +3,10 @@ import 'dart:math' as math;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
 
 import '../club.dart';
 
@@ -105,10 +108,48 @@ class Backend {
   /// (same uid, so squad and points are kept).
   /// Returns false if the user cancelled.
   static Future<bool> signInWithGoogle() async {
-    final g = await GoogleSignIn().signIn();
+    final GoogleSignInAccount? g;
+    try {
+      g = await GoogleSignIn().signIn();
+    } on PlatformException catch (e) {
+      throw SignInError('choosing the Google account', e);
+    }
     if (g == null) return false;
-    final ga = await g.authentication;
-    final cred = GoogleAuthProvider.credential(accessToken: ga.accessToken, idToken: ga.idToken);
+    final cred = await _googleCredential(g);
+    try {
+      return await _firebaseSignIn(g, cred);
+    } on FirebaseAuthException catch (e) {
+      throw SignInError('signing in to the game server', e);
+    }
+  }
+
+  /// The Firebase credential for [g]. Firebase only needs the ID token, which Google gives with the
+  /// account; the access token is a second call to Google (GoogleAuthUtil.getToken on Android) that fails
+  /// on some phones and accounts with PlatformException(exception, null, null). If it fails, sign in with
+  /// the ID token alone.
+  static Future<OAuthCredential> _googleCredential(GoogleSignInAccount g) async {
+    Object? tokenError;
+    try {
+      final ga = await g.authentication;
+      if (ga.idToken != null || ga.accessToken != null) {
+        return GoogleAuthProvider.credential(accessToken: ga.accessToken, idToken: ga.idToken);
+      }
+    } catch (e) {
+      tokenError = e;
+      debugPrint('Google access token failed, trying the ID token alone: $e');
+    }
+    // The ID token the account came with: a silent sign-in returns it again without any UI.
+    try {
+      final data = await GoogleSignInPlatform.instance.signInSilently();
+      final id = data?.idToken;
+      if (id != null && id.isNotEmpty) return GoogleAuthProvider.credential(idToken: id);
+    } catch (e) {
+      tokenError ??= e;
+    }
+    throw SignInError('getting the Google token', tokenError ?? 'Google gave no token for this account');
+  }
+
+  static Future<bool> _firebaseSignIn(GoogleSignInAccount g, OAuthCredential cred) async {
 
     final user = _auth.currentUser;
     if (user != null && user.isAnonymous) {
@@ -136,7 +177,12 @@ class Backend {
     await _auth.signOut();
   }
 
+  /// Tests only: answers the callables in place of Cloud Functions.
+  static Future<Map<String, dynamic>> Function(String name, Map<String, dynamic> data)? fakeCall;
+
   static Future<Map<String, dynamic>> call(String name, [Map<String, dynamic> data = const {}]) async {
+    final fake = fakeCall;
+    if (fake != null) return fake(name, data);
     final res = await _fn.httpsCallable(name).call(data);
     return Map<String, dynamic>.from(res.data as Map);
   }
@@ -200,7 +246,11 @@ class Backend {
   static Future<void> ccOpeners(String id, String a, String b) => call('ccOpeners', {'matchId': id, 'a': a, 'b': b});
   static Future<void> ccOver(String id, String plan, {String? bowler}) =>
       call('ccOver', {'matchId': id, 'plan': plan, if (bowler != null) 'bowler': bowler});
-  static Future<void> ccBatter(String id, String batter) => call('ccBatter', {'matchId': id, 'batter': batter});
+  /// After a wicket: the next batter, and the batting plan for the rest of the over.
+  static Future<void> ccBatter(String id, String batter, {String? plan}) =>
+      call('ccBatter', {'matchId': id, 'batter': batter, if (plan != null) 'plan': plan});
+  /// The bowling side has seen the new batter: its plan for the rest of the over.
+  static Future<void> ccReplan(String id, String plan) => call('ccReplan', {'matchId': id, 'plan': plan});
   static Future<void> ccLeave(String id) => call('ccLeave', {'matchId': id});
 
   /// Online matches a player may start per day (India time); enforced by the server (functions/src/cc/limits.ts).
@@ -292,6 +342,15 @@ class BackendClubApi implements ClubApi {
   Future<void> signOut() => Backend.signOut();
 
   @override
+  Future<void> deleteAccount() async {
+    await call('deleteAccount', {});
+    try {
+      await GoogleSignIn().disconnect();
+    } catch (_) {}
+    await Backend.signOut();
+  }
+
+  @override
   Future<Map<String, dynamic>> call(String fn, Map<String, dynamic> data) async {
     try {
       final res = await Backend._fn.httpsCallable(fn).call(data);
@@ -299,5 +358,35 @@ class BackendClubApi implements ClubApi {
     } on FirebaseFunctionsException catch (e) {
       throw e.message ?? e.code;
     }
+  }
+}
+
+/// A failed Google sign-in, saying which step failed and the error code, so a player's report (or a
+/// screenshot of the message) tells what went wrong.
+class SignInError implements Exception {
+  final String step;
+  final Object cause;
+  SignInError(this.step, this.cause);
+
+  String get code => switch (cause) {
+        PlatformException(:final code) => code,
+        FirebaseAuthException(:final code) => code,
+        _ => '',
+      };
+
+  @override
+  String toString() {
+    final c = cause;
+    final detail = switch (c) {
+      PlatformException(:final code, :final message) => [code, if (message != null) message].join(': '),
+      FirebaseAuthException(:final code, :final message) => [code, if (message != null) message].join(': '),
+      _ => c.toString(),
+    };
+    final hint = switch (code) {
+      'network_error' || 'network-request-failed' => ' Check the internet connection and try again.',
+      'sign_in_failed' => ' Google Play services may need an update.',
+      _ => '',
+    };
+    return 'Google sign-in failed while $step ($detail).$hint';
   }
 }

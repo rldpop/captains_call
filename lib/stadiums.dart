@@ -1,23 +1,22 @@
 import 'models.dart';
 
-/// The stadiums offered in the picker: one per country, in display order.
-/// `key` is a lower-case substring of the venue name in the data.
+/// The featured stadiums: one per country, in display order. `key` is a lower-case substring of the venue name in the
+/// data, and `name` the short name shown.
 class FeaturedStadium {
-  final String country, key, image;
-  const FeaturedStadium(this.country, this.key, this.image);
+  final String country, key, name;
+
+  /// Whether the player can pick it. Daily Challenge uses all of them (STADIUM_KEYS on the server).
+  final bool offered;
+  const FeaturedStadium(this.country, this.key, this.name, {this.offered = true});
 }
 
-const _wm = 'https://upload.wikimedia.org/wikipedia/commons/thumb';
-
 const List<FeaturedStadium> featuredStadiums = [
-  FeaturedStadium('India', 'wankhede', '$_wm/6/6e/Wankhede_ICC_WCF.jpg/500px-Wankhede_ICC_WCF.jpg'),
-  FeaturedStadium('Australia', 'perth stadium', '$_wm/0/05/WBBL_07_Final_%2801%29.jpg/500px-WBBL_07_Final_%2801%29.jpg'),
-  FeaturedStadium("England", "lord's",
-      '$_wm/7/77/Lords-Cricket-Ground-Pavilion-06-08-2017.jpg/500px-Lords-Cricket-Ground-Pavilion-06-08-2017.jpg'),
-  FeaturedStadium('New Zealand', 'mount maunganui', '$_wm/e/ec/Bay_Oval_2024.jpg/500px-Bay_Oval_2024.jpg'),
-  FeaturedStadium('South Africa', 'kingsmead', '$_wm/c/c8/Kingsmead_Panorama.JPG/500px-Kingsmead_Panorama.JPG'),
-  FeaturedStadium('Pakistan', 'gaddafi',
-      '$_wm/6/68/Gaddafi_Stadium_during_PSL_2026.jpg/330px-Gaddafi_Stadium_during_PSL_2026.jpg'),
+  FeaturedStadium('India', 'wankhede', 'Wankhede'),
+  FeaturedStadium('Australia', 'perth stadium', 'Perth', offered: false),
+  FeaturedStadium('England', "lord's", 'Lord’s'),
+  FeaturedStadium('New Zealand', 'mount maunganui', 'Bay Oval'),
+  FeaturedStadium('South Africa', 'kingsmead', 'Kingsmead', offered: false),
+  FeaturedStadium('Pakistan', 'gaddafi', 'Gaddafi'),
 ];
 
 FeaturedStadium? featuredFor(Venue v) {
@@ -59,13 +58,28 @@ List<Venue> combinedFeaturedVenues(List<List<Venue>> eraVenues) {
   return out;
 }
 
-/// Indexes of the featured stadiums within [venues], in display order
-/// (all venues if none are featured, so the picker is never empty).
-List<int> featuredVenueIndices(List<Venue> venues) {
+/// Indexes within [venues] of the stadiums the player can pick, in display order
+/// (all venues if there are none, so the choice is never empty).
+List<int> offeredVenueIndices(List<Venue> venues) {
   final out = <int>[];
   for (final f in featuredStadiums) {
+    if (!f.offered) continue;
     final i = venues.indexWhere((v) => v.name.toLowerCase().contains(f.key));
     if (i >= 0) out.add(i);
   }
   return out.isEmpty ? [for (var i = 0; i < venues.length; i++) i] : out;
 }
+
+/// [picked] if the player can pick that stadium, else the first one offered.
+int offeredGround(List<Venue> venues, int picked) {
+  final shown = offeredVenueIndices(venues);
+  return shown.contains(picked) ? picked : (shown.isEmpty ? 0 : shown.first);
+}
+
+/// What a ground suits, with the key of its icon: a high average score the bat, a low one the ball.
+(String word, String icon) groundSuits(Venue v, double leaguePar) => v.par >= leaguePar + 6
+    ? ('Batting', 'bat')
+    : (v.par <= leaguePar - 6 ? ('Bowling', 'bowl') : ('Balanced', 'ar'));
+
+/// The average first-innings score there (par when there is no history).
+int groundAverage(Venue v) => (v.avgFirst > 0 ? v.avgFirst : v.par).round();

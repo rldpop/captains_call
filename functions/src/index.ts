@@ -366,3 +366,5 @@ export const openPack = onCall(async (req) => {
 });
 export * from "./cc/api";
 export * from "./cc/club";
+export * from "./cc/tournament";
+export * from "./cc/account";

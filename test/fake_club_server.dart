@@ -59,6 +59,12 @@ class FakeClubServer implements ClubApi {
   Future<void> signOut() async => isSignedIn = false;
 
   @override
+  Future<void> deleteAccount() async {
+    _accounts.remove(account);
+    isSignedIn = false;
+  }
+
+  @override
   Future<Map<String, dynamic>> call(String fn, Map<String, dynamic> data) async {
     calls.add(fn);
     sent.add(data);

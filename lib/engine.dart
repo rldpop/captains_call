@@ -30,7 +30,7 @@ String money(double v) {
 
 String phaseOf(int overIdx, int maxOvers) {
   final f = overIdx / maxOvers;
-  return f < .3 ? 'powerplay' : (f >= .75 ? 'death' : 'middle');
+  return f < .3 ? 'powerplay' : (f >= .8 ? 'death' : 'middle');
 }
 
 List<T> stableSorted<T>(Iterable<T> it, int Function(T, T) cmp) {
@@ -96,6 +96,10 @@ const Map<String, Map<String, double>> _bowlStr = {
   'attacking': {'powerplay': 1.1, 'middle': 1, 'death': .8},
   'contain': {'powerplay': .8, 'middle': 1.1, 'death': .8},
 };
+/// How strongly a batting or bowling plan works in a phase (1.0 = full effect; 1.0 for Balanced and
+/// Shield tail, which have no phase scaling).
+double planStrength(String plan, String phase) => (_batStr[plan] ?? _bowlStr[plan])?[phase] ?? 1;
+
 const Map<String, Map<String, double>> _pitch = {
   'batting': {'four': 1.2, 'six': 1.2, 'wicket': .85},
   'bowling': {'dot': 1.15, 'wicket': 1.15, 'four': .85, 'six': .82},
@@ -122,6 +126,20 @@ class World {
     }
     _buildBaseline();
     price = prices ?? _buildPrices();
+  }
+
+  /// Does player [n] have the specialist tag for [key]: 'powerplay', 'middle' or 'finisher' ('all': anyone)? The
+  /// powerplay takes bat or ball (Powerplay and New-ball Specialists). The middle overs and the death follow the
+  /// [role] filter: with 'bowl' they mean bowlers at their best there, with 'ar' bat or ball, otherwise batters.
+  bool phaseMatches(String n, String key, {String role = 'all'}) {
+    if (key == 'all') return true;
+    final tags = pmap[n]?.phaseTags ?? const <PhaseTag>[];
+    bool side(PhaseTag t) => switch (role) { 'bowl' => t.bowling, 'ar' => true, _ => !t.bowling };
+    return tags.any((t) => switch (key) {
+          'powerplay' => t.phase == 'powerplay',
+          'middle' => t.phase == 'middle' && side(t),
+          _ => t.phase == 'death' && side(t),
+        });
   }
 
   /// Maps a card name from the online catalog onto a dataset player name (null if unknown).
@@ -281,9 +299,9 @@ class World {
     );
   }
 
-  _Fac _bowlFactors(String n, String ph) {
-    final p = pmap[n];
-    if (p == null) return const _Fac(1, 1);
+  /// A bowler's economy and wickets a ball in a phase, with thin records pulled toward his whole record
+  /// and the pool's.
+  ({double eco, double wk}) _bowlStat(Player p, String ph) {
     final bw = p.bowling, x = p.phase(ph);
     final part = p.role == 'Bowler' ? 1.0 : 1.1;
     final priorE = _bEco[ph]! * part, priorW = _bWk[ph]! / part;
@@ -291,8 +309,38 @@ class World {
     final eco = shr(x.bowlBalls > 0 ? x.economy : e0, x.bowlBalls, e0, 36);
     final w0 = shr(bw.balls > 0 ? bw.wickets / bw.balls : priorW, bw.balls, priorW, 90);
     final wk = shr(x.bowlBalls > 0 ? x.wickets / x.bowlBalls : w0, x.bowlBalls, w0, 54);
-    return _Fac(clampD(.75, 1.35, eco / _bEco[ph]!), clampD(.6, 1.6, wk / _bWk[ph]!));
+    return (eco: eco, wk: wk);
   }
+
+  _Fac _bowlFactors(String n, String ph) {
+    final p = pmap[n];
+    if (p == null) return const _Fac(1, 1);
+    final s = _bowlStat(p, ph);
+    return _Fac(clampD(.75, 1.35, s.eco / _bEco[ph]!), clampD(.6, 1.6, s.wk / _bWk[ph]!));
+  }
+
+  /// How good a bowler is in a phase, for sorting: economy and strike rate count equally, each against
+  /// the pool's (1 is average, higher is better). Uses the match engine's adjusted numbers, so a few good
+  /// balls don't put anyone on top.
+  double bowlRating(String n, String ph) {
+    final p = pmap[n];
+    if (p == null) return 0;
+    final s = _bowlStat(p, ph);
+    return (_bEco[ph]! / s.eco + s.wk / _bWk[ph]!) / 2;
+  }
+
+  /// As [bowlRating], for a batter's strike rate and average.
+  double batRating(String n, String ph) {
+    if (pmap[n] == null) return 0;
+    final s = batStat(n, ph);
+    return (s.sr / _bSr[ph]! + s.avg / _bAvg[ph]!) / 2;
+  }
+
+  /// Best first for the phase; equal players keep their order.
+  List<String> bestBowlers(Iterable<String> names, String ph) =>
+      stableSorted(names, (a, b) => bowlRating(b, ph).compareTo(bowlRating(a, ph)));
+  List<String> bestBatters(Iterable<String> names, String ph) =>
+      stableSorted(names, (a, b) => batRating(b, ph).compareTo(batRating(a, ph)));
 
   _Settle _settle(String n, int bf, String ph) {
     double r = 1;
@@ -325,6 +373,10 @@ class World {
     final s = batStat(n, ph);
     return ' · ${phaseShort[ph]} SR ${s.sr.toStringAsFixed(0)} · Avg ${s.avg.toStringAsFixed(0)}';
   }
+
+  /// The whole pool's strike rate and economy in a phase (the baselines the matchup compares against).
+  double poolSr(String ph) => _bSr[ph] ?? 140;
+  double poolEco(String ph) => _bEco[ph] ?? 9;
 
   /// Economy used by the system to rank bowlers.
   double aiBowlerEco(String n, String ph) {
@@ -425,7 +477,8 @@ class World {
 
   // ---------- squad auto-fill ----------
   /// Completes team [t]'s squad to a legal XI (11, 5+ bowlers, a keeper, within the purse). Returns the new squad; [selected] is not mutated.
-  List<String> completeXI(List<List<String>> selected, int t, {double jitter = 1.6, bool aiQuota = false}) {
+  List<String> completeXI(List<List<String>> selected, int t,
+      {double jitter = 1.6, bool aiQuota = false, double budget = teamBudget}) {
     final taken = <String>{...selected[0], ...selected[1]};
     final mine = selected[t].toList();
     final start = mine.length;
@@ -507,8 +560,8 @@ class World {
             others = oth;
           }
           final reserve = [...used, ...others].fold<double>(0, (s, n) => s + priceOf(n));
-          if (spent + priceOf(cand) + reserve > teamBudget + 1e-9) continue;
-          if (pace && priceOf(cand) > (teamBudget - spent) / slots + 7) continue;
+          if (spent + priceOf(cand) + reserve > budget + 1e-9) continue;
+          if (pace && priceOf(cand) > (budget - spent) / slots + 7) continue;
           pick = cand;
           break;
         }
@@ -524,11 +577,11 @@ class World {
 
   /// Auto-complete that always succeeds: drops the most expensive pick and retries if needed.
   ({List<String> xi, int dropped}) completeXIFull(List<List<String>> selected, int t,
-      {double jitter = 1.6, bool aiQuota = false}) {
+      {double jitter = 1.6, bool aiQuota = false, double budget = teamBudget}) {
     final sel = [selected[0].toList(), selected[1].toList()];
     int dropped = 0;
     for (int guard = 0; guard < 12; guard++) {
-      sel[t] = completeXI(sel, t, jitter: jitter, aiQuota: aiQuota);
+      sel[t] = completeXI(sel, t, jitter: jitter, aiQuota: aiQuota, budget: budget);
       if (sel[t].length >= 11) break;
       if (sel[t].isEmpty) break;
       final worst = stableSorted(sel[t], (a, b) => priceOf(b).compareTo(priceOf(a))).first;
@@ -538,14 +591,51 @@ class World {
     return (xi: sel[t], dropped: dropped);
   }
 
+  // ---------- Captain's Draft ----------
+  /// What the last places of [xi] must be kept for, so that [n] can't come in: 'bowler', 'keeper' or 'both';
+  /// '' when [n] still leaves room for 5 bowling options and a keeper.
+  String draftNeed(List<String> xi, String n) {
+    final after = [...xi, n];
+    final b = max(0, 5 - after.where(canBowl).length), k = after.any(isKeeper) ? 0 : 1;
+    if (b + k <= 11 - after.length) return '';
+    return b > 0 && k > 0 ? 'both' : (b > 0 ? 'bowler' : 'keeper');
+  }
+
+  /// The next pick for [xi] in a draft: one of the best players left, by price, with a little luck. It shapes an XI of at
+  /// most 5 specialist bowlers, 2 all-rounders and 2 keepers while it can, and always leaves room for a legal one.
+  String? draftPick(List<String> xi, Set<String> taken) {
+    int count(String role) => xi.where((x) => roleOf(x) == role).length;
+    final bowlers = count('Bowler'), ars = count('All-rounder'), keepers = xi.where(isKeeper).length;
+    // without 5 specialists the all-rounders bowl, so batters stop at 6
+    final batters = xi.length - bowlers - ars;
+    bool shape(String n) => switch (roleOf(n)) {
+          'Bowler' => bowlers < 5,
+          'All-rounder' => ars < 2,
+          _ => batters < 6 && (!isKeeper(n) || keepers < 2),
+        };
+    final legal = [for (final p in players) if (!taken.contains(p.name) && draftNeed(xi, p.name).isEmpty) p.name];
+    final shaped = legal.where(shape).toList();
+    String? best;
+    var top = double.negativeInfinity;
+    for (final n in shaped.isEmpty ? legal : shaped) {
+      final v = priceOf(n) + rnd.nextDouble() * 3;
+      if (v > top) {
+        top = v;
+        best = n;
+      }
+    }
+    return best;
+  }
+
   /// Returns an error message, or '' if the XI is legal.
-  String validate(List<String> xi, {bool budget = true}) {
+  /// [purse] is the team budget in ₹ Cr: ₹100 Cr, or the tournament purse.
+  String validate(List<String> xi, {bool budget = true, double purse = teamBudget}) {
     if (xi.length != 11) return 'Pick exactly 11 players (${xi.length}/11).';
     final b = xi.where(canBowl).length;
     if (b < 5) return 'You need at least 5 bowling options ($b/5).';
     if (!xi.any(isKeeper)) return 'You need at least one wicketkeeper (WK tag).';
     final c = teamCost(xi);
-    if (budget && c > teamBudget + 1e-9) return 'Over budget: ₹${money(c)} Cr of ₹${money(teamBudget)} Cr.';
+    if (budget && c > purse + 1e-9) return 'Over budget: ₹${money(c)} Cr of ₹${money(purse)} Cr.';
     return '';
   }
 }

@@ -1,60 +1,79 @@
 import 'package:flutter/material.dart';
 
+import '../club.dart' show fmtCr;
 import '../controller.dart';
-import '../lobby_screen.dart' show EraPicker, OversPicker, StadiumPicker;
+import '../engine.dart' show teamBudget;
+import '../setup_widgets.dart';
+import '../stadiums.dart';
 import '../theme.dart';
-import '../widgets.dart';
+import '../tv_style.dart';
+import '../widgets.dart' show GameScope;
 
-/// Play vs System, after the home page: era, match length and stadium, then the squad screen.
-class VsSystemScreen extends StatelessWidget {
-  const VsSystemScreen({super.key});
+/// Quick Play, from the home page: opens the sheet with the era, the match length and the stadium.
+Future<void> showQuickPlay(BuildContext context) {
+  final g = GameScope.of(context);
+  // the last match may have been at a ground that isn't offered
+  final ground = offeredGround(g.world.venues, g.groundIdx);
+  if (ground != g.groundIdx) g.setGround(ground);
+  return showSetupSheet<void>(
+    context,
+    title: 'Quick Play',
+    end: 'v the System',
+    color: PageSide.quick(context.pal).solid,
+    builder: (_) => const QuickPlaySheet(),
+  );
+}
+
+/// How the teams are picked, the era, match length and stadium of a Quick Play match; then the squad screen.
+class QuickPlaySheet extends StatelessWidget {
+  const QuickPlaySheet({super.key});
 
   static void _start(BuildContext context, GameController g) {
     g.startVsSystem();
-    // The squad screen is the app's root page now: close this one (and anything above it) to show it.
+    // The squad screen is the app's root page now: close this sheet (and anything above it) to show it.
     Navigator.of(context).popUntil((r) => r.isFirst);
   }
 
   @override
   Widget build(BuildContext context) {
     final g = GameScope.of(context);
-    final p = context.pal;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Play vs System')),
-      body: SafeArea(
-        child: Narrow(
-          max: 720,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            children: [
-              Text(
-                'Build an XI from the era’s players on a ₹100 Cr purse, then outthink the System.',
-                style: TextStyle(color: p.muted),
-              ),
-              const SizedBox(height: 16),
-              const SmallLabel('Era'),
-              const SizedBox(height: 4),
-              EraPicker(g),
-              const SizedBox(height: 14),
-              const SmallLabel('Overs per innings'),
-              const SizedBox(height: 4),
-              OversPicker(g),
-              const SizedBox(height: 14),
-              const SmallLabel('Stadium'),
-              const SizedBox(height: 4),
-              StadiumPicker(
-                key: ValueKey('era-${g.eraIdx}'),
-                venues: g.world.venues,
-                leaguePar: g.world.leaguePar,
-                selected: g.groundIdx,
-                onSelect: g.setGround,
-              ),
-              const SizedBox(height: 22),
-              PBtn('Next: pick your XI', () => _start(context, g), height: 50, fontSize: 16),
-            ],
-          ),
-        ),
-      ),
+    final side = PageSide.quick(context.pal);
+    final w = g.eraWorlds[g.eraIdx];
+    final grounds = [for (final i in offeredVenueIndices(w.venues)) w.venues[i]];
+
+    SetupTab tab(String title, String says, bool on, VoidCallback onTap, [String caption = '']) =>
+        SetupTab(title, caption: caption, says: says, on: on, side: side, onTap: onTap);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SetupList([
+          SetupTabs('Teams', [
+            tab('Captain’s Draft', 'Captain’s Draft, pick in turns with no purse', g.quickDraft,
+                () => g.setQuickDraft(true), 'Pick in turns, no purse'),
+            tab('Purse', 'Purse, ${fmtCr(teamBudget)} crore to spend', !g.quickDraft, () => g.setQuickDraft(false),
+                '₹${fmtCr(teamBudget)} Cr to spend'),
+          ]),
+          SetupTabs('Era', [
+            // the latest era first
+            for (var i = eras.length - 1; i >= 0; i--) tab(eras[i].label, eras[i].label, g.eraIdx == i, () => g.setEra(i)),
+          ]),
+          SetupTabs('Overs', [
+            tab('20', '20 overs', g.overs == 20, () => g.setOvers(20)),
+            tab('5', '5 overs', g.overs == 5, () => g.setOvers(5)),
+          ]),
+        ]),
+        const SizedBox(height: 12),
+        StadiumList(grounds,
+            title: 'Stadium',
+            leaguePar: w.leaguePar,
+            picked: w.venues[g.groundIdx],
+            side: side,
+            onPick: (v) => g.setGround(w.venues.indexOf(v))),
+        const SizedBox(height: 14),
+        TvButton(g.quickDraft ? 'Start the draft' : 'Pick your XI', () => _start(context, g),
+            icon: Icons.arrow_forward_rounded, main: true, side: side.solid, height: 50),
+      ],
     );
   }
 }

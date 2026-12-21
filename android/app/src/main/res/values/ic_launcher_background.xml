@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#1E3A8A</color>
+    <!-- Splash and window background: the deep ground green. The icon's own gold background is
+         @mipmap/ic_launcher_background (tool/make_icons.py). -->
+    <color name="ic_launcher_background">#0B3D24</color>
 </resources>

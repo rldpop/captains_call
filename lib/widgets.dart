@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'controller.dart';
 import 'engine.dart';
+import 'flags.dart';
 import 'match_model.dart';
 import 'models.dart';
+import 'player_plate.dart';
+import 'settings.dart';
 import 'theme.dart';
+import 'tv_style.dart';
 
 /// Gives every screen access to the game controller.
 class GameScope extends InheritedNotifier<GameController> {
@@ -52,22 +57,6 @@ class SmallLabel extends StatelessWidget {
       );
 }
 
-class Pill extends StatelessWidget {
-  final String text;
-  final Color? color;
-  const Pill(this.text, {super.key, this.color});
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final c = color ?? p.lime;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(color: c.withOpacity(.16), borderRadius: BorderRadius.circular(99)),
-      child: Text(text, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: c)),
-    );
-  }
-}
-
 class PBtn extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
@@ -93,7 +82,7 @@ class PBtn extends StatelessWidget {
             borderRadius: BorderRadius.circular(10),
             side: secondary ? BorderSide(color: p.line) : BorderSide.none,
           ),
-          textStyle: TextStyle(fontWeight: FontWeight.w700, fontSize: fontSize),
+          textStyle: TextStyle(fontFamily: textFont, fontWeight: FontWeight.w700, fontSize: fontSize),
         ),
         child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
@@ -181,7 +170,7 @@ class BallDot extends StatelessWidget {
       fg = p.orange;
       line = p.orange;
     }
-    if (e.freeHit) line = const Color(0xFFD28CFF);
+    if (e.freeHit) line = p.fhLine;
     final dot = Container(
       width: size,
       height: size,
@@ -192,18 +181,25 @@ class BallDot extends StatelessWidget {
         border: Border.all(color: line, width: e.freeHit ? 2 : 1),
         boxShadow: e.runs == 6 && !e.wicket ? [BoxShadow(color: p.sixLine.withOpacity(.45), blurRadius: 10)] : null,
       ),
-      child: Text(e.desc, style: TextStyle(fontSize: size * .36, fontWeight: FontWeight.w800, color: fg)),
+      child: e.outcome == 'dot'
+          // drawn, since the text "·" is too small to see
+          ? Container(
+              width: size * .2, height: size * .2, decoration: BoxDecoration(color: p.muted, shape: BoxShape.circle))
+          : Text(e.desc,
+              textScaler: TextScaler.noScaling, // it has to stay inside the ball
+              style: TextStyle(fontFamily: figureFont, fontSize: size * .47, fontWeight: FontWeight.w800, color: fg)),
     );
     if (!e.freeHit) return dot;
+    final badge = size < 60 ? 1.0 : 2.0; // the large ball of the over in play
     return Stack(clipBehavior: Clip.none, children: [
       dot,
       Positioned(
         top: -6,
         right: -6,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-          decoration: BoxDecoration(color: const Color(0xFF7A1FA2), borderRadius: BorderRadius.circular(6)),
-          child: const Text('FH', style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w900)),
+          padding: EdgeInsets.symmetric(horizontal: 4 * badge, vertical: badge),
+          decoration: BoxDecoration(color: p.fhBadge, borderRadius: BorderRadius.circular(6 * badge)),
+          child: Text('FH', style: TextStyle(color: Colors.white, fontSize: 8 * badge, fontWeight: FontWeight.w900)),
         ),
       ),
     ]);
@@ -242,73 +238,175 @@ const batStrategyCards = {
   'defensive': ['🛡️', 'Defensive'],
   'shield': ['🧱', 'Shield tail'],
 };
+
+/// The batting cards' icons, in one outline style (they replace the emoji in [batStrategyCards]).
+const batPlanIcons = <String, IconData>{
+  'balanced': Icons.balance,
+  'aggressive': Icons.rocket_launch,
+  'rotate': Icons.directions_run, // running between the wickets
+  'defensive': Icons.shield,
+  'shield': Icons.beach_access, // an open umbrella over the tail-ender (Icons.umbrella is drawn closed)
+};
+
+/// What each batting plan does, in a few words for its card.
+const batPlanEffects = <String, String>{
+  'balanced': 'Natural game',
+  'aggressive': '4s, 6s, more risk',
+  'rotate': 'More 1s and 2s',
+  'defensive': 'Protects wickets',
+  'shield': 'Keeps the strike',
+};
+
+/// Whether [phase] is the plan's best: it works there above full strength ([planStrength]).
+bool planBestIn(String plan, String phase) => planStrength(plan, phase) >= 1.05;
+
+/// The bowling cards' icons, in the same style as [batPlanIcons].
+const bowlPlanIcons = <String, IconData>{
+  'attacking': Icons.track_changes, // target rings
+  'yorker': Icons.filter_center_focus, // a pinpoint spot at the batter's feet
+  'contain': Icons.lock,
+};
+
+/// What each bowling plan does, as [batPlanEffects].
+const bowlPlanEffects = <String, String>{
+  'attacking': 'Wickets, more 4s',
+  'yorker': 'Dots, some wides',
+  'contain': 'Saves runs',
+};
+
 const bowlStrategyCards = {
   'attacking': ['🎯', 'Attack'],
   'yorker': ['📍', 'Yorkers'],
   'contain': ['🔒', 'Contain'],
 };
 
+/// The plan cards of the popups after a wicket, all on one row: as the match screen's, with the icon on a tile over the
+/// name and what the plan does.
 class StrategyCards extends StatelessWidget {
   final String label;
   final Map<String, List<String>> items;
   final String value;
-  final bool enabled;
   final ValueChanged<String> onChanged;
-  final Color? accent;
+  final bool bowling;
+  final Map<String, IconData> icons;
+  final Map<String, String> effects;
+
+  /// The plan at its best in this phase is tagged BEST NOW ([planBestIn]), on the card's top border.
+  final String phase;
   const StrategyCards({
     super.key,
     required this.label,
     required this.items,
+    required this.icons,
+    required this.effects,
+    required this.phase,
     required this.value,
-    required this.enabled,
     required this.onChanged,
-    this.accent,
+    this.bowling = false,
   });
+
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final a = accent ?? p.green;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SmallLabel(label),
-        const SizedBox(height: 4),
-        Row(
-          children: [
-            for (final e in items.entries)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: Opacity(
-                    opacity: enabled ? 1 : .42,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: enabled ? () => onChanged(e.key) : null,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-                        decoration: BoxDecoration(
-                          color: e.key == value ? a.withOpacity(.14) : p.panel2,
-                          border: Border.all(color: e.key == value ? a : p.line, width: 1.5),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(e.value[0], style: const TextStyle(fontSize: 20)),
-                            const SizedBox(height: 2),
-                            Text(e.value[1],
-                                textAlign: TextAlign.center,
-                                maxLines: 2,
-                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, height: 1.1)),
-                          ],
-                        ),
+        tvFit(Text(label, style: tvText(12.5, p.muted, w5, 1.2))),
+        const SizedBox(height: 12), // room for the BEST NOW tag on the card's top border
+        SizedBox(
+          height: 33 + (items.length > 3 ? 53 : 40) * largeText(context), // the tile, the name and the effect's lines
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final k in items.keys)
+                Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 2), child: _card(p, k))),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// [text] on two lines, broken at the space nearest its middle.
+  static String _twoLines(String text) {
+    var at = -1;
+    for (var i = text.indexOf(' '); i >= 0; i = text.indexOf(' ', i + 1)) {
+      if (at < 0 || (2 * i - text.length).abs() < (2 * at - text.length).abs()) at = i;
+    }
+    return at < 0 ? text : text.replaceRange(at, at + 1, '\n');
+  }
+
+  Widget _card(Pal p, String k) {
+    final on = k == value;
+    final slim = items.length > 3; // the batting plans: five on the row
+    final name = items[k]![1];
+    return Stack(
+      clipBehavior: Clip.none,
+      fit: StackFit.passthrough,
+      children: [
+        MergeSemantics(
+          child: Semantics(
+            button: true,
+            selected: on,
+            child: Material(
+              color: p.panel2,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                borderRadius: const BorderRadius.all(cardRadius),
+                side: BorderSide(
+                    color: on ? (bowling ? p.bowlEdge : p.batEdge) : p.line, width: on ? 2 : 1),
+              ),
+              child: InkWell(
+                onTap: () {
+                  if (AppSettings.instance.vibrate) HapticFeedback.selectionClick();
+                  onChanged(k);
+                },
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Ink(
+                      height: 33,
+                      color: on ? (bowling ? p.bowlTile : p.batTile) : quietTile(p),
+                      child: Align(
+                        alignment: const Alignment(0, .6), // clear of the tag
+                        child: Icon(icons[k], size: 20, color: on ? Colors.white : p.text.withValues(alpha: .85)),
                       ),
                     ),
-                  ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 4, 4, 5),
+                      child: Column(children: [
+                        tvFit(
+                            Text(slim && k == 'rotate' ? 'Rotate' : name,
+                                semanticsLabel: name, style: tvTitle(slim ? 13.5 : 15, p.text, 17)),
+                            Alignment.center),
+                        tvFit(
+                            Text(slim ? _twoLines(effects[k]!) : effects[k]!,
+                                textAlign: TextAlign.center, style: tvText(11, p.muted, w5, 1.15)),
+                            Alignment.center),
+                      ]),
+                    ),
+                  ],
                 ),
               ),
-          ],
+            ),
+          ),
         ),
+        if (planBestIn(k, phase))
+          Positioned(
+            top: slim ? -7 : -8,
+            left: 0,
+            right: 0,
+            child: IgnorePointer(
+              child: tvFit(
+                Container(
+                  padding: EdgeInsets.symmetric(horizontal: slim ? 3 : 6, vertical: 2),
+                  decoration: BoxDecoration(color: p.lime, borderRadius: BorderRadius.circular(5)),
+                  child: Text('BEST NOW', textScaler: TextScaler.noScaling, style: tvText(slim ? 9 : 10.5, p.onLime, w8, 1.1)),
+                ),
+                Alignment.center,
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -327,355 +425,206 @@ String _f(double? v, int d) => (v == null || v.isNaN || v.isInfinite || v <= 0) 
   return (sr: x.strikeRate, avg: x.dismissals > 0 ? x.runs / x.dismissals : null);
 }
 
-({double? eco, double? avg, double? sr}) bowlPhaseRow(Player pl, String k) {
+({double? eco, double? sr}) bowlPhaseRow(Player pl, String k) {
   final all = k == 'all';
   final balls = all ? pl.bowling.balls : pl.phase(k).bowlBalls;
-  if (balls <= 0) return (eco: null, avg: null, sr: null);
+  if (balls <= 0) return (eco: null, sr: null);
   final w = all ? pl.bowling.wickets : pl.phase(k).wickets;
   final eco = all ? pl.bowling.economy : pl.phase(k).economy;
-  final runs = all ? pl.bowling.runsConceded : eco * balls / 6;
-  return (eco: eco, avg: w > 0 ? runs / w : null, sr: w > 0 ? balls / w : null);
-}
-
-const _cols = ['powerplay', 'middle', 'death', 'all'];
-
-Widget _statTable(BuildContext context, List<String> rowLabels, List<List<String>> cells, String curPh) {
-  final p = context.pal;
-  Widget cell(String t, {bool head = false, bool cur = false, bool first = false}) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
-        child: Text(t,
-            textAlign: first ? TextAlign.left : TextAlign.center,
-            style: TextStyle(
-              fontSize: head ? 10 : 11.5,
-              fontWeight: head || cur ? FontWeight.w800 : FontWeight.w500,
-              color: cur ? p.green : (head || first ? p.muted : p.text),
-            )),
-      );
-  return Table(
-    columnWidths: const {0: FixedColumnWidth(36)},
-    children: [
-      TableRow(children: [
-        cell('', head: true),
-        for (final c in _cols) cell(c == 'all' ? 'All' : phaseShort[c]!, head: true, cur: c == curPh),
-      ]),
-      for (int r = 0; r < rowLabels.length; r++)
-        TableRow(children: [
-          cell(rowLabels[r], first: true),
-          for (int c = 0; c < _cols.length; c++) cell(cells[r][c], cur: _cols[c] == curPh),
-        ]),
-    ],
-  );
-}
-
-class BatCard extends StatelessWidget {
-  final Player? player;
-  final String name, curPhase;
-  final bool selected;
-  final String? badge;
-  final bool badgeNonStrike;
-  final VoidCallback? onTap;
-  const BatCard({
-    super.key,
-    required this.name,
-    required this.player,
-    required this.curPhase,
-    this.selected = false,
-    this.badge,
-    this.badgeNonStrike = false,
-    this.onTap,
-  });
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final pl = player;
-    final rows = [for (final k in _cols) pl == null ? (sr: null as double?, avg: null as double?) : batPhaseRow(pl, k)];
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
-          decoration: BoxDecoration(
-            color: selected ? p.green.withOpacity(.12) : p.panel2,
-            border: Border.all(color: selected ? p.green : p.line, width: 1.5),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(children: [
-                Expanded(
-                  child: Text(name,
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
-                ),
-                Text(pl?.role ?? '', style: TextStyle(fontSize: 11, color: p.muted)),
-                if (badge != null) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: badgeNonStrike ? const Color(0xFF5B7FB8) : p.green,
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                    child: Text(badge!, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white)),
-                  ),
-                ],
-              ]),
-              const SizedBox(height: 2),
-              _statTable(context, ['SR', 'Avg'], [
-                [for (final r in rows) _f(r.sr, 0)],
-                [for (final r in rows) _f(r.avg, 1)],
-              ], curPhase),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class BowlCard extends StatelessWidget {
-  final Player? player;
-  final String name, curPhase;
-  final bool selected;
-  final int used, cap;
-  final VoidCallback? onTap;
-  const BowlCard({
-    super.key,
-    required this.name,
-    required this.player,
-    required this.curPhase,
-    required this.used,
-    required this.cap,
-    this.selected = false,
-    this.onTap,
-  });
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final pl = player;
-    final rows = [
-      for (final k in _cols) pl == null ? (eco: null as double?, avg: null as double?, sr: null as double?) : bowlPhaseRow(pl, k)
-    ];
-    final done = used < cap ? used : cap;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
-          decoration: BoxDecoration(
-            color: selected ? p.green.withOpacity(.12) : p.panel2,
-            border: Border.all(color: selected ? p.green : p.line, width: 1.5),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(children: [
-                Expanded(
-                  child: Text(name,
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
-                ),
-                for (int k = 0; k < cap; k++)
-                  Container(
-                    width: 14,
-                    height: 6,
-                    margin: const EdgeInsets.only(left: 2),
-                    decoration: BoxDecoration(
-                      color: k < done ? p.green : p.line,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                const SizedBox(width: 6),
-                Text('Overs $done/$cap', style: TextStyle(fontSize: 11, color: p.muted)),
-              ]),
-              const SizedBox(height: 2),
-              _statTable(context, ['Eco', 'Avg', 'SR'], [
-                [for (final r in rows) _f(r.eco, 2)],
-                [for (final r in rows) _f(r.avg, 1)],
-                [for (final r in rows) _f(r.sr, 1)],
-              ], curPhase),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  return (eco: eco, sr: w > 0 ? balls / w : null);
 }
 
 // ======================= player record popup =======================
+/// The player's record: his name plate with the price, then for batting, bowling or both a table with a row for each
+/// phase (the one he is a specialist in, as tagged on the squad screen, is solid) and one overall.
 /// [world] is the data the player comes from (default: the current match's).
-Future<void> showPlayerInfo(BuildContext context, GameController g, String name, {World? world}) {
-  final p = context.pal;
-  final w = world ?? g.world;
-  final pl = w.pmap[name];
-  Widget box(String v, String l) => Container(
-        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-        decoration: BoxDecoration(color: p.panel2, border: Border.all(color: p.line), borderRadius: BorderRadius.circular(10)),
-        child: Column(children: [
-          Text(v, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-          Text(l, style: TextStyle(fontSize: 10, color: p.muted, fontWeight: FontWeight.w700)),
-        ]),
-      );
-  Widget grid(List<Widget> kids) => GridView.count(
-        crossAxisCount: 4,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 6,
-        crossAxisSpacing: 6,
-        childAspectRatio: 1.35,
-        children: kids,
-      );
-  Widget sec(String t) => Padding(
-        padding: const EdgeInsets.only(top: 12, bottom: 6),
-        child: Text(t.toUpperCase(), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: .6, color: p.muted)),
-      );
-  Widget table(List<String> head, List<List<String>> rows) => Table(
-        columnWidths: const {0: FixedColumnWidth(44)},
+Future<void> showPlayerInfo(BuildContext context, GameController g, String name, {World? world}) => showDialog<void>(
+      context: context,
+      builder: (_) => _PlayerRecord(g, name, world ?? g.world),
+    );
+
+class _PlayerRecord extends StatelessWidget {
+  final GameController g;
+  final String name;
+  final World world;
+  const _PlayerRecord(this.g, this.name, this.world);
+
+  Widget _band(Pal p, double k, Player? pl) {
+    final country = countryByName(world.countryOf(name));
+    final about = [
+      if (pl != null && pl.role.isNotEmpty) pl.role,
+      if (pl != null && pl.keeper) 'Keeper',
+      if (pl != null && pl.country.isNotEmpty) pl.country,
+      if (pl != null && pl.matches > 0) '${numStr(pl.matches)} ${pl.matches == 1 ? 'match' : 'matches'}',
+    ].join(' · ');
+    return Container(
+      height: 78 * k,
+      color: p.batSolid,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TableRow(children: [
-            for (int i = 0; i < head.length; i++)
-              Padding(
-                padding: const EdgeInsets.all(2),
-                child: Text(head[i],
-                    textAlign: i == 0 ? TextAlign.left : TextAlign.center,
-                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: p.muted)),
+          Container(
+            width: 54,
+            // a batter's tile is the green of the band, so a line parts them
+            foregroundDecoration: const BoxDecoration(border: Border(right: BorderSide(color: Color(0x55FFFFFF)))),
+            child: RoleGround(roleKey(world, name),
+                icon: 30, below: country == null ? null : CountryFlag(country, width: 20)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(header: true, child: NameLines(world, name, size: 26, ink: Colors.white)),
+                if (about.isNotEmpty) tvFit(Text(about, style: tvText(12, Colors.white, w5, 1.3))),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          // Captain's Draft has no prices
+          if (!g.draftMode)
+            Container(
+              width: 80,
+              color: p.batFill,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  tvFit(tvMoney('₹${money(world.priceOf(name))} Cr', p.text, 27), Alignment.center),
+                  const SizedBox(height: 2),
+                  tvFit(Text('Price', style: tvText(12, p.text, w5, 1.2)), Alignment.center),
+                ],
               ),
-          ]),
-          for (final r in rows)
-            TableRow(children: [
-              for (int i = 0; i < r.length; i++)
-                Padding(
-                  padding: const EdgeInsets.all(3),
-                  child: Text(r[i],
-                      textAlign: i == 0 ? TextAlign.left : TextAlign.center,
-                      style: TextStyle(fontSize: 12, color: i == 0 ? p.muted : p.text, fontWeight: i == 0 ? FontWeight.w700 : FontWeight.w400)),
-                ),
-            ]),
+            ),
         ],
-      );
-  const phs = [['powerplay', 'PP'], ['middle', 'Mid'], ['death', 'Death']];
-
-  List<Widget> batting() {
-    final b = pl!.batting;
-    if (b.balls <= 0) return [sec('Batting'), Text('No batting data.', style: TextStyle(color: p.muted))];
-    return [
-      sec('Batting record'),
-      grid([
-        box(numStr(b.runs), 'Runs'), box(_f(b.strikeRate, 1), 'Strike rate'), box(_f(b.average, 1), 'Average'), box(numStr(b.balls), 'Balls'),
-        box(numStr(b.fours), 'Fours'), box(numStr(b.sixes), 'Sixes'), box('${_f(b.dotPct, 1)}%', 'Dot ball'), box(numStr(pl.matches), 'Matches'),
-      ]),
-      const SizedBox(height: 8),
-      table(['', 'Runs', 'Balls', 'SR', 'Avg', '4s/6s'], [
-        for (final ph in phs)
-          () {
-            final x = pl.phase(ph[0]);
-            return [
-              ph[1], numStr(x.runs), numStr(x.balls), x.balls > 0 ? _f(x.strikeRate, 0) : '—',
-              x.dismissals > 0 ? _f(x.runs / x.dismissals, 1) : '—', '${numStr(x.fours)}/${numStr(x.sixes)}',
-            ];
-          }(),
-      ]),
-    ];
+      ),
+    );
   }
 
-  List<Widget> bowling() {
-    final w = pl!.bowling;
-    if (w.balls <= 0) return [sec('Bowling'), Text('No bowling data.', style: TextStyle(color: p.muted))];
-    final avg = w.wickets > 0 ? w.runsConceded / w.wickets : null;
-    final sr = w.wickets > 0 ? w.balls / w.wickets : null;
-    return [
-      sec('Bowling record'),
-      grid([
-        box(_f(w.balls / 6, 1), 'Overs'), box(numStr(w.wickets), 'Wickets'), box(_f(w.economy, 2), 'Economy'), box(_f(avg, 1), 'Average'),
-        box(_f(sr, 1), 'Strike rate'), box(numStr(w.runsConceded), 'Runs given'), box(numStr(pl.matches), 'Matches'), box(numStr(w.balls), 'Balls'),
-      ]),
-      const SizedBox(height: 8),
-      table(['', 'Overs', 'Wkts', 'Eco', 'Avg', 'SR'], [
-        for (final ph in phs)
-          () {
-            final x = pl.phase(ph[0]);
-            final bb = x.bowlBalls;
-            final runs = x.economy * bb / 6;
-            return [
-              ph[1], bb > 0 ? _f(bb / 6, 1) : '—', numStr(x.wickets), bb > 0 ? _f(x.economy, 2) : '—',
-              x.wickets > 0 ? _f(runs / x.wickets, 1) : '—', x.wickets > 0 ? _f(bb / x.wickets, 1) : '—',
-            ];
-          }(),
-      ]),
-    ];
-  }
-
-  return showDialog<void>(
-    context: context,
-    builder: (c) => Dialog(
-      backgroundColor: p.panel,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: p.green, width: 2)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+  /// [cols] over a row for each phase and one for the whole record. [tag] is the phase he is a specialist in.
+  Widget _table(Pal p, double k, String title, String style, PhaseTag? tag,
+      {required bool ball, required List<String> cols, required List<String> Function(String phase) row}) {
+    final head = tvText(12, p.text);
+    Widget line(Widget first, List<String> cells, TextStyle style, {double height = 32, Color? color, bool top = true}) =>
+        Container(
+          height: height * k,
+          decoration: BoxDecoration(color: color, border: top ? Border(top: BorderSide(color: p.line)) : null),
+          padding: const EdgeInsets.only(left: 12, right: 6),
+          child: Row(
             children: [
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                        Text(name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                        if (pl != null) Pill(pl.role, color: p.muted),
-                        if (pl != null && pl.keeper) Pill('Keeper', color: p.muted),
-                        Pill('₹${money(w.priceOf(name))} Cr', color: p.orange),
-                      ]),
-                      if (pl == null)
-                        Text('No detailed records available for this player.', style: TextStyle(color: p.muted))
-                      else if (pl.role == 'Bowler')
-                        ...bowling()
-                      else if (pl.role == 'All-rounder')
-                        ...[...batting(), ...bowling()]
-                      else
-                        ...batting(),
-                    ],
+              Expanded(child: tvFit(first)),
+              const SizedBox(width: 6),
+              for (final c in cells)
+                SizedBox(
+                  width: 49,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: tvFit(Text(c, style: style), Alignment.center),
                   ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              SizedBox(width: double.infinity, child: PBtn('✕ Close', () => Navigator.pop(c), secondary: true)),
             ],
           ),
-        ),
+        );
+    return tvCard(
+      p,
+      Column(
+        children: [
+          line(
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                tvLabel(title, tvTitle(18, p.text, 20)),
+                if (style.isNotEmpty) Text(style, style: tvText(12, p.text, w5, 1.2)),
+              ],
+            ),
+            cols,
+            head,
+            height: style.isEmpty ? 32 : 42,
+            color: ball ? p.bowlFill : p.batFill,
+            top: false,
+          ),
+          for (final (key, label) in const [('powerplay', 'Powerplay'), ('middle', 'Middle'), ('death', 'Death')])
+            () {
+              final on = key == tag?.phase, ink = on ? Colors.white : p.text;
+              return line(
+                Text.rich(TextSpan(children: [
+                  TextSpan(text: label, style: tvText(14, ink, on ? w7 : w5)),
+                  if (on) TextSpan(text: '  ${tag!.mark}', style: tvText(12, ink)),
+                ])),
+                row(key),
+                tvText(16, ink, w7),
+                color: on ? (ball ? p.bowlSolid : p.batSolid) : null,
+              );
+            }(),
+          line(Text('Overall', style: tvText(14, p.text, w7)), row('all'), tvText(16, p.text, w7),
+              height: 34, color: p.panel2),
+        ],
       ),
-    ),
-  );
-}
+    );
+  }
 
-/// Small round “i” button.
-class InfoButton extends StatelessWidget {
-  final VoidCallback onTap;
-  const InfoButton(this.onTap, {super.key});
+  Widget _batting(Pal p, double k, Player pl, PhaseTag? tag) {
+    if (pl.batting.balls <= 0) return Text('No batting data.', style: tvText(14, p.muted));
+    return _table(p, k, 'Batting', g.batHandOf(name), tag, ball: false, cols: const ['SR', 'Avg', 'Runs'], row: (ph) {
+      final r = batPhaseRow(pl, ph);
+      return [_f(r.sr, 0), _f(r.avg, 1), numStr(ph == 'all' ? pl.batting.runs : pl.phase(ph).runs)];
+    });
+  }
+
+  Widget _bowling(Pal p, double k, Player pl, PhaseTag? tag) {
+    if (pl.bowling.balls <= 0) return Text('No bowling data.', style: tvText(14, p.muted));
+    return _table(p, k, 'Bowling', g.bowlStyleOf(name), tag, ball: true, cols: const ['Eco', 'SR', 'Wkts'], row: (ph) {
+      final r = bowlPhaseRow(pl, ph);
+      return [_f(r.eco, 2), _f(r.sr, 1), numStr(ph == 'all' ? pl.bowling.wickets : pl.phase(ph).wickets)];
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
-    return InkWell(
-      onTap: onTap,
-      customBorder: const CircleBorder(),
-      child: Container(
-        width: 22,
-        height: 22,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: p.blue.withOpacity(.15),
-          border: Border.all(color: p.blue.withOpacity(.6)),
+    final p = context.pal, k = largeText(context);
+    final pl = world.pmap[name];
+    final tags = pl?.phaseTags ?? const <PhaseTag>[];
+    final bat = tags.where((t) => !t.bowling).firstOrNull, bowl = tags.where((t) => t.bowling).firstOrNull;
+    return Dialog(
+      backgroundColor: p.panel,
+      surfaceTintColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: p.line)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _band(p, k, pl),
+            // an all-rounder on a small phone (or a large text size) scrolls; Close stays in view
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (pl == null)
+                      Text('No detailed records available for this player.', style: tvText(14, p.muted))
+                    else ...[
+                      if (pl.role != 'Bowler') _batting(p, k, pl, bat),
+                      if (pl.role == 'All-rounder') const SizedBox(height: 10),
+                      if (pl.role == 'Bowler' || pl.role == 'All-rounder') _bowling(p, k, pl, bowl),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: TvButton('Close', () => Navigator.pop(context),
+                  icon: Icons.close_rounded, iconSize: 24, height: 46 * k),
+            ),
+          ],
         ),
-        child: Text('i', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: p.blue)),
       ),
     );
   }
