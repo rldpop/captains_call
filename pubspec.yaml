@@ -1,7 +1,7 @@
 name: captains_call
 description: Captain's Call - T20 cricket strategy game (native Flutter port).
 publish_to: 'none'
-version: 1.0.11+12
+version: 1.0.12+13
 
 environment:
   sdk: '>=3.0.0 <4.0.0'

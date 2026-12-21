@@ -51,14 +51,14 @@
     },
     "ads_banner_id_android": {
       "defaultValue": {
-        "value": ""
+        "value": "ca-app-pub-8418769646836888/7324395477"
       },
       "description": "AdMob banner unit id, Android (ca-app-pub-.../...).",
       "valueType": "STRING"
     },
     "ads_interstitial_id_android": {
       "defaultValue": {
-        "value": ""
+        "value": "ca-app-pub-8418769646836888/7460126849"
       },
       "description": "AdMob interstitial unit id, Android.",
       "valueType": "STRING"
