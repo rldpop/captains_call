@@ -51,9 +51,21 @@ class LobbyScreen extends StatefulWidget {
 }
 
 class _LobbyScreenState extends State<LobbyScreen> {
+  /// The batter brought out by a double tap on the empty grass, with Home animations off.
+  bool _egg = false;
+
+  void _settingsChanged() => setState(() {});
+
+  @override
+  void dispose() {
+    AppSettings.instance.removeListener(_settingsChanged);
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    AppSettings.instance.addListener(_settingsChanged); // Home animations switched in Settings
     // Signed in from an earlier launch: fetch the club so the Play Online card can show the balance, and
     // today's tournament so the Daily Challenge card shows how far the run has got. Home opens again after
     // every match, so the tournament is fetched again then too.
@@ -72,6 +84,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
     final g = GameScope.of(context);
     final p = context.pal;
     final light = p.bg.computeLuminance() >= .5;
+    final scenes = AppSettings.instance.homeAnimations;
+    final captain = scenes && AppSettings.instance.homeCaptain;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       // status-bar icons that read on the grass: light on the dark ground, dark on the pale one
       value: light ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
@@ -82,7 +96,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
           fit: StackFit.expand,
           children: [
             // the ground stays put while the cards scroll over it
-            RepaintBoundary(child: CustomPaint(painter: _PitchPainter(light: light, pitch: !AppSettings.instance.homeCaptain))),
+            RepaintBoundary(child: CustomPaint(painter: _PitchPainter(light: light, pitch: !captain))),
             CustomScrollView(
               slivers: [
                 SliverPadding(padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top + 12)),
@@ -130,16 +144,23 @@ class _LobbyScreenState extends State<LobbyScreen> {
                   ),
                 )),
                 // the captain and his field, or the batter, on the grass below the cards (never under them),
-                // one launch each; on a short screen the scene scrolls up with them
+                // one launch each, when Settings → Home animations is on; off, the grass is empty and a double
+                // tap brings out the batter (an easter egg). On a short screen the scene scrolls up with the cards.
                 SliverFillRemaining(
                   hasScrollBody: false,
                   // at least 260 tall (a fixed height answers the sliver's size query without asking the
                   // scene, which lays out to whatever space it gets)
                   child: SizedBox(
                     height: 260,
-                    child: AppSettings.instance.homeCaptain
+                    child: captain
                         ? HomeCaptain(light: light, bottomInset: MediaQuery.paddingOf(context).bottom)
-                        : HomeBatter(light: light, bottomInset: MediaQuery.paddingOf(context).bottom),
+                        : (scenes || _egg)
+                            ? HomeBatter(light: light, bottomInset: MediaQuery.paddingOf(context).bottom)
+                            : GestureDetector(
+                                key: const ValueKey('home-grass'),
+                                behavior: HitTestBehavior.opaque,
+                                onDoubleTap: () => setState(() => _egg = true),
+                              ),
                   ),
                 ),
               ],
@@ -151,8 +172,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
   }
 }
 
-/// The top of the home page, on the grass: the menu button (stumps lying flat, like ☰), the brand and the
-/// tagline.
+/// The top of the home page, on the grass: the menu button (stumps lying flat, like ☰) and the brand.
 class _HomeHeader extends StatelessWidget {
   const _HomeHeader();
 
@@ -195,17 +215,6 @@ class _HomeHeader extends StatelessWidget {
             ),
             const SizedBox(width: 44),
           ],
-        ),
-        const SizedBox(height: 14),
-        Text(
-          'Pick your XI, make the calls\nand outthink your opponent',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 15,
-            height: 1.4,
-            color: light ? const Color(0xFF24392E) : ink.withValues(alpha: .9),
-            shadows: light ? null : const [Shadow(color: Color(0x80000000), blurRadius: 6)],
-          ),
         ),
       ],
     );

@@ -71,11 +71,11 @@ class QuickPlaySheet extends StatelessWidget {
       children: [
         Row(children: [
           label('Teams'),
-          pick('Purse', '₹${fmtCr(teamBudget)} Cr to spend', 'Purse, ${fmtCr(teamBudget)} crore to spend', !g.quickDraft,
-              () => g.setQuickDraft(false)),
-          const SizedBox(width: 6),
           pick('Captain’s Draft', 'Pick in turns, no purse', 'Captain’s Draft, pick in turns with no purse', g.quickDraft,
               () => g.setQuickDraft(true)),
+          const SizedBox(width: 6),
+          pick('Purse', '₹${fmtCr(teamBudget)} Cr to spend', 'Purse, ${fmtCr(teamBudget)} crore to spend', !g.quickDraft,
+              () => g.setQuickDraft(false)),
         ]),
         const SizedBox(height: 8),
         Row(children: [

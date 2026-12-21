@@ -156,6 +156,11 @@ void main() {
             body: Builder(builder: (c) => TextButton(onPressed: () => showQuickPlay(c), child: const Text('go')))));
     await tester.tap(find.text('go'));
     await tester.pumpAndSettle();
+    // the draft is the default, and first
+    expect(said('Start the draft').hitTestable(), findsOneWidget);
+    expect(tester.getCenter(find.text('Captain’s Draft')).dx, lessThan(tester.getCenter(find.text('Purse')).dx));
+    await tester.tap(find.text('Purse'));
+    await tester.pumpAndSettle();
     expect(said('Pick your XI'), findsOneWidget);
     await tester.tap(find.text('Captain’s Draft'));
     await tester.pumpAndSettle();

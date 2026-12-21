@@ -11,9 +11,9 @@ class AppSettings extends ChangeNotifier {
   static final AppSettings instance = AppSettings._();
 
   static const _kSound = 'cc-sound', _kVibrate = 'cc-vibrate', _kReduced = 'cc-reduced-motion', _kSpeed = 'cc-ball-speed';
-  static const _kLaunch = 'cc-home-launch';
+  static const _kLaunch = 'cc-home-launch', _kHomeAnim = 'cc-home-animations';
 
-  bool _sound = true, _vibrate = true, _reduced = false;
+  bool _sound = true, _vibrate = true, _reduced = false, _homeAnim = false;
   BallSpeed _speed = BallSpeed.normal;
 
   /// Sound effects: sixes, wickets, milestones and the result.
@@ -26,6 +26,10 @@ class AppSettings extends ChangeNotifier {
   bool get reducedMotion => _reduced;
 
   BallSpeed get speed => _speed;
+
+  /// The scenes on the home page's grass (off by default). Off, the grass is empty, and a double tap on it
+  /// brings out the batter, an easter egg.
+  bool get homeAnimations => _homeAnim;
 
   bool _captain = true;
 
@@ -55,6 +59,7 @@ class AppSettings extends ChangeNotifier {
       _vibrate = sp.getBool(_kVibrate) ?? true;
       _reduced = sp.getBool(_kReduced) ?? false;
       _speed = sp.getString(_kSpeed) == 'fast' ? BallSpeed.fast : BallSpeed.normal;
+      _homeAnim = sp.getBool(_kHomeAnim) ?? false;
     } catch (_) {}
     notifyListeners();
   }
@@ -62,6 +67,7 @@ class AppSettings extends ChangeNotifier {
   Future<void> setSound(bool v) => _set(() => _sound = v, (sp) => sp.setString(_kSound, v ? 'on' : 'off'));
   Future<void> setVibrate(bool v) => _set(() => _vibrate = v, (sp) => sp.setBool(_kVibrate, v));
   Future<void> setReducedMotion(bool v) => _set(() => _reduced = v, (sp) => sp.setBool(_kReduced, v));
+  Future<void> setHomeAnimations(bool v) => _set(() => _homeAnim = v, (sp) => sp.setBool(_kHomeAnim, v));
   Future<void> setSpeed(BallSpeed v) => _set(() => _speed = v, (sp) => sp.setString(_kSpeed, v.name));
 
   Future<void> _set(void Function() change, Future<bool> Function(SharedPreferences sp) save) async {

@@ -31,7 +31,7 @@ void main() {
   /// A 20-over match vs the System with the toss done and the openers in: you bat first when [bat].
   GameController start({required bool bat}) {
     final g = GameController(eraWorlds: worlds, onlineWorld: clubWorld, clubWorld: clubWorld)..setOvers(20);
-    g.startVsSystem();
+    g..quickDraft = false..startVsSystem();
     g.autoFill();
     g.lockSquad();
     g.tossWinner = 0;

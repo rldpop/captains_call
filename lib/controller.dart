@@ -634,8 +634,8 @@ class GameController extends ChangeNotifier {
   void startVsSystem() => _startVsSystem(null, draft: quickDraft);
 
   // ===================== Captain's Draft =====================
-  /// Quick Play's choice of teams: Captain's Draft instead of the purse.
-  bool quickDraft = false;
+  /// Quick Play's choice of teams: Captain's Draft (the default) or the purse.
+  bool quickDraft = true;
 
   void setQuickDraft(bool v) {
     quickDraft = v;
@@ -1912,6 +1912,47 @@ class GameController extends ChangeNotifier {
   /// vs System only: adding [n] would take the XI over the purse.
   bool overBudget(String n) =>
       !noPurse && !selected[0].contains(n) && world.teamCost([...selected[0], n]) > purse + 1e-9;
+
+  /// Below this much left (₹ Cr) with more than [tightOpen] places open, the purse is tight (picked 2026-12-21).
+  static const tightPurse = 50.0, tightOpen = 6;
+
+  /// The purse is running low for the places still open: the squad screen shows it in amber.
+  bool get purseTight => !noPurse && 11 - selected[0].length > tightOpen && purseLeft < tightPurse - 1e-9;
+
+  (String, double?, bool)? _ceilingMemo;
+
+  (double?, bool) get _ceiling {
+    if (noPurse) return (null, false);
+    final open = 11 - selected[0].length;
+    if (open <= 0) return (null, false);
+    final key = '${identityHashCode(world)}|$purse|${selected[0].join(',')}|${selected[1].join(',')}';
+    if (_ceilingMemo?.$1 != key) {
+      final prices = [
+        for (final n in poolSource)
+          if (!selected[0].contains(n) && !takenByOpponent(n)) world.priceOf(n)
+      ]..sort();
+      final v = prices.length < open ? null : purseLeft - prices.take(open - 1).fold<double>(0, (s, x) => s + x);
+      _ceilingMemo = (key, v, v != null && v < prices[open - 1] - 1e-9);
+    }
+    return (_ceilingMemo!.$2, _ceilingMemo!.$3);
+  }
+
+  /// The most one more pick may cost and still leave enough for the cheapest free players in the other open
+  /// places (prices only, not the bowler and keeper rules); null with no purse or a full XI.
+  double? get maxOnOne => _ceiling.$1;
+
+  /// Even the cheapest free players can't fill the open places within the purse left.
+  bool get xiOutOfReach => _ceiling.$2;
+
+  /// Picking [n] would leave too little for the rest of the XI, though he fits the purse himself.
+  bool leavesShort(String n) {
+    final top = maxOnOne;
+    return top != null &&
+        !selected[0].contains(n) &&
+        !takenByOpponent(n) &&
+        !overBudget(n) &&
+        world.priceOf(n) > top + 1e-9;
+  }
 
   /// Why the XI cannot be locked yet, in a few words; '' when it can.
   String get lockBlocker {

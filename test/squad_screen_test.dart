@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:captains_call/club.dart' show fmtCr;
 import 'package:captains_call/controller.dart';
 import 'package:captains_call/engine.dart';
 import 'package:captains_call/models.dart';
@@ -40,7 +41,7 @@ void main() {
   Future<void> settle(WidgetTester tester) => tester.pump(const Duration(milliseconds: 500));
 
   testWidgets('vs System: rows pick, the XI bar fills, Confirm shows only at 11', (tester) async {
-    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
+    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..quickDraft = false..startVsSystem();
     await pumpSquad(tester, g);
     expect(said('Pick your XI'), findsOneWidget);
     expect(find.text('₹100 Cr'), findsOneWidget);
@@ -78,8 +79,65 @@ void main() {
     expect(g.phase, AppPhase.toss);
   });
 
+  for (final reach in [false, true])
+  testWidgets('a tight purse turns amber and marks players who would leave the XI short (${reach ? 'can' : "can't"} finish)', (tester) async {
+    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..quickDraft = false..startVsSystem();
+    await pumpSquad(tester, g);
+    expect(g.purseTight, isFalse);
+    expect(find.textContaining('on one'), findsNothing);
+
+    // the dearest free players until under ₹50 Cr, with more than 6 places still open; or a mix that leaves
+    // the XI one that can still be finished
+    final dear = g.poolSource.where((n) => !g.takenByOpponent(n)).toList()
+      ..sort((a, b) => g.world.priceOf(b).compareTo(g.world.priceOf(a)));
+    if (reach) {
+      // with 8 open, under ₹50 Cr is too little even for the cheapest 8 (about ₹53 Cr): pick 4, leaving 7 open
+      g
+        ..togglePlayer(dear[0])
+        ..togglePlayer(dear[1])
+        ..togglePlayer(dear.last);
+      // the cheapest that takes the purse under ₹50 Cr
+      g.togglePlayer(dear.reversed.firstWhere((n) =>
+          !g.selected[0].contains(n) && g.purseLeft - g.world.priceOf(n) < GameController.tightPurse));
+    } else {
+      for (final n in dear) {
+        if (g.purseLeft < GameController.tightPurse) break;
+        g.togglePlayer(n);
+      }
+    }
+    expect(g.xiOutOfReach, !reach);
+    await tester.pumpAndSettle();
+    expect(11 - g.selected[0].length, greaterThan(GameController.tightOpen));
+    expect(g.purseTight, isTrue);
+
+    final p = Pal.dark;
+    final figure = tester.widget<Text>(find.text('₹${fmtCr(g.purseLeft)} Cr'));
+    expect(figure.style!.color, p.orange);
+
+    // the ceiling: what is left after the cheapest free players for the other open places
+    final free = [
+      for (final n in g.poolSource)
+        if (!g.selected[0].contains(n) && !g.takenByOpponent(n)) g.world.priceOf(n)
+    ]..sort();
+    final top = g.purseLeft - free.take(11 - g.selected[0].length - 1).fold<double>(0, (s, x) => s + x);
+    expect(g.maxOnOne, closeTo(top, 1e-9));
+    final open = 11 - g.selected[0].length;
+    final outOfReach = top < free[open - 1];
+    expect(g.xiOutOfReach, outOfReach);
+    expect(
+        find.text(outOfReach ? 'left · too little for $open more' : 'left · max ₹${money(top)} Cr on one'), findsOneWidget);
+    for (final n in g.poolSource) {
+      final price = g.world.priceOf(n);
+      if (g.selected[0].contains(n) || g.takenByOpponent(n) || g.overBudget(n)) {
+        expect(g.leavesShort(n), isFalse);
+      } else {
+        expect(g.leavesShort(n), price > top + 1e-9, reason: n);
+      }
+    }
+  });
+
   testWidgets('Auto-fill completes the XI and gives way to Confirm', (tester) async {
-    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
+    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..quickDraft = false..startVsSystem();
     await pumpSquad(tester, g);
     expect(said('Auto-fill my XI'), findsOneWidget);
 
@@ -107,7 +165,7 @@ void main() {
   });
 
   testWidgets('a double tap on Auto-fill does not confirm the XI', (tester) async {
-    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
+    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..quickDraft = false..startVsSystem();
     await pumpSquad(tester, g);
     final at = tester.getCenter(said('Auto-fill my XI'));
     await tester.tapAt(at);
@@ -123,7 +181,7 @@ void main() {
   });
 
   testWidgets('the role icon opens the player record instead of picking', (tester) async {
-    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
+    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..quickDraft = false..startVsSystem();
     await pumpSquad(tester, g);
     // The record's 4-column stat grid wraps its labels in the wide test font on a phone-width
     // view, so look at it on a tablet-width one.
@@ -147,7 +205,7 @@ void main() {
   });
 
   testWidgets('a full XI that breaks a rule says why instead of Confirm', (tester) async {
-    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
+    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..quickDraft = false..startVsSystem();
     final w = g.world;
     // 11 cheap batters who neither keep nor bowl: within the purse, but no keeper and no bowling.
     final cheap = stableSorted(
@@ -173,7 +231,7 @@ void main() {
   });
 
   testWidgets('XI bar: the batting order slides up; swap, remove', (tester) async {
-    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
+    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..quickDraft = false..startVsSystem();
     final pool = g.filteredPool().where((n) => !g.takenByOpponent(n)).take(3).toList();
     for (final n in pool) {
       g.togglePlayer(n);
@@ -207,7 +265,7 @@ void main() {
   });
 
   testWidgets('slot picker: an open slot puts the player there and the slots before it stay open', (tester) async {
-    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
+    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..quickDraft = false..startVsSystem();
     final pool = g.filteredPool().where((n) => !g.takenByOpponent(n)).take(5).toList();
     for (final n in pool.take(4)) {
       g.togglePlayer(n);
@@ -233,7 +291,7 @@ void main() {
   });
 
   test('slots: gaps stay, removals leave a gap, picks by runs fill around them', () {
-    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
+    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..quickDraft = false..startVsSystem();
     final w = g.world;
     final pool = stableSorted(g.poolSource.where((n) => !g.takenByOpponent(n) && w.priceOf(n) <= 8),
         (a, b) => w.batKey(b).compareTo(w.batKey(a)));
@@ -274,7 +332,7 @@ void main() {
   });
 
   testWidgets('vs System: specialist filters and the price sort', (tester) async {
-    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
+    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..quickDraft = false..startVsSystem();
     await pumpSquad(tester, g);
     final w = g.world;
     final total = g.poolSource.length;
@@ -321,12 +379,12 @@ void main() {
     expect(g.filteredPool().length, total);
     g.togglePhase('finisher');
     g.flipPriceSort();
-    g.startVsSystem();
+    g..quickDraft = false..startVsSystem();
     expect((g.phaseFilter, g.roleFilter, g.sortBy), ('all', 'all', 'price'));
   });
 
   testWidgets('vs System: the figures have one heading, and an all-rounder a row for each skill', (tester) async {
-    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
+    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..quickDraft = false..startVsSystem();
     await pumpSquad(tester, g);
     for (final (chip, head) in [('All', 'Avg/Eco'), ('BAT', 'Avg'), ('BWL', 'Eco'), ('AR', 'Avg/Eco')]) {
       await tester.tap(find.text(chip));
@@ -351,7 +409,7 @@ void main() {
   });
 
   testWidgets('country sheet filters the list, and the chip clears it', (tester) async {
-    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..startVsSystem();
+    final g = GameController(eraWorlds: worlds, onlineWorld: worlds.last)..quickDraft = false..startVsSystem();
     await pumpSquad(tester, g);
     expect(find.text('Tap an icon for stats'), findsOneWidget);
 
@@ -413,7 +471,7 @@ void main() {
         if (club) {
           expect(await g.startClubMatch(), '');
         } else {
-          g.startVsSystem();
+          g..quickDraft = false..startVsSystem();
         }
         await pumpSquad(tester, g);
         tester.view.physicalSize = size;

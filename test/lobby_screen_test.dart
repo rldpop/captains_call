@@ -2,7 +2,10 @@ import 'dart:math';
 import 'package:captains_call/club.dart';
 import 'package:captains_call/controller.dart';
 import 'package:captains_call/engine.dart';
+import 'package:captains_call/home_batter.dart';
+import 'package:captains_call/home_captain.dart';
 import 'package:captains_call/lobby_screen.dart';
+import 'package:captains_call/settings.dart';
 import 'package:captains_call/models.dart';
 import 'package:captains_call/screens/how_to_play_screen.dart';
 import 'package:captains_call/screens/online_lobby_screen.dart';
@@ -70,6 +73,27 @@ void main() {
     expect(find.byType(ChoiceCard), findsNothing);
   });
 
+  testWidgets('Home animations are off by default; a double tap on the grass brings out the batter', (tester) async {
+    expect(AppSettings.instance.homeAnimations, isFalse);
+    await pumpHome(tester);
+    expect(find.byType(HomeBatter), findsNothing);
+    expect(find.byType(HomeCaptain), findsNothing);
+    final grass = find.byKey(const ValueKey('home-grass'));
+    await tester.ensureVisible(grass);
+    await tester.tap(grass);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(grass);
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeBatter), findsOneWidget);
+
+    // switched on in Settings: the launch's scene shows at once
+    await AppSettings.instance.setHomeAnimations(true);
+    addTearDown(() => AppSettings.instance.setHomeAnimations(false));
+    await tester.pump();
+    expect(
+        find.byType(AppSettings.instance.homeCaptain ? HomeCaptain : HomeBatter), findsOneWidget);
+  });
+
   testWidgets('Quick Play: era, overs and stadium in a sheet over the home page, then the squad', (tester) async {
     await pumpHome(tester);
     await tapText(tester, 'Quick Play');
@@ -99,9 +123,11 @@ void main() {
     expect(g.overs, 5);
     expect(g.world.venues[g.groundIdx].name, contains('Gaddafi'), reason: 'another era keeps the stadium');
 
-    await tapText(tester, 'Pick your XI');
+    await tapText(tester, 'Start the draft'); // Captain's Draft is the default
     expect(g.phase, AppPhase.squad);
+    expect(g.draftMode, isTrue);
     expect(g.clubMode, isFalse);
+    g.backToLobby();
     expect(find.byType(QuickPlaySheet), findsNothing);
   });
 

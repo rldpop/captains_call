@@ -125,6 +125,70 @@ class _SquadScreenState extends State<SquadScreen> {
   }
 }
 
+/// The purse left, as a score. When it changes it counts to the new amount and a soft highlight behind it fades out
+/// (lime, or amber once [tight]); the figure is amber while the purse is tight (picked 2026-12-21). With animations
+/// reduced it changes at once.
+class _PurseFigure extends StatefulWidget {
+  final double left;
+  final bool tight;
+  const _PurseFigure(this.left, {required this.tight});
+
+  @override
+  State<_PurseFigure> createState() => _PurseFigureState();
+}
+
+class _PurseFigureState extends State<_PurseFigure> with SingleTickerProviderStateMixin {
+  static const _dur = Duration(milliseconds: 900);
+  late final _c = AnimationController(vsync: this, duration: _dur, value: 1);
+  late double _from = widget.left;
+
+  @override
+  void didUpdateWidget(_PurseFigure old) {
+    super.didUpdateWidget(old);
+    if ((old.left - widget.left).abs() < 1e-9) return;
+    if (AppSettings.calm(context)) {
+      _from = widget.left;
+      _c.value = 1;
+    } else {
+      // from wherever the count had got to
+      _from = _shown(old.left);
+      _c.forward(from: 0);
+    }
+  }
+
+  double _shown(double to) => _from + (to - _from) * Curves.easeOutCubic.transform(_c.value.clamp(0, .6) / .6);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) {
+        final t = _c.value, v = _shown(widget.left);
+        final glow = (widget.tight ? p.orange : p.lime).withValues(alpha: .28 * (1 - Curves.easeIn.transform(t)));
+        // the highlight reaches 4 px past the figure, which stays in line with the words under it
+        return Transform.translate(
+          offset: const Offset(-4, 0),
+          child: tvFit(DecoratedBox(
+            decoration: BoxDecoration(color: glow, borderRadius: BorderRadius.circular(6)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text('₹${t >= .6 ? fmtCr(widget.left) : money(v)} Cr',
+                  style: tvScore(29, widget.tight ? p.orange : p.text, 31)),
+            ),
+          )),
+        );
+      },
+    );
+  }
+}
+
 /// The purse as a score (online and in My Club, the size of your squad) with what the XI still needs at the other end, then
 /// a thin bar for each of its rules: plain text with no blocks, as the match screen's score (picked 2026-12-18).
 class _Header extends StatelessWidget {
@@ -142,6 +206,8 @@ class _Header extends StatelessWidget {
             ? 'Club match · your squad'
             : (tc != null ? 'Daily Challenge · ${tc.stage + 1} of 3' : 'Quick Play · ${eras[g.eraIdx].label}'));
     final small = tvText(13, p.muted, w5, 1.2);
+    // under ₹50 Cr with more than 6 to pick: the purse in amber, and the most one more pick may cost
+    final tight = g.purseTight, top = tight ? g.maxOnOne : null;
     final (String need, String more) = open > 0
         ? ('Need $open more', !g.poolLimited && g.purseLeft > 0 ? '₹${money(g.purseLeft / open)} Cr each' : '')
         : g.locked
@@ -191,10 +257,20 @@ class _Header extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              tvFit(Text(g.poolLimited ? '${g.squadPool.length}' : '₹${fmtCr(g.purseLeft)} Cr',
-                                  style: tvScore(29, p.text, 31))),
+                              if (g.poolLimited)
+                                tvFit(Text('${g.squadPool.length}', style: tvScore(29, p.text, 31)))
+                              else
+                                _PurseFigure(g.purseLeft, tight: tight),
                               const SizedBox(height: 2),
-                              tvFit(Text(g.poolLimited ? 'in your squad' : 'left of ₹${fmtCr(g.purse)} Cr', style: small)),
+                              tvFit(Text(
+                                  g.poolLimited
+                                      ? 'in your squad'
+                                      : (tight && top != null
+                                          ? (g.xiOutOfReach
+                                              ? 'left · too little for $open more'
+                                              : 'left · max ₹${money(top)} Cr on one')
+                                          : 'left of ₹${fmtCr(g.purse)} Cr'),
+                                  style: tight ? small.copyWith(color: p.orange) : small)),
                             ],
                           ),
                         ),
@@ -205,7 +281,10 @@ class _Header extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(need, style: tvText(16, p.text, w7, 1.2)),
-                            if (more.isNotEmpty) ...[const SizedBox(height: 3), Text(more, style: small)],
+                            if (more.isNotEmpty) ...[
+                              const SizedBox(height: 3),
+                              Text(more, style: tight ? small.copyWith(color: p.orange) : small),
+                            ],
                           ],
                         ),
                       ),
@@ -818,6 +897,7 @@ class _Pick {
     if (full) return 'your XI is full';
     if (broke) return 'over your purse';
     if (need.isNotEmpty) return needText.toLowerCase();
+    if (canAdd && g.leavesShort(n)) return 'add, but too little would be left for the rest of your XI';
     return canAdd ? 'add' : 'cannot add';
   }
 }
@@ -859,6 +939,8 @@ class _PlayerRow extends StatelessWidget {
     final p = context.pal, w = g.world, st = _Pick(g, name), price = w.priceOf(name);
     // "too dear" only while there is room for him
     final dear = st.broke && !st.full, over = price - g.purseLeft;
+    // he fits the purse, but would leave too little for the rest of the XI: amber, never red
+    final short = st.canAdd && g.leavesShort(name);
     final bg = st.mine ? p.batFill : p.panel, small = tvText(12, p.muted, w5, 1.2);
     final c = countryByName(w.countryOf(name)), t = w.pmap[name]?.phaseTags.firstOrNull;
     final rows = recordRows(w, name), both = rows.length > 1;
@@ -876,12 +958,12 @@ class _PlayerRow extends StatelessWidget {
         width: 46,
         height: 23,
         decoration: BoxDecoration(
-          color: st.mine ? null : p.batSolid,
+          color: st.mine || short ? null : p.batSolid,
           borderRadius: BorderRadius.circular(7),
-          border: st.mine ? Border.all(color: minus, width: 1.3) : null,
+          border: st.mine ? Border.all(color: minus, width: 1.3) : (short ? Border.all(color: p.orange, width: 1.3) : null),
         ),
         child: Icon(st.mine ? Icons.remove_rounded : Icons.add_rounded,
-            size: 19, color: st.mine ? minus : Colors.white),
+            size: 19, color: st.mine ? minus : (short ? p.orange : Colors.white)),
       );
     } else {
       final why = st.theirs
@@ -987,7 +1069,7 @@ class _PlayerRow extends StatelessWidget {
                             if (!g.draftMode) ...[
                               tvFit(
                                   Text('₹${money(price)} Cr',
-                                      style: tvText(15.5, dear ? p.red : (st.lit ? p.text : p.muted), w7, 1.2)),
+                                      style: tvText(15.5, dear ? p.red : (short ? p.orange : (st.lit ? p.text : p.muted)), w7, 1.2)),
                                   Alignment.center),
                               const SizedBox(height: 4),
                             ],

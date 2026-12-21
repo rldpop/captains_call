@@ -62,6 +62,13 @@ class SettingsScreen extends StatelessWidget {
                 value: s.reducedMotion || phoneCalm,
                 onChanged: phoneCalm ? null : s.setReducedMotion,
               ),
+              SwitchListTile(
+                secondary: Icon(Icons.sports_cricket, color: p.text),
+                title: Text('Home animations', style: title),
+                subtitle: Text('Your captain and his field, or a batter, on the grass of the home page', style: sub),
+                value: s.homeAnimations,
+                onChanged: s.setHomeAnimations,
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                 child: Text('Ball speed', style: title),

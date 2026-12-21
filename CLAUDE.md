@@ -74,8 +74,9 @@ the queue.
 
 ## Captain's Draft
 
-A way to pick the teams in Quick Play (built 2026-12-18): *Teams* at the top of the sheet offers *Purse* or *Captain's
-Draft* (`quickDraft`; `draftMode` while such a match is on, in `lib/controller.dart`).
+A way to pick the teams in Quick Play (built 2026-12-18), and its default since 2026-12-21: *Teams* at the top of the sheet
+offers *Captain's Draft* first, then *Purse* (`quickDraft`, true at launch; `draftMode` while such a match is on, in
+`lib/controller.dart`). Tests of purse team selection set `quickDraft = false`.
 
 - **Turns:** the user picks one player, the System answers after 0.9 seconds (`draftMs`), until both have 11. The user is
   always first. A pick is final, but the batting order can change until the XI is confirmed.
@@ -140,7 +141,13 @@ Draft* (`quickDraft`; `draftMode` while such a match is on, in `lib/controller.d
 - **The screen** (`lib/squad_screen.dart`), in the match screen's look: on top a green title bar and, in plain
   text like the match score (picked 2026-12-18), the purse (the size of the squad online and in My Club), *Need 8 more* with
   the money left for each, and a thin bar each for *Picked*, *Bowlers* and *Keeper*, lime until there are enough; then the filters and the players. At the foot, under the
-  thumb, are *Your XI* (11 slots) and its button (`_XIBar`). *Batting order* slides up from it over the list. The
+  thumb, are *Your XI* (11 slots) and its button (`_XIBar`). When the purse changes it counts to the new amount behind a
+  soft highlight that fades (`_PurseFigure`; at once with animations reduced). Under ₹50 Cr with more than 6 to pick
+  (`purseTight`, picked 2026-12-21) the purse, *left · max ₹8.5 Cr on one* and the money each turn amber (`p.orange`),
+  or it says *left · too little for 8 more* when even the cheapest free players can't fill the places (`xiOutOfReach`).
+  At any time, a player who fits the purse but would leave too little for the cheapest players in the other open
+  places has an amber price and **+** (`maxOnOne`, `leavesShort` in `lib/controller.dart`; prices only, not the
+  bowler and keeper rules). In 2023–26 the cheapest 8 cost about ₹53 Cr, so under ₹50 Cr with 8 open is already too little. *Batting order* slides up from it over the list. The
   button ignores taps for 0.4 seconds after the XI changes, so that a double tap on *Auto-fill* can't confirm the XI.
 - **Player plates:** the same in every mode, a plain card each (`_PlayerRow`, picked 2026-12-18) with a thin outline and no shadow:
   the role's icon without a tile, a line from border to border, the short name in SemiBold (*M Nawaz*; full names if two would read the same) and
@@ -385,8 +392,10 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   purse, Transfer Market), the overs and stadium on one line, whose stadium opens a list, and a plate for each way to
   play: *Find opponent* with what a win pays, *Play with a friend* and *My Club v System*. Every stadium card has its
   average score inside it.
-- The grass below the home page's cards has one of two scenes, taking turns one launch each, the captain first
-  (`homeCaptain` and `countLaunch` in `lib/settings.dart`). Both are drawn in code from one shaded figure rig
+- The home page has no tagline under the title (taken out 2026-12-21). The grass below its cards is empty unless
+  Settings → *Home animations* is on (`homeAnimations` in `lib/settings.dart`, off by default since 2026-12-21). Off, a
+  double tap on the grass brings out the batter for that visit, an easter egg (`_egg` in `lib/lobby_screen.dart`). On,
+  it has one of two scenes, taking turns one launch each, the captain first (`homeCaptain` and `countLaunch`). Both are drawn in code from one shaded figure rig
   (`lib/home_rig.dart`), tick only while something moves, and with animations reduced show the result of a tap at once.
   - **The captain** (`lib/home_captain.dart`): your captain, seen from behind at mid-off, with his field round the
     ground. Tapping the grass makes him point there, the nearest fielder runs to the spot and it is named (`spotName`,
