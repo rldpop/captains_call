@@ -2,7 +2,8 @@
 // challenges and each player's run; the app only displays them and plays the matches.
 //
 // Each India day there are three challenges, the same for everyone, with the players of the day's era
-// (tourEraOfDay). The player's purse is fixed for each one, as is the System's: ₹110 Cr, ₹120 Cr, then ₹130 Cr. A loss, a tie or leaving a match uses one of the challenge's
+// (tourEraOfDay). The player's purse is fixed for each one: ₹110 Cr, ₹120 Cr, then ₹130 Cr; the System's XI
+// costs up to ₹100 Cr, ₹130 Cr, then ₹150 Cr. A loss, a tie or leaving a match uses one of the challenge's
 // 3 tries and takes ₹2 Cr off its purse; the third ends the run for the day. The purse never reaches the club
 // wallet.
 import 'match_awards.dart';
@@ -13,9 +14,10 @@ import 'stadiums.dart';
 /// the purse to play with ([Tournament.budget]); this is for showing what losses took off it.
 const tourPurses = [110.0, 120.0, 130.0];
 
-/// What the System's XI may cost in each challenge, ₹ Cr, for the rules: the same as the player's full purse.
-/// Each challenge has its own from the server ([TourChallenge.systemBudget]).
-const tourSystemPurses = tourPurses;
+/// What the System's XI may cost in each challenge, ₹ Cr, for the rules (SYSTEM_BUDGETS_L on the server): under
+/// the player's purse in the first, then above it, so each is harder. Each challenge has its own from the server
+/// ([TourChallenge.systemBudget]).
+const tourSystemPurses = [100.0, 130.0, 150.0];
 
 /// The day's era, an index of `eras` in controller.dart (eraOfDay in functions/src/cc/tournamentRules.ts), by
 /// the last digit of the India date's day of the month: 1, 4, 7 and 0 the latest (2023–26), 2, 5 and 8 the

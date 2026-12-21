@@ -45,8 +45,8 @@ fielding; the batting side sees the bowler first) → watch the over ball by bal
 batter comes in and either side may change its plan for the rest of the over → innings break with the
 target → the chase → result and scorecard.
 
-**Tournament loop (signed in, daily):** today's era → challenge 1 on ₹110 Cr against a ₹110 Cr System XI → win →
-challenge 2 on ₹120 Cr against ₹120 Cr → win → challenge 3 on ₹130 Cr against ₹130 Cr → each challenge allows 3 tries, each loss takes ₹2 Cr off
+**Tournament loop (signed in, daily):** today's era → challenge 1 on ₹110 Cr against a ₹100 Cr System XI → win →
+challenge 2 on ₹120 Cr against ₹130 Cr → win → challenge 3 on ₹130 Cr against ₹150 Cr → each challenge allows 3 tries, each loss takes ₹2 Cr off
 that challenge's purse, and the third loss at one ends the run; everything resets at midnight India time.
 
 **Club loop (signed in):** play 20-over online matches → earn money → buy, sell and swap players in the
@@ -101,7 +101,8 @@ offers *Captain's Draft* first, then *Purse* (`quickDraft`, true at launch; `dra
 - **Challenges:** the server makes three challenges each India day, the same for every player, the first
   time anyone asks for them (`tournaments/{day}` in Firestore). Each has a stadium (one of the six featured
   grounds), 20 overs, a System team name and a System XI picked from the day's era at its tournament
-  prices within ₹110 Cr, ₹120 Cr and ₹130 Cr, the player's full purse. The System XI has its usual shape: a keeper
+  prices within ₹100 Cr, ₹130 Cr and ₹150 Cr (`SYSTEM_BUDGETS_L`, `tourSystemPurses`; changed 2026-12-21 so each
+  challenge is harder than the one before), and it spends nearly all of it. The System XI has its usual shape: a keeper
   and 4 more batters, 5 bowlers and one more batter or all-rounder.
 - **The era** (built 2026-12-21) goes by the last digit of the India date's day of the month: 1, 4, 7 and 0 the
   2023–26 players (119), 2, 5 and 8 the 2016–22 (162), 3, 6 and 9 the 2005–15 (179) (`eraOfDay` in
@@ -109,8 +110,7 @@ offers *Captain's Draft* first, then *Purse* (`quickDraft`, true at launch; `dra
   the app plays the match on that era's data (`tourWorlds`, `tourEra` in `lib/controller.dart`) and keeps it for the
   match even if the day turns. The page shows it on the next challenge (*Challenge 2 · 2016–22 era · Wankhede*), and the
   rules sheet has a row for it.
-- **The purse:** fixed for each challenge: ₹110 Cr, ₹120 Cr, then ₹130 Cr (`PURSES_L`, and `SYSTEM_BUDGETS_L`, the
-  same). Each loss, tie or left match takes ₹2 Cr off that challenge's purse for the retry (`LOSS_CUT_L`), so
+- **The purse:** fixed for each challenge: ₹110 Cr, ₹120 Cr, then ₹130 Cr (`PURSES_L`). Each loss, tie or left match takes ₹2 Cr off that challenge's purse for the retry (`LOSS_CUT_L`), so
   challenge 1 is played on ₹110, ₹108, then ₹106 Cr; the next challenge starts on its full purse. The player builds
   an XI from the day's era (not the club squad), without the System's players. The net run rate doesn't change the purse; it
   only ranks the leaderboard. An all-out side counts its full 20 overs in the NRR, as in cricket.

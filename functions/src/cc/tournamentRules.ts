@@ -17,7 +17,9 @@ export const STAGES = 3;
 export const TOUR_OVERS = 20;
 export const PURSES_L = [11_000, 12_000, 13_000]; // the player's purse for each challenge, in lakhs
 export const LOSS_CUT_L = 200; // ₹2 Cr off the challenge's purse for each try lost there
-export const SYSTEM_BUDGETS_L = PURSES_L; // the System's XI costs up to the player's full purse
+// What the System's XI may cost in each challenge: under the player's purse in the first, then above it, so each
+// challenge is harder than the one before (lib/tournament.dart tourSystemPurses).
+export const SYSTEM_BUDGETS_L = [10_000, 13_000, 15_000];
 /**
  * The player data the challenges and runs belong to. A day's challenges or a player's run saved under another
  * value (or none) is replaced, so changing this restarts the day's tournament for everyone. "2023-26": the

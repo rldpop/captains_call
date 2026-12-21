@@ -41,11 +41,11 @@ for (const era of [0, 1, 2]) {
     }
     avg[b] = sum / 200;
   }
-  assert.ok(avg[11000] < avg[12000] && avg[12000] < avg[13000], `${T.ERAS[era]} ${JSON.stringify(avg)}`);
+  assert.ok(avg[10000] < avg[13000] && avg[13000] < avg[15000], `${T.ERAS[era]} ${JSON.stringify(avg)}`);
 
-  // 2. A day's challenges: three stadiums and names, budgets 110 / 120 / 130 Cr, 20 overs, the era's players.
+  // 2. A day's challenges: three stadiums and names, budgets 100 / 130 / 150 Cr, 20 overs, the era's players.
   const ch = T.makeChallenges(rules, Math.random, era);
-  assert.deepEqual(ch.map((c) => c.systemBudgetL), [11000, 12000, 13000]);
+  assert.deepEqual(ch.map((c) => c.systemBudgetL), [10000, 13000, 15000]);
   assert.ok(ch.every((c) => c.era === era && c.xi.every((n) => rules.has(n))));
   assert.equal(new Set(ch.map((c) => c.stadium)).size, 3);
   assert.equal(new Set(ch.map((c) => c.team)).size, 3);

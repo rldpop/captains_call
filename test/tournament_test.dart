@@ -26,7 +26,7 @@ class FakeTourServer extends FakeClubServer {
   final int era;
 
   late final List<Map<String, dynamic>> challenges = [
-    for (final (i, b) in [11000, 12000, 13000].indexed)
+    for (final (i, b) in [10000, 13000, 15000].indexed)
       {
         'stage': i,
         'team': ['Royal Strikers', 'Harbour Titans', 'Desert Falcons'][i],
@@ -429,9 +429,9 @@ void main() {
       // won: one line; next: open, with both purses; locked: one line
       expect(find.text('181/6 v 150/9'), findsOneWidget);
       expect(find.text('₹118 Cr'), findsOneWidget);
-      expect(find.text('₹120 Cr'), findsOneWidget);
+      expect(find.text('₹130 Cr'), findsOneWidget, reason: 'their XI');
       expect(find.text('2 tries left'), findsOneWidget);
-      expect(find.text('₹130 Cr XI'), findsOneWidget);
+      expect(find.text('₹150 Cr XI'), findsOneWidget);
       expect(find.byIcon(Icons.lock_rounded), findsOneWidget);
       // the top three, the last of them being you
       expect(find.text('Team 2'), findsOneWidget);
@@ -593,7 +593,7 @@ void main() {
       child: MaterialApp(theme: buildTheme(true), home: const SquadScreen()),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('vs Royal Strikers · ₹110 Cr XI'), findsOneWidget);
+    expect(find.text('vs Royal Strikers · ₹100 Cr XI'), findsOneWidget);
     expect(find.text('Win to unlock challenge 2 · try 1 of 3'), findsOneWidget);
     await tester.tap(said('Confirm XI'));
     await tester.pumpAndSettle();
@@ -627,7 +627,7 @@ void main() {
     }
     final r = g.tournament!.resultOf(0)!;
     expect(g.tourMsg, startsWith('You won with an NRR of ${r.nrrText}. Next purse: ₹120 Cr.'));
-    expect(g.tourMsg, contains('Harbour Titans with a ₹120 Cr XI'));
+    expect(g.tourMsg, contains('Harbour Titans with a ₹130 Cr XI'));
     g.backToLobby();
     await tester.pump(const Duration(seconds: 5));
   });
