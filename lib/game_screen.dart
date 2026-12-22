@@ -148,8 +148,8 @@ class _MatchInPlayState extends State<_MatchInPlay> {
         child: LayoutBuilder(builder: (context, screen) {
           final size = PlaySize.of(context, screen.maxHeight);
           final gap = SizedBox(height: size.pick(6, 6, 7));
-          // While an over is bowled, the over hub (B2, built 2026-12-22): the score, the batters, the over's balls and the
-          // bowler as one card, with nothing to scroll. The panel takes all the height under the batters. Between overs,
+          // While an over is bowled, the over hub (built 2026-12-22): the score, both plans, the batters, the over's balls
+          // and the bowler as one card, with nothing to scroll. The panel takes all the height under the batters. Between overs,
           // the cards with the bowling table, and the panel under them at its own height.
           final hub = _hidden;
           final score = ScoreCard(g, size, key: _scoreKey, open: hub);
@@ -170,6 +170,7 @@ class _MatchInPlayState extends State<_MatchInPlay> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 score,
+                                OverPlans(g, size, grow: grow),
                                 PlayersCard(g, size,
                                     onChangeBowler: () => _pickBowler(context, g),
                                     part: PlayersPart.batters,

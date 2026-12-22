@@ -432,7 +432,10 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   page with no stripes (only the share card has striped grass). Strong colour is for what matters: lime for "now", and solid balls for a four (blue), a six (gold) and a wicket
   (red). On the match screen your side has a colour: green when you bat, teal when you bowl (`batSolid`,
   `bowlSolid`, the tints `batFill`, `bowlFill` and so on), so red is left for wickets. Keep text on them at 4.5:1 contrast
-  or more. The font is Inter in both themes, also for the large
+  or more. Ordinary text is neutral, not green (A, picked 2026-12-22 over warm cream and a green with more contrast), so that
+  the lime and your side's colour stand out: near white over grey in the dark theme, ink over grey in the light one (`text`
+  and `muted`; `HomeLook.soft` is the same grey, so change them together). Don't fade `muted` further for words, as it falls
+  under 4.5:1. The font is Inter in both themes, also for the large
   figures (picked 2026-12-18 over Roboto and Roboto Condensed). It is inside the app (`assets/fonts`, SIL Open Font
   Licence in `OFL.txt`, shown on the app's licence page), so iPhones show it too, in five weights: w400 to w800 (w900
   shows as w800). Text painted by hand, button text styles and the splash must name the font (`textFont`, `figureFont`,
@@ -524,21 +527,24 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
     the next one comes (`strikerShown`), so a single never looks like the other batter's. The bowler has a table like it: his overs, runs and wickets (*3*, *12*, *3*), lined up
     under the batters' R, B and 4s, and a small ball after his name, without Eco or SR. A tap on a row opens the player's record, the only place here with the T20I
     figures of those three. When bowling, a row under him says *1 over left* and has *Change bowler*.
-  - **The over hub** (B2, built 2026-12-22, replacing the panel growing with a score line of 2026-12-21): while an over is
-    bowled (`g.midOver`, not in autoplay) the score, the batters, the over and the bowler are one card with nothing to
-    scroll, in that order: the score card without the phase track (`open`), the batters' table straight under
-    it, then the panel's band with the over's runs, both plans side by side (`_plans`, B, picked 2026-12-22: *You* on the
-    left, *They* on the right, batting on green and bowling on teal), the balls in the middle of the room left, and the bowler's table under them; *Skip* is under
-    the card, or online the card takes its place, and who you are waiting for after a wicket shows in the row of the plans (`hub` on `PlayersCard`, `PlayPanel` and `_OverStrip`; `PlayersPart`). No bowling table, no second score
-    line and no names under the ball. The rows are taller and the text larger: the batter who faced the newest ball most
-    (name 25, runs 32), with a lime bar at the start of his row; the other batter and the bowler 22 and 26, and the other
-    batter's whole row is greyed out. Rows keep
-    their places when the strike changes. Rows, text and the big ball grow with the phone's height (`hubGrow`, 0 on a
-    360 × 740 phone with three buttons, 1 at about 412 × 915), so a tall phone has no empty room.
+  - **The over hub** (2b, picked 2026-12-22 over the batters' table above two tinted plans; before that B2): while an over is
+    bowled (`g.midOver`, not in autoplay) one card with nothing to scroll has, in this order, so that the batters are right
+    over the balls: the score card without the phase track (`open`), with *5 runs this over* under the rate; both plans in
+    one plain line with no colour or icons, *You Balanced* on the left and *They Attack* on the right (`OverPlans`); the
+    two batters side by side (`_pair`), the name over runs and balls (*47 (31)*), without headings, 4s, 6s, labels, tints or
+    lime; the balls close under them, with the height to spare at the foot; and the bowler's table. The batter who faced the
+    newest ball has a small bat in the colour of the text after his name, and the other is greyed out; both have one size
+    and never change sides. The right one is aligned to the right edge, with the bat before the name (picked 2026-12-22).
+    Their text is small (runs 25 to 29.5), and the big ball or bar is 62 to 76 high, so that both stay calm (picked 2026-12-22).
+    There is no *Over 13* band, as the overs are by the score. A free hit turns the ring of the
+    ball to come purple, *FREE HIT* (`_freeHit`). *Skip* is under the card, or online the card takes its place, and who
+    you are waiting for after a wicket shows in the row of the plans. The score's figures stay where they are when an over
+    starts. Rows, text and the big ball grow with the phone's height (`hubGrow`, 0 on a 360 × 740 phone with three buttons,
+    1 at about 412 × 915).
   - **Panel** (`PlayPanel`): between overs, one height in every view, so the cards above never move. At its top is the **over strip**
     (`_OverStrip`), the only place that shows a ball: never add a second one, as it splits the player's focus. Between
     overs it has the last over's balls on one row, under its runs and the plan the other side used (*Last over 14
-    RUNS*, *They bowled ATTACK*), in a band of your side's colour. While an over runs, both plans show under the band from the first ball (the other side's is `oppPlan` in `lib/controller.dart`), as both have chosen by then, and the newest ball is the big one in the row. A four, a six
+    RUNS*, *They bowled ATTACK*), in a band of your side's colour. While an over runs, both plans show under the score from the first ball (the other side's is `oppPlan` in `lib/controller.dart`), as both have chosen by then, and the newest ball is the big one in the row. A four, a six
     or a wicket opens into a wide bar with its word in it, *FOUR* on blue, *SIX* on gold or *OUT* on red, glowing softly in its
     colour, and closes to a small 4, 6 or W when the next ball comes (C, picked 2026-12-22; `_bigWord`, `BallDot.word`). Say a
     result once: never repeat it in words under the ball, so a dot or a single has none. The row never moves; what comes under it is

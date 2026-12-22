@@ -243,7 +243,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           onPressed: () => askDeleteAccount(context),
           style: TextButton.styleFrom(foregroundColor: p.muted),
           child: Text('Delete account',
-              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: p.muted.withValues(alpha: .8))),
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: p.muted)),
         ),
       ),
     ];

@@ -503,7 +503,7 @@ void main() {
     game['chunk'] = {...game['chunk'] as Map, 'batPlan': 'balanced', 'bowlPlan': 'yorker'};
     final replay = g.applyServerDoc(next);
     await tester.pump();
-    Finder plan(String name) => find.descendant(of: find.byKey(overPlans), matching: find.text(name));
+    Finder plan(String name) => find.descendant(of: find.byKey(overPlans), matching: find.textContaining(name, findRichText: true));
     expect(plan('Balanced'), findsOneWidget);
     expect(plan('Yorkers'), findsOneWidget);
     expect(tester.getCenter(plan('Balanced')).dx, lessThan(tester.getCenter(plan('Yorkers')).dx), reason: 'yours first');

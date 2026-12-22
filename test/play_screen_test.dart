@@ -177,7 +177,8 @@ void main() {
           startOver(g);
           g.setBowlPlan('contain');
           await tester.pump(const Duration(milliseconds: 300));
-          expect(said('Over 13   5 runs'), findsOneWidget);
+          expect(find.text('5 runs this over'), findsOneWidget);
+          expect(find.textContaining('Over 13', findRichText: true), findsNothing, reason: 'the overs are by the score');
           // the over hub has nothing to scroll: the bowler and Skip are on the screen
           expect(find.byType(Scrollable), findsNothing);
           expect(tester.getRect(plate(g.bowlerNow!)).bottom, lessThanOrEqualTo(height));
@@ -195,7 +196,7 @@ void main() {
       await show(tester, g);
       List<Rect> places() =>
           [for (final t in [ScoreCard, PlayersCard, PlayPanel]) tester.getRect(find.byType(t))];
-      final before = places();
+      final before = places(), overs = tester.getRect(find.text('12.0 overs'));
       expect(said(bat ? 'Your batting plan' : 'Your bowling plan'), findsOneWidget);
 
       g.syncMsg = 'Rivals is choosing…';
@@ -220,12 +221,15 @@ void main() {
       await tester.pump();
       expect(said('Skip to the end of the over'), findsOneWidget);
       final score = tester.getRect(find.byType(ScoreCard)), batters = tester.getRect(find.byType(PlayersCard).first);
+      final plans = tester.getRect(find.byKey(overPlans));
       final panel = tester.getRect(find.byType(PlayPanel));
       expect(score.topLeft, before[0].topLeft, reason: 'the score stays');
       expect(score.height, lessThan(before[0].height), reason: 'without the phases');
-      expect(find.descendant(of: find.byKey(overPlans), matching: find.text('Balanced')), findsOneWidget);
-      expect(find.descendant(of: find.byKey(overPlans), matching: find.text('Attack')), findsOneWidget);
-      expect(batters.top, score.bottom, reason: 'the batters carry on under it');
+      expect(find.descendant(of: find.byKey(overPlans), matching: find.textContaining('Balanced', findRichText: true)), findsOneWidget);
+      expect(find.descendant(of: find.byKey(overPlans), matching: find.textContaining('Attack', findRichText: true)), findsOneWidget);
+      expect(tester.getRect(find.text('12.0 overs')), overs, reason: 'and so do its figures');
+      expect(plans.top, score.bottom, reason: 'the plans are under the score');
+      expect(batters.top, plans.bottom, reason: 'and the batters between them and the balls');
       expect(panel.top, batters.bottom);
       expect(panel.bottom, before[2].bottom);
       expect(find.byType(BowlingTable), findsNothing);
@@ -263,15 +267,16 @@ void main() {
     await leave(tester, g);
   });
 
-  testWidgets('in the over hub the batter who faced the ball is larger, and the rows keep their places', (tester) async {
+  testWidgets('in the over hub the batters are side by side, the one who didn’t face the ball is grey, and neither moves', (tester) async {
     final g = chase(bat: true);
     final s = g.match!.inn;
     final a = s.striker, b = s.non;
     await show(tester, g);
     startOver(g);
     bool bat(String n) => find.descendant(of: plate(n), matching: find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'on strike')).evaluate().isNotEmpty;
-    double runs(String n, String v) =>
-        tester.widget<Text>(find.descendant(of: plate(n), matching: find.text(v))).style!.fontSize!;
+    TextStyle runs(String n, String v) =>
+        tester.widget<Text>(find.descendant(of: plate(n), matching: find.text(v))).style!;
+    final text = tester.element(find.byType(ScoreCard)).pal.text;
     Future<void> bowl(BallEvent e) async {
       g.shownBalls = [...g.shownBalls, e];
       g.notifyListeners();
@@ -281,9 +286,18 @@ void main() {
 
     await bowl(ball('four', '4', 4, a));
     final places = (tester.getRect(plate(a)), tester.getRect(plate(b)));
-    expect(places.$1.size, places.$2.size);
+    expect(places.$1.top, places.$2.top);
+    expect((places.$1.width - places.$2.width).abs(), lessThan(.1));
     expect((bat(a), bat(b)), (true, false));
-    expect(runs(a, '47'), greaterThan(runs(b, '22')));
+    expect(runs(a, '47').color, text);
+    // the left one from the left edge of the card, the right one up to its right edge
+    final (left, right) = places.$1.left < places.$2.left ? ((a, '47', '(31)'), (b, '22', '(18)')) : ((b, '22', '(18)'), (a, '47', '(31)'));
+    expect(tester.getRect(find.descendant(of: plate(left.$1), matching: find.text(left.$2))).left,
+        moreOrLessEquals(tester.getRect(plate(left.$1)).left + 12, epsilon: 1));
+    expect(tester.getRect(find.descendant(of: plate(right.$1), matching: find.text(right.$3))).right,
+        moreOrLessEquals(tester.getRect(plate(right.$1)).right - 12, epsilon: 1));
+    expect(runs(b, '22').color, isNot(text));
+    expect(runs(a, '47').fontSize, runs(b, '22').fontSize);
 
     s.swap(); // a single: b faces next
     await bowl(ball('one', '1', 1, a));
@@ -291,13 +305,27 @@ void main() {
 
     await bowl(ball('dot', '·', 0, b));
     expect((bat(a), bat(b)), (false, true));
-    expect(runs(b, '22'), greaterThan(runs(a, '47')));
-    expect((tester.getRect(plate(a)), tester.getRect(plate(b))), places, reason: 'neither row moves');
+    expect(runs(b, '22').color, text);
+    expect(runs(a, '47').color, isNot(text));
+    expect((tester.getRect(plate(a)), tester.getRect(plate(b))), places, reason: 'neither batter moves');
 
     g.match!.pending = null;
     g.notifyListeners();
     await tester.pump();
     expect((bat(a), bat(b)), (false, true), reason: 'between overs, the one to face next');
+    await leave(tester, g);
+  });
+
+  testWidgets('a free hit is marked on the ball to come', (tester) async {
+    final g = chase(bat: true);
+    await show(tester, g);
+    startOver(g);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.bySemanticsLabel('Free hit next'), findsNothing);
+    g.match!.inn.freeHit = true;
+    g.notifyListeners();
+    await tester.pump();
+    expect(find.bySemanticsLabel('Free hit next'), findsOneWidget);
     await leave(tester, g);
   });
 
@@ -837,7 +865,7 @@ void main() {
       for (var over = 1; over <= 4; over++) {
         await tester.tap(said('$verb over $over'));
         await settle(tester);
-        expect(find.textContaining(RegExp('^Over $over   '), findRichText: true), findsWidgets);
+        expect(find.textContaining(RegExp(r'^\d+ runs? this over$')), findsOneWidget);
         for (final plan in bat ? ['Aggressive'] : ['Yorkers', 'Big turn']) {
           expect(said(plan), findsNothing, reason: 'the plans are locked');
         }
