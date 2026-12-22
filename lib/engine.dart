@@ -96,8 +96,14 @@ const Map<String, Map<String, double>> _bowlStr = {
   'attacking': {'powerplay': 1.1, 'middle': 1, 'death': .8},
   'contain': {'powerplay': .8, 'middle': 1.1, 'death': .8},
 };
-/// How strongly a batting or bowling plan works in a phase (1.0 = full effect; 1.0 for Balanced and
-/// Shield tail, which have no phase scaling).
+/// Go for it: the batter who takes the risk hits a boundary or gets out, with few dots and singles between. Applied in
+/// full in every phase, unlike [_batPlan]. Keep it the same as GO_FOR_IT in functions/src/cc/world.ts.
+const Map<String, double> _goForIt = {
+  'dot': .26, 'one': .15, 'two': .15, 'three': .15, 'four': 1.66, 'six': 2.2, 'wicket': 5, //
+};
+
+/// How strongly a batting or bowling plan works in a phase (1.0 = full effect; 1.0 for Balanced, Go
+/// for it and Shield tail, which have no phase scaling).
 double planStrength(String plan, String phase) => (_batStr[plan] ?? _bowlStr[plan])?[phase] ?? 1;
 
 const Map<String, Map<String, double>> _pitch = {
@@ -402,6 +408,44 @@ class World {
     required String? non,
     required bool freeHit,
   }) {
+    final p = _weights(
+        fx: fx, pitch: pitch, batterBalls: batterBalls, batter: batter, bowler: bowler, batPlan: batPlan,
+        bowlPlan: bowlPlan, phase: phase, ballNo: ballNo, non: non, freeHit: freeHit);
+    final total = p.values.fold<double>(0, (a, b) => a + b);
+    var r = rnd.nextDouble() * total;
+    for (final e in p.entries) {
+      r -= e.value;
+      if (r <= 0) return e.key;
+    }
+    return 'one';
+  }
+
+  /// The chance of a four or a six and of getting out, each ball, if [batter] goes for it against [bowler] (null when he
+  /// isn't known). The bowling plan is hidden, so it is left out.
+  ({double boundary, double out}) goForItOdds(
+      {required GroundFx? fx, required String pitch, required int batterBalls, required String batter,
+      required String? bowler, required String phase}) {
+    final p = _weights(
+        fx: fx, pitch: pitch, batterBalls: batterBalls, batter: batter, bowler: bowler ?? '', batPlan: 'go',
+        bowlPlan: '', phase: phase, ballNo: 1, non: null, freeHit: false);
+    final total = p.values.fold<double>(0, (a, b) => a + b);
+    return (boundary: (p['four']! + p['six']!) / total, out: p['wicket']! / total);
+  }
+
+  /// How likely each outcome of a ball is, against the others.
+  Map<String, double> _weights({
+    required GroundFx? fx,
+    required String pitch,
+    required int batterBalls,
+    required String batter,
+    required String bowler,
+    required String batPlan,
+    required String bowlPlan,
+    required String phase,
+    required int ballNo,
+    required String? non,
+    required bool freeHit,
+  }) {
     final p = <String, double>{
       'dot': .30, 'one': .34, 'two': .08, 'three': .01, 'four': .13,
       'six': .07, 'wicket': .055, 'wide': .015, 'noBall': .015,
@@ -418,6 +462,7 @@ class World {
 
     mult(_phaseBase[phase]!);
     if (_batPlan.containsKey(batPlan)) plan(_batPlan[batPlan]!, _batStr[batPlan]![phase]!);
+    if (batPlan == 'go') mult(_goForIt);
     if (_bowlPlan.containsKey(bowlPlan)) plan(_bowlPlan[bowlPlan]!, _bowlStr[bowlPlan]![phase]!);
     if (batPlan == 'shield' && non != null && !isTail(batter) && isTail(non)) {
       // Shield the tail: balls 1-4 no singles/threes; balls 5-6 look for a single.
@@ -443,13 +488,7 @@ class World {
       p['one'] = p['one']! * .9;
       p['noBall'] = .015;
     }
-    final total = p.values.fold<double>(0, (a, b) => a + b);
-    var r = rnd.nextDouble() * total;
-    for (final e in p.entries) {
-      r -= e.value;
-      if (r <= 0) return e.key;
-    }
-    return 'one';
+    return p;
   }
 
   ({String text, bool credit}) dismissal(List<String> bowlSide, String bowler) {

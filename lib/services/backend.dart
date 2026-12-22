@@ -244,11 +244,19 @@ class Backend {
   static Future<void> ccLineup(String id, List<String> xi) => call('ccLineup', {'matchId': id, 'xi': xi});
   static Future<void> ccToss(String id, String choice) => call('ccToss', {'matchId': id, 'choice': choice});
   static Future<void> ccOpeners(String id, String a, String b) => call('ccOpeners', {'matchId': id, 'a': a, 'b': b});
-  static Future<void> ccOver(String id, String plan, {String? bowler}) =>
-      call('ccOver', {'matchId': id, 'plan': plan, if (bowler != null) 'bowler': bowler});
+  static Future<void> ccOver(String id, String plan, {String? bowler, String? goer}) => call('ccOver', {
+        'matchId': id,
+        'plan': plan,
+        if (bowler != null) 'bowler': bowler,
+        if (goer != null) 'goer': goer, // who goes for it, with the plan 'go'
+      });
   /// After a wicket: the next batter, and the batting plan for the rest of the over.
-  static Future<void> ccBatter(String id, String batter, {String? plan}) =>
-      call('ccBatter', {'matchId': id, 'batter': batter, if (plan != null) 'plan': plan});
+  static Future<void> ccBatter(String id, String batter, {String? plan, String? goer}) => call('ccBatter', {
+        'matchId': id,
+        'batter': batter,
+        if (plan != null) 'plan': plan,
+        if (goer != null) 'goer': goer,
+      });
   /// The bowling side has seen the new batter: its plan for the rest of the over.
   static Future<void> ccReplan(String id, String plan) => call('ccReplan', {'matchId': id, 'plan': plan});
   static Future<void> ccLeave(String id) => call('ccLeave', {'matchId': id});

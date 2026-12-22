@@ -64,6 +64,7 @@ class GameScreen extends StatelessWidget {
       // ignore: deprecated_member_use
       onPopInvoked: (didPop) {
         if (didPop) return;
+        if (g.goAsking) return g.askGo(false);
         m.done ? _leave(g) : confirmLeaveMatch(context, g);
       },
       child: g.teamSheetOpen && !m.done ? TeamSheetScreen(g) : GroundScaffold(
@@ -93,6 +94,8 @@ class GameScreen extends StatelessWidget {
               if (g.openersOpen) _OpenerPicker(g),
               if (g.batterOpts != null) _BatterPicker(g),
               if (g.replanBatter != null) _ReplanPicker(g),
+              // over the next batter's picker, when it is asked from there
+              if (g.goAsking) GoPicker(g, key: ValueKey(g.atTheCrease.join())),
               // over the openers picker, which waits underneath until the card is closed
               if (g.inningsBreak != null && !m.done) _InningsBreakCard(g, g.inningsBreak!),
             ],
@@ -118,7 +121,7 @@ class _MatchInPlay extends StatefulWidget {
 
 class _MatchInPlayState extends State<_MatchInPlay> {
   final _cards = GlobalKey();
-  bool _fiveCards = false;
+  final _scoreKey = GlobalKey(); // the score keeps its count-up when the over hub takes over
   double _room = 0; // the height left under the players, for the bowling table
 
   /// While an over is bowled the bowling table is hidden and the panel takes its room. [_room] is measured only while it
@@ -138,52 +141,82 @@ class _MatchInPlayState extends State<_MatchInPlay> {
   @override
   Widget build(BuildContext context) {
     final g = widget.g;
-    // Shield tail may come and go at a wicket: the sizes change only once the over is done
-    if (!g.midOver) _fiveCards = !g.userBowling && g.shieldUseful;
     _hidden = g.midOver && !g.autoOn;
     // the cards' heights grow with the phone's text size up to 1.3, and so does the text in them
     return MediaQuery.withClampedTextScaling(
         maxScaleFactor: 1.3,
         child: LayoutBuilder(builder: (context, screen) {
-      final size = PlaySize.of(context, screen.maxHeight, fiveCards: _fiveCards);
-      final gap = SizedBox(height: size.pick(6, 6, 7));
-      return Column(
-        children: [
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: OnlineBanner(g)),
-          _RoleBanner(g, onLeave: widget.onLeave),
-          Expanded(
-            child: LayoutBuilder(builder: (context, c) {
-              WidgetsBinding.instance.addPostFrameCallback((_) => _measure(c.maxHeight));
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, _foot),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Column(
-                          key: _cards,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+          final size = PlaySize.of(context, screen.maxHeight);
+          final gap = SizedBox(height: size.pick(6, 6, 7));
+          // While an over is bowled, the over hub (B2, built 2026-12-22): the score, the batters, the over's balls and the
+          // bowler as one card, with nothing to scroll. The panel takes all the height under the batters. Between overs,
+          // the cards with the bowling table, and the panel under them at its own height.
+          final hub = _hidden;
+          final score = ScoreCard(g, size, key: _scoreKey, open: hub);
+          final grow = hubGrow(context, screen.maxHeight);
+          return Column(
+            children: [
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: OnlineBanner(g)),
+              _RoleBanner(g, onLeave: widget.onLeave),
+              Flexible(
+                flex: hub ? 0 : 1,
+                fit: FlexFit.tight,
+                child: hub
+                    ? Stack(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                score,
+                                PlayersCard(g, size,
+                                    onChangeBowler: () => _pickBowler(context, g),
+                                    part: PlayersPart.batters,
+                                    hub: true,
+                                    grow: grow),
+                              ],
+                            ),
+                          ),
+                          Positioned(left: 12, right: 12, bottom: 8, child: ClockNews(g)),
+                        ],
+                      )
+                    : LayoutBuilder(builder: (context, c) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) => _measure(c.maxHeight));
+                        return Stack(
+                          fit: StackFit.expand,
                           children: [
-                            ScoreCard(g, size),
-                            gap,
-                            PlayersCard(g, size, onChangeBowler: () => _pickBowler(context, g)),
+                            SingleChildScrollView(
+                              padding: const EdgeInsets.fromLTRB(12, 0, 12, _foot),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Column(
+                                    key: _cards,
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      score,
+                                      gap,
+                                      PlayersCard(g, size, onChangeBowler: () => _pickBowler(context, g)),
+                                    ],
+                                  ),
+                                  BowlingTable(g, size, room: _room),
+                                ],
+                              ),
+                            ),
+                            Positioned(left: 12, right: 12, bottom: 8, child: ClockNews(g)),
                           ],
-                        ),
-                        if (!_hidden) BowlingTable(g, size, room: _room),
-                      ],
-                    ),
-                  ),
-                  Positioned(left: 12, right: 12, bottom: 8, child: ClockNews(g)),
-                ],
-              );
-            }),
-          ),
-          PlayPanel(g, size, fiveCards: _fiveCards, extra: _hidden ? math.max(0.0, _room) : 0),
-        ],
-      );
-    }));
+                        );
+                      }),
+              ),
+              Flexible(
+                flex: hub ? 1 : 0,
+                fit: FlexFit.tight,
+                child: PlayPanel(g, size, hub: hub, grow: grow),
+              ),
+            ],
+          );
+        }));
   }
 }
 
@@ -921,12 +954,15 @@ class _BatterPicker extends StatelessWidget {
           context,
           StrategyCards(
             label: 'Plan for the rest of the over',
-            items: batStrategyCards,
+            items: {
+              for (final e in batStrategyCards.entries)
+                if (e.key != (g.goOffered(afterWicket: true) ? 'shield' : 'go')) e.key: e.value,
+            },
             icons: batPlanIcons,
             effects: batPlanEffects,
             phase: g.curPhase,
-            value: g.selBatPlan,
-            onChanged: g.setBatPlan,
+            value: g.goer != null ? 'go' : g.selBatPlan,
+            onChanged: (k) => k == 'go' ? g.askGo(true) : g.setBatPlan(k),
           ),
         ),
       PickHead(g, bowling: false),
@@ -955,6 +991,140 @@ class _BatterPicker extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Go for it asks first: who takes the risk, with each batter's chance of a four or a six and of getting out, each ball.
+/// After a wicket only the batter still in can. The slower scorer in this phase is preselected.
+class GoPicker extends StatefulWidget {
+  final GameController g;
+  const GoPicker(this.g, {super.key});
+  @override
+  State<GoPicker> createState() => _GoPickerState();
+}
+
+class _GoPickerState extends State<GoPicker> {
+  late String _who;
+
+  GameController get g => widget.g;
+
+  @override
+  void initState() {
+    super.initState();
+    final ph = g.curPhase;
+    _who = g.goer ??
+        g.atTheCrease.reduce((a, b) => g.world.batStat(b, ph).sr < g.world.batStat(a, ph).sr ? b : a);
+  }
+
+  Widget _batter(BuildContext context, String n, String short, {required bool only}) {
+    final p = context.pal, on = n == _who, s = g.world.batStat(n, g.curPhase), odds = g.goOdds(n);
+    final x = g.match!.inn.batStats[n];
+    String pct(double v) => '${(v * 100).round()}%';
+    Widget figure(String v, String what, Color c) => MergeSemantics(
+          child: tvFit(Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+            Text(v, style: tvScore(30, c, 34)),
+            const SizedBox(width: 6),
+            Text(what, style: tvText(14, p.text, w5, 1.2)),
+          ])),
+        );
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        selected: on,
+        child: Material(
+          color: on ? p.batFill : p.panel2,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: const BorderRadius.all(cardRadius),
+            side: BorderSide(color: on ? p.batEdge : p.line, width: on ? 2 : 1),
+          ),
+          child: InkWell(
+            onTap: only ? null : () => setState(() => _who = n),
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Expanded(child: tvFit(Text(short, style: tvTitle(20, p.text, 22)))),
+                  if (on && !only) Icon(Icons.check, size: 18, color: p.text),
+                ]),
+                tvFit(Text('${x?.runs ?? 0} (${x?.balls ?? 0}) today', style: tvText(13, p.text, w5, 1.3))),
+                tvFit(Text('SR ${s.sr.round()} · Avg ${s.avg.round()}', style: tvText(13, p.text, w5, 1.3))),
+                const SizedBox(height: 8),
+                figure(pct(odds.boundary), 'four or six', p.text),
+                figure(pct(odds.out), 'out', p.red),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal, s = g.match!.inn, small = tvText(13.5, p.muted, w5, 1.35);
+    final names = ShortNames(s.bat);
+    // in the order of the batters' table
+    final who = g.atTheCrease..sort((a, b) => s.used.indexOf(a).compareTo(s.used.indexOf(b)));
+    final next = s.remaining.firstOrNull, bowler = g.bowlerNow;
+    return _Modal(
+      plain: true,
+      child: tvCapText(Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            color: riskBand,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            child: Row(children: [
+              const Icon(Icons.local_fire_department, size: 22, color: Colors.white),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: tvFit(Text(who.length > 1 ? 'Who goes for it?' : '${names.of(who.first)} goes for it?',
+                      style: tvTitle(20, Colors.white, 23))),
+                ),
+              ),
+            ]),
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                if (g.turnLeft != null)
+                  Padding(padding: const EdgeInsets.only(bottom: 8), child: TurnTimer(g, what: 'your batting plan')),
+                Text('Chances each ball${bowler == null ? '' : ' v ${tvShortName(bowler)}'}',
+                    style: small),
+                const SizedBox(height: 8),
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  for (final (i, n) in who.indexed) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    Expanded(child: _batter(context, n, names.of(n), only: who.length == 1)),
+                  ],
+                ]),
+                const SizedBox(height: 8),
+                Text(
+                    [
+                      if (next != null && g.batterOpts == null) 'Next in: ${names.of(next)}.',
+                      'The other batter plays Balanced.',
+                      'Their bowling plan can change the chances.',
+                    ].join(' '),
+                    style: small),
+              ]),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+            child: Row(children: [
+              Expanded(child: TvButton('Not now', () => g.askGo(false))),
+              const SizedBox(width: 8),
+              Expanded(child: TvButton('Go for it', () => g.confirmGo(_who), main: true)),
+            ]),
+          ),
+        ],
+      )),
     );
   }
 }

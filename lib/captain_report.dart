@@ -186,6 +186,7 @@ const _batPlanName = {
   'rotate': 'Rotate strike',
   'defensive': 'Defensive',
   'shield': 'Shield tail',
+  'go': 'Go for it',
 };
 
 class _Builder {
@@ -453,6 +454,8 @@ class _Builder {
     // --- batting plans by phase
     _plans(inn, bat: true, skip: judged);
 
+    _wentForIt(inn);
+
     // --- shield tail kept the batter on strike
     for (final o in inn.overs.where((o) => o.batPlans.contains('shield'))) {
       final legal = o.o.events.where((e) => e.legal).toList();
@@ -470,6 +473,45 @@ class _Builder {
             'Over ${o.o.over} · ${inn.name}',
             o.batValue + 4,
             [top.key]);
+      }
+    }
+  }
+
+  /// Go for it: right when the over paid, or when a slow scorer made way for a faster one with balls left. Wrong when it
+  /// cost the better hitter of the two. Anything else is luck.
+  void _wentForIt(_Inn inn) {
+    for (final o in inn.overs) {
+      final b = o.o.goer;
+      if (b == null || !o.batPlans.contains('go')) continue;
+      final tag = 'Over ${o.o.over} · ${inn.name}';
+      var legal = o.legalBefore, left = 0;
+      for (final e in o.o.events) {
+        if (e.legal) legal++;
+        if (e.wicket && e.batter == b) left = m.maxOvers * 6 - legal;
+      }
+      final out = o.o.events.any((e) => e.wicket && e.batter == b);
+      if (o.batValue >= CaptainReport._minImpact + 1) {
+        add(true, VerdictCat.bat, 'Go for it paid off: $b had a go and over ${o.o.over} brought ${o.o.runs} runs.', tag,
+            o.batValue, [b]);
+        continue;
+      }
+      final i = inn.s.used.indexOf(b), at = inn.s.used.length;
+      if (!out || i < 0 || left < 6) continue;
+      // the one who came in for him: the wickets before this over, then his own among those in it
+      final gone = o.wkBefore + o.o.events.where((e) => e.wicket).toList().indexWhere((e) => e.batter == b);
+      if (gone + 2 >= at) continue;
+      final next = inn.s.used[gone + 2];
+      final slow = w.batStat(b, o.phase).sr, fast = w.batStat(next, o.phase).sr;
+      final gain = (fast - slow) / 100 * math.min(left, 30); // the faster one also hits more later on
+      if (gain >= CaptainReport._minImpact && !w.isTail(next)) {
+        add(true, VerdictCat.bat,
+            'Right time to go for it: $b (SR ${slow.round()}) made way for $next (SR ${fast.round()}) with ${n(left, 'ball')} left.',
+            tag, gain, [b]);
+      } else if (o.batValue < 0 && (w.isTail(next) || fast < slow - 10)) {
+        add(false, VerdictCat.bat,
+            'Go for it cost you $b (SR ${slow.round()}), with only $next (SR ${fast.round()}) to follow. '
+            'Save it for a slow batter with hitters to come.',
+            tag, o.batValue, [b]);
       }
     }
   }
@@ -588,7 +630,7 @@ class _Builder {
     final groups = <String, List<_Ov>>{};
     for (final o in inn.overs) {
       final plan = bat ? o.batPlan : o.bowlPlan;
-      if (plan == 'balanced' || plan == 'shield' || plan.isEmpty || skip.contains(o)) continue;
+      if (plan == 'balanced' || plan == 'shield' || plan == 'go' || plan.isEmpty || skip.contains(o)) continue;
       groups.putIfAbsent('$plan|${o.phase}', () => []).add(o);
     }
     for (final e in groups.entries) {

@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'dart:math';
+import 'dart:ui' as ui;
 import 'package:captains_call/club.dart';
 import 'package:captains_call/controller.dart';
 import 'package:captains_call/engine.dart';
@@ -17,12 +19,26 @@ import 'package:captains_call/stadiums.dart';
 import 'package:captains_call/theme.dart';
 import 'package:captains_call/widgets.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'club_world.dart';
 import 'fake_club_server.dart';
 import 'match_finders.dart';
+import 'real_fonts.dart';
+
+/// A picture of the page, with `--dart-define=SHOTS=<folder>`.
+Future<void> snapTo(WidgetTester tester, String name) async {
+  const dir = String.fromEnvironment('SHOTS');
+  if (dir.isEmpty) return;
+  final layer = tester.binding.renderViews.first.debugLayer! as OffsetLayer;
+  await tester.runAsync(() async {
+    final img = await layer.toImage(Offset.zero & tester.view.physicalSize);
+    final png = await img.toByteData(format: ui.ImageByteFormat.png);
+    File('$dir/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
+  });
+}
 
 void main() {
   late World clubWorld;
@@ -30,7 +46,9 @@ void main() {
   late GameController g;
   late ThemeController theme;
 
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUpAll(loadRealFonts); // the home page's fit depends on the widths of the app's own font
+  // the guides of Quick Play and Play Online have been seen, so that they aren't in the way
+  setUp(() => SharedPreferences.setMockInitialValues({onlineRulesSeenKey: true, quickRulesSeenKey: true}));
 
   Future<void> pumpHome(WidgetTester tester) async {
     clubWorld = loadClubWorld();
@@ -96,6 +114,23 @@ void main() {
         find.byType(AppSettings.instance.homeCaptain ? HomeCaptain : HomeBatter), findsOneWidget);
   });
 
+  testWidgets('the lawn starts under the cards, and the page fits a 360 x 740 phone', (tester) async {
+    await pumpHome(tester);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final (size, text) in [(const Size(360, 740), 1.0), (const Size(412, 915), 1.0), (const Size(320, 640), 1.3)]) {
+      tester.view.physicalSize = size;
+      tester.view.padding = const FakeViewPadding(top: 28, bottom: 16);
+      tester.platformDispatcher.textScaleFactorTestValue = text;
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final grass = tester.getRect(find.byKey(const ValueKey('home-grass')));
+      final card = tester.getRect(find.ancestor(of: said('Play Online'), matching: find.byType(InkWell)));
+      expect(grass.top, greaterThanOrEqualTo(card.bottom));
+      if (text == 1) expect(grass.bottom, size.height, reason: 'nothing to scroll');
+    }
+  });
+
   testWidgets('Quick Play: era, overs and stadium in a sheet over the home page, then the squad', (tester) async {
     await pumpHome(tester);
     await tapText(tester, 'Quick Play');
@@ -135,6 +170,77 @@ void main() {
     expect(g.clubMode, isFalse);
     g.backToLobby();
     expect(find.byType(QuickPlaySheet), findsNothing);
+  });
+
+  testWidgets('Quick Play: the guide opens over the sheet on the first visit only; ⓘ reopens it', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await pumpHome(tester);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    tester.view.physicalSize = const Size(360, 740);
+    await tapText(tester, 'Quick Play');
+    expect(find.byType(QuickRulesSheet), findsOneWidget);
+    for (final (_, title, more) in QuickRulesSheet.rows) {
+      expect(said(title).hitTestable(), findsOneWidget);
+      expect(find.text(more), findsOneWidget);
+    }
+    await snapTo(tester, 'quick_rules');
+    await tester.tap(find.byTooltip('Close').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(QuickRulesSheet), findsNothing);
+    expect(find.byType(QuickPlaySheet), findsOneWidget, reason: 'the choices are under it');
+    await snapTo(tester, 'quick_sheet');
+    await tester.tap(find.byTooltip('How it works'));
+    await tester.pumpAndSettle();
+    expect(find.byType(QuickRulesSheet), findsOneWidget);
+    tester.view.physicalSize = const Size(320, 640);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('Close').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    await tapText(tester, 'Quick Play');
+    expect(find.byType(QuickPlaySheet), findsOneWidget);
+    expect(find.byType(QuickRulesSheet), findsNothing, reason: 'second visit');
+  });
+
+  testWidgets('Play Online: the rules open by themselves on the first visit only; ⓘ reopens them', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await pumpHome(tester);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    tester.view.physicalSize = const Size(360, 740);
+    await tapText(tester, 'Play Online');
+    expect(find.byType(OnlineRulesSheet), findsOneWidget);
+    for (final (_, title, more) in OnlineRulesSheet.rows) {
+      expect(said(title).hitTestable(), findsOneWidget, reason: 'all of it shows on a 360 x 740 phone');
+      expect(find.text(more), findsOneWidget);
+    }
+    await snapTo(tester, 'online_rules');
+    tester.view.physicalSize = const Size(320, 640);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.byType(OnlineRulesSheet), findsNothing);
+    expect(tester.takeException(), isNull, reason: 'the bar with its button');
+
+    tester.view.physicalSize = const Size(360, 740);
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Play Online');
+    expect(find.byType(OnlineRulesSheet), findsNothing, reason: 'second visit');
+    await tapText(tester, 'Sign in with Google');
+    await snapTo(tester, 'online_page');
+    await tester.tap(find.byTooltip('How it works'));
+    await tester.pumpAndSettle();
+    expect(find.byType(OnlineRulesSheet), findsOneWidget);
   });
 
   testWidgets('Play Online: the overs and the stadium on one line', (tester) async {

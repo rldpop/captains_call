@@ -11,7 +11,9 @@ const GROUND_BOUND_K = 1.5, GROUND_WK_K = 0.6;
 
 export type Phase = "powerplay" | "middle" | "death";
 export const PHASES: Phase[] = ["powerplay", "middle", "death"];
-export const BAT_PLANS = ["balanced", "aggressive", "rotate", "defensive", "shield"];
+export const BAT_PLANS = ["balanced", "aggressive", "rotate", "defensive", "shield", "go"];
+/** Go for it: the batter who takes the risk hits a boundary or gets out. The same as _goForIt in lib/engine.dart. */
+const GO_FOR_IT = { dot: 0.26, one: 0.15, two: 0.15, three: 0.15, four: 1.66, six: 2.2, wicket: 5 };
 export const BOWL_PLANS = ["attacking", "yorker", "contain"];
 
 const clampD = (lo: number, hi: number, x: number) => (x < lo ? lo : x > hi ? hi : x);
@@ -205,6 +207,7 @@ export class World {
 
     mult(PHASE_BASE[a.phase]);
     if (BAT_PLAN[a.batPlan]) plan(BAT_PLAN[a.batPlan], BAT_STR[a.batPlan][a.phase]);
+    if (a.batPlan === "go") mult(GO_FOR_IT);
     if (BOWL_PLAN[a.bowlPlan]) plan(BOWL_PLAN[a.bowlPlan], BOWL_STR[a.bowlPlan][a.phase]);
     if (a.batPlan === "shield" && a.non && !this.isTail(a.batter) && this.isTail(a.non)) {
       mult(a.ballNo <= 4

@@ -63,11 +63,10 @@ class SetupBar extends StatelessWidget {
               header: true, child: tvLabel(title, tvTitle(19, ink, 22).copyWith(letterSpacing: .3))),
           const SizedBox(width: 10),
           Expanded(child: tvFit(Text(end, style: tvText(13, ink, w5, 1.2)), Alignment.centerRight)),
+          if (action case final a?) button(a.tip, a.icon, a.onTap),
           if (sheet)
             button('Close', Icons.close_rounded)
-          else if (action case final a?)
-            button(a.tip, a.icon, a.onTap)
-          else
+          else if (action == null)
             const SizedBox(width: 12),
         ],
       ),
@@ -92,6 +91,7 @@ Future<T?> showSetupSheet<T>(BuildContext context,
         String end = '',
         required Color color,
         Color ink = Colors.white,
+        ({String tip, IconData icon, VoidCallback onTap})? action,
         required WidgetBuilder builder}) =>
     showModalBottomSheet<T>(
       context: context,
@@ -108,7 +108,7 @@ Future<T?> showSetupSheet<T>(BuildContext context,
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SetupBar(title, end: end, color: color, ink: ink, sheet: true),
+            SetupBar(title, end: end, color: color, ink: ink, sheet: true, action: action),
             Flexible(
               child: SingleChildScrollView(
                 padding: EdgeInsets.fromLTRB(12, 12, 12, 12 + MediaQuery.paddingOf(context).bottom),
@@ -346,5 +346,64 @@ class GroundFlag extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = countryByName(featuredFor(venue)?.country ?? '');
     return c == null ? Icon(Icons.stadium_outlined, size: width, color: context.pal.text) : CountryFlag(c, width: width);
+  }
+}
+
+/// A line of the small table on top of a *How it works* sheet: its [name], then the [cells]. [head] tints the first one.
+class RuleLine extends StatelessWidget {
+  final String name;
+  final List<String> cells;
+  final Color? head;
+  const RuleLine(this.name, this.cells, {super.key, this.head});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Container(
+      height: (head == null ? 38 : 32) * largeText(context),
+      color: head,
+      child: Row(children: [
+        const SizedBox(width: 12),
+        SizedBox(width: 84, child: tvFit(Text(name, style: tvText(14, p.text, w5, 1.2)))),
+        for (final c in cells) Expanded(child: tvFit(Text(c, style: tvText(15, p.text, w7, 1.2)), Alignment.center)),
+        const SizedBox(width: 4),
+      ]),
+    );
+  }
+}
+
+/// One rule in a *How it works* sheet: a small [mark], the rule and a line more about it, under a thin line.
+class RuleRow extends StatelessWidget {
+  final Widget mark;
+  final String title, more;
+  const RuleRow(this.mark, this.title, this.more, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Container(
+      height: 54 * largeText(context),
+      foregroundDecoration: BoxDecoration(border: Border(top: BorderSide(color: p.line))),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ExcludeSemantics(
+            child: Container(width: 54, alignment: Alignment.center, child: tvFit(mark, Alignment.center)),
+          ),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                tvFit(tvLabel(title, tvTitle(17, p.text, 20))),
+                const SizedBox(height: 1),
+                tvFit(Text(more, style: tvText(13, p.muted, w5, 1.2))),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+        ],
+      ),
+    );
   }
 }

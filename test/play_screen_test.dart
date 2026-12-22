@@ -161,10 +161,11 @@ void main() {
       for (final (phone, height, size) in [
         // a 360 x 740 phone, the smallest it has to fit, with three buttons at the bottom or a gesture bar; then the
         // least height that each size is used at
-        ('360 x 740 with buttons', 664.0, tail ? PlaySize.least : PlaySize.tight),
-        ('360 x 740', 696.0, tail ? PlaySize.tight : PlaySize.normal),
-        ('the tight size', tail ? 692.0 : 654.0, PlaySize.tight),
-        ('the normal size', tail ? 752.0 : 690.0, PlaySize.normal),
+        ('360 x 740 with buttons', 664.0, PlaySize.tight),
+        ('360 x 740', 696.0, PlaySize.normal),
+        ('the least size', 640.0, PlaySize.least),
+        ('the tight size', 654.0, PlaySize.tight),
+        ('the normal size', 690.0, PlaySize.normal),
         ('the tall size', 936.0, PlaySize.tall),
       ]) {
         testWidgets('$name, $phone', (tester) async {
@@ -177,14 +178,18 @@ void main() {
           g.setBowlPlan('contain');
           await tester.pump(const Duration(milliseconds: 300));
           expect(said('Over 13   5 runs'), findsOneWidget);
-          expect(scroll(tester), 0);
+          // the over hub has nothing to scroll: the bowler and Skip are on the screen
+          expect(find.byType(Scrollable), findsNothing);
+          expect(tester.getRect(plate(g.bowlerNow!)).bottom, lessThanOrEqualTo(height));
+          expect(tester.getRect(said('Skip to the end of the over')).bottom, lessThanOrEqualTo(height));
           await leave(tester, g);
         });
       }
     }
   });
 
-  testWidgets('nothing moves when an over starts, while you wait online or in autoplay', (tester) async {
+  testWidgets('nothing moves while you wait online or in autoplay, and the over hub keeps the score in its place',
+      (tester) async {
     for (final bat in [true, false]) {
       final g = chase(bat: bat);
       await show(tester, g);
@@ -207,17 +212,25 @@ void main() {
       expect(places(), before);
       g.autoOn = false;
 
+      // while the over is bowled: one card of the score, the batters, both plans, the balls and the bowler under them
       startOver(g);
+      g.oppPlan = bat ? 'attacking' : 'balanced';
       g.notifyListeners();
       await tester.pump();
       await tester.pump();
       expect(said('Skip to the end of the over'), findsOneWidget);
-      final now = places();
-      expect(now.take(2), before.take(2), reason: 'the cards above stay');
-      expect(now[2].bottom, before[2].bottom);
-      expect(now[2].top, lessThan(before[2].top), reason: 'the panel takes the room of the bowling table');
-      expect(now[2].top, greaterThanOrEqualTo(now[1].bottom));
+      final score = tester.getRect(find.byType(ScoreCard)), batters = tester.getRect(find.byType(PlayersCard).first);
+      final panel = tester.getRect(find.byType(PlayPanel));
+      expect(score.topLeft, before[0].topLeft, reason: 'the score stays');
+      expect(score.height, lessThan(before[0].height), reason: 'without the phases');
+      expect(find.descendant(of: find.byKey(overPlans), matching: find.text('Balanced')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(overPlans), matching: find.text('Attack')), findsOneWidget);
+      expect(batters.top, score.bottom, reason: 'the batters carry on under it');
+      expect(panel.top, batters.bottom);
+      expect(panel.bottom, before[2].bottom);
       expect(find.byType(BowlingTable), findsNothing);
+      expect(tester.getRect(plate(g.bowlerNow!)).top, greaterThan(tester.getRect(find.byKey(const ValueKey('over'))).top),
+          reason: 'the bowler is under the balls');
       await leave(tester, g);
     }
   });
@@ -250,16 +263,15 @@ void main() {
     await leave(tester, g);
   });
 
-  testWidgets('under the ball, a line marks the batter who faced it, and moves only with the next ball', (tester) async {
+  testWidgets('in the over hub the batter who faced the ball is larger, and the rows keep their places', (tester) async {
     final g = chase(bat: true);
     final s = g.match!.inn;
     final a = s.striker, b = s.non;
     await show(tester, g);
     startOver(g);
     bool bat(String n) => find.descendant(of: plate(n), matching: find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'on strike')).evaluate().isNotEmpty;
-    double line() => tester
-        .getCenter(find.descendant(of: find.byKey(strikeLine), matching: find.byType(Container)))
-        .dx;
+    double runs(String n, String v) =>
+        tester.widget<Text>(find.descendant(of: plate(n), matching: find.text(v))).style!.fontSize!;
     Future<void> bowl(BallEvent e) async {
       g.shownBalls = [...g.shownBalls, e];
       g.notifyListeners();
@@ -268,21 +280,19 @@ void main() {
     }
 
     await bowl(ball('four', '4', 4, a));
-    final his = line();
-    expect(his < 180, atCrease(s).first == a, reason: 'the names are in the order of the table');
-    expect(find.textContaining('${g.bowlerNow} to '), findsNothing, reason: 'the bowler is in his table');
+    final places = (tester.getRect(plate(a)), tester.getRect(plate(b)));
+    expect(places.$1.size, places.$2.size);
+    expect((bat(a), bat(b)), (true, false));
+    expect(runs(a, '47'), greaterThan(runs(b, '22')));
 
     s.swap(); // a single: b faces next
     await bowl(ball('one', '1', 1, a));
-    expect(line(), his, reason: 'the run is a’s');
-    expect((bat(a), bat(b)), (true, false), reason: 'the table agrees with the line');
+    expect((bat(a), bat(b)), (true, false), reason: 'the run is a’s');
 
     await bowl(ball('dot', '·', 0, b));
-    expect(line(), closeTo(360 - his, 1));
     expect((bat(a), bat(b)), (false, true));
-
-    await bowl(ball('wicket', 'W', 0, b));
-    expect(find.byKey(strikeLine), findsNothing, reason: 'who is out, with his score');
+    expect(runs(b, '22'), greaterThan(runs(a, '47')));
+    expect((tester.getRect(plate(a)), tester.getRect(plate(b))), places, reason: 'neither row moves');
 
     g.match!.pending = null;
     g.notifyListeners();
@@ -366,25 +376,32 @@ void main() {
           await tester.pump();
           if (out) {
             expect(find.text('OUT'), findsOneWidget);
-            // the comment just under OUT, then his score and how he got out
-            expect(find.text(what == 'wicket' ? 'Breaks a 45-run stand' : '2 wickets for 9 runs'), findsOneWidget);
-            expect(find.text('$a 47 (31)  ·  c Root b Archer'), findsOneWidget);
+            // the batter who is out, how the bowler got him, then how he got out
+            final said = '${splitName(g.match!.pending!.bowler).$2} gets his man';
+            expect(find.text('${tvShortName(a)}  47 (31)', findRichText: true), findsOneWidget);
+            expect(find.text(said), findsOneWidget);
+            expect(find.text('c Root b Archer'), findsOneWidget);
+            expect(tester.getTopLeft(find.text(said)).dy,
+                greaterThan(tester.getTopLeft(find.text('${tvShortName(a)}  47 (31)', findRichText: true)).dy));
             await tester.pump(Duration(milliseconds: g.ballMs));
             expect(find.text('OUT'), findsOneWidget);
           } else {
-            expect(find.text('FOUR'), findsOneWidget, reason: 'the ball itself comes first');
+            expect(find.text('FOUR'), findsOneWidget, reason: 'in its bar, with the news under it');
             expect(g.pauseAfter, g.ballMs + (what == 'fire' ? GameController.commentMs : GameController.newsMs),
                 reason: 'the over waits for the news');
             await tester.pump(Duration(milliseconds: g.ballMs));
-            expect(find.text('FOUR'), findsNothing);
+            expect(find.text('FOUR'), findsOneWidget, reason: 'it stays in its bar, over the news');
             if (what == 'fire') {
               // with or without his name, by the length of the line
               expect(find.textContaining(RegExp(r'(CUTS LOOSE|TEES OFF|ON FIRE)$')), findsOneWidget);
-              expect(find.text('$b  4, 4, 4'), findsOneWidget);
+              expect(find.textContaining('${tvShortName(b)}  34 (21)', findRichText: true), findsOneWidget);
               expect(find.text('3 boundaries in a row, 12 runs'), findsOneWidget);
             } else if (what == 'fifty') {
               expect(find.text('FIFTY UP'), findsOneWidget);
-              expect(find.text('$a 51 (32)'), findsOneWidget);
+              final player = find.text('${tvShortName(a)}  51 (32)', findRichText: true);
+              expect(player, findsOneWidget);
+              expect(tester.getTopLeft(player).dy, greaterThan(tester.getTopLeft(find.text('FIFTY UP')).dy),
+                  reason: 'the event first, then the player');
               expect(find.text('6 fours, 1 six'), findsOneWidget);
             } else {
               expect(find.text('50 PARTNERSHIP'), findsOneWidget);
@@ -407,11 +424,102 @@ void main() {
           g.shownBalls = [...g.shownBalls, ball('dot', '·', 0, b)];
           g.notifyListeners();
           await tester.pump();
-          expect(find.text('NO RUN'), findsOneWidget);
+          expect(find.text('FOUR'), findsNothing, reason: 'its bar closes to a small 4');
+          expect(find.text('OUT'), findsNothing);
+          expect(find.text('NO RUN'), findsNothing, reason: 'the ball says it already');
+          expect(find.bySemanticsLabel(RegExp('^No run')), findsOneWidget);
           await leave(tester, g);
         }
       }
     });
+  });
+
+  test('how a batter got out, with surnames only', () {
+    const side = ['JE Root', 'JJ Bumrah', 'PHKD Mendis', 'BKG Mendis', 'Q de Kock'];
+    expect(shortHow('c JE Root b JJ Bumrah', side), 'c Root b Bumrah');
+    expect(shortHow('st Q de Kock b PHKD Mendis', side), 'st de Kock b Mendis');
+    expect(shortHow('c & b JJ Bumrah', side), 'c & b Bumrah');
+    expect(shortHow('run out (JE Root)', side), 'run out (Root)');
+  });
+
+  testWidgets('three dots and a tight over name the bowler, without his figures', (tester) async {
+    for (final size in [const Size(360, 664), const Size(412, 915)]) {
+      final g = chase(bat: true);
+      final s = g.match!.inn, a = s.striker;
+      await show(tester, g, size: size, top: 0, bottom: 0);
+      startOver(g);
+      final ctx = g.match!.pending!;
+      final name = tvShortName(ctx.bowler);
+      Future<void> bowl(int runs) async {
+        final e = ball(runs == 0 ? 'dot' : 'one', runs == 0 ? '·' : '1', runs, a);
+        ctx.events.add(e);
+        g.showBall(e, ctx);
+        g.notifyListeners();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+
+      Finder under(String text) => find.descendant(of: find.byKey(const ValueKey('over')), matching: find.text(text));
+      await bowl(0);
+      await bowl(0);
+      expect(under(name), findsNothing);
+      await bowl(0);
+      expect(under('3 DOTS IN A ROW'), findsOneWidget);
+      expect(under(name), findsOneWidget);
+      await bowl(1);
+      expect(under('3 DOTS IN A ROW'), findsNothing);
+      await bowl(1);
+      await bowl(1);
+      expect(under('TIGHT OVER'), findsOneWidget);
+      expect(under(name), findsOneWidget);
+      expect(under('3 runs off the over'), findsOneWidget);
+      await leave(tester, g);
+    }
+  });
+
+  testWidgets('a four, a six and a wicket open into a bar with the word, on one row that never moves', (tester) async {
+    for (final size in [const Size(360, 664), const Size(412, 915)]) {
+      final g = chase(bat: true);
+      final a = g.match!.inn.striker;
+      await show(tester, g, size: size, top: 0, bottom: 0);
+      startOver(g);
+      double? middle;
+      Future<void> bowl(List<BallEvent> balls, String? word) async {
+        g.shownBalls = balls;
+        g.notifyListeners();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        final dots = find.byType(BallDot);
+        expect(dots, findsNWidgets(balls.length));
+        final newest = tester.getRect(dots.last);
+        middle ??= newest.center.dy;
+        expect(newest.center.dy, closeTo(middle!, .01));
+        for (final w in ['FOUR', 'SIX', 'OUT']) {
+          expect(find.text(w), w == word ? findsOneWidget : findsNothing);
+        }
+        if (word == null) {
+          expect(newest.width, closeTo(newest.height, .01));
+        } else {
+          expect(newest.width, greaterThan(newest.height));
+        }
+        expect(newest.right, lessThan(size.width - 12));
+        expect(tester.takeException(), isNull);
+      }
+
+      final one = ball('one', '1', 1, a), four = ball('four', '4', 4, a), six = ball('six', '6', 6, a);
+      final wide = BallEvent(
+          outcome: 'wide', desc: 'Wd', runs: 1, legal: false, wicket: false, batter: a, freeHit: false, how: '');
+      await bowl([one], null);
+      await bowl([one, four], 'FOUR');
+      expect(find.text('${tvShortName(a)}  47 (31)', findRichText: true), findsOneWidget, reason: 'who hit it');
+      await bowl([one, four, six], 'SIX');
+      await bowl([one, four, six, wide], null);
+      expect(find.text('Extra run'), findsOneWidget);
+      await bowl([one, four, six, wide, ball('wicket', 'W', 0, a)], 'OUT');
+      // a long over: the bar gets narrower
+      await bowl([one, wide, wide, four, wide, one, wide, one, six], 'SIX');
+      await leave(tester, g);
+    }
   });
 
   testWidgets('the bowler shows overs, runs and wickets, and the overs he has left', (tester) async {

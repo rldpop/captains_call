@@ -31,7 +31,10 @@ class OverRecord {
   final int over, runs, wickets;
   final String bowler, batPlan, bowlPlan;
   final List<BallEvent> events;
-  OverRecord(this.over, this.runs, this.wickets, this.bowler, this.batPlan, this.bowlPlan, this.events);
+
+  /// Who went for it, when Go for it was among the plans.
+  final String? goer;
+  OverRecord(this.over, this.runs, this.wickets, this.bowler, this.batPlan, this.bowlPlan, this.events, {this.goer});
 }
 
 class Innings {
@@ -78,6 +81,9 @@ class OverCtx {
   /// list the plans of this over in order.
   String batPlan, bowlPlan;
   final List<String> batPlans, bowlPlans;
+
+  /// Who goes for it, with the plan 'go': the other batter plays Balanced ([planFor]). The last one of the over.
+  String? goer;
   final int runsBefore, wkBefore, overIdx;
   final List<BallEvent> events = [];
   int legalThis = 0, attempts = 0;
@@ -89,10 +95,15 @@ class OverCtx {
     required this.runsBefore,
     required this.wkBefore,
     required this.overIdx,
+    this.goer,
   })  : batPlans = [batPlan],
         bowlPlans = [bowlPlan];
 
-  void changePlan({String? bat, String? bowl}) {
+  /// The batting plan [batter] plays with.
+  String planFor(String batter) => batPlan == 'go' && batter != goer ? 'balanced' : batPlan;
+
+  void changePlan({String? bat, String? bowl, String? goer}) {
+    if (goer != null) this.goer = goer;
     if (bat != null && bat.isNotEmpty && bat != batPlan) batPlans.add(batPlan = bat);
     if (bowl != null && bowl.isNotEmpty && bowl != bowlPlan) bowlPlans.add(bowlPlan = bowl);
   }

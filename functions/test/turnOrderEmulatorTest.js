@@ -208,6 +208,38 @@ async function newMatch() {
     if (!mt.wicketOnLastBall) console.log("(no wicket fell on an over's last ball in this match)");
   }
 
+  // ================= Go for it: one batter at the crease takes the risk =================
+  {
+    const mt = await newMatch();
+    const { id, users } = mt;
+    let m = await mt.untilOver();
+    const bat = m.game.inn.batSide, bowl = other(bat), goer = m.game.inn.non;
+    await ok(call(users[bowl], "ccOver", { matchId: id, plan: "contain", bowler: eligibleBowlers(w, m.game)[0] }));
+    for (const bad of [{}, { goer: "Nobody" }, { goer: remaining(m.game.inn)[0] }]) {
+      assert.equal((await call(users[bat], "ccOver", { matchId: id, plan: "go", ...bad })).status, "INVALID_ARGUMENT");
+    }
+    assert.deepEqual(await call(users[bat], "ccOver", { matchId: id, plan: "go", goer }), { played: true });
+    m = await mt.get();
+    assert.equal(m.game.chunk.batPlan, "go");
+    m = await mt.untilOver();
+    const o = innOf(m.game, 1).overHistory[0];
+    assert.deepEqual([o.batPlan, o.goer], ["go", goer]);
+    // After a wicket only the batter still in may go for it: neither the one who is out nor the new one.
+    await mt.untilWicket(async (mw) => {
+      const b = mw.awaiting.side, next = remaining(mw.game.inn)[0], s = mw.game.inn;
+      const left = [s.striker, s.non].find((n) => n !== mw.game.lastWicket.batter);
+      for (const bad of [mw.game.lastWicket.batter, next]) {
+        assert.equal((await call(users[b], "ccBatter", { matchId: id, batter: next, plan: "go", goer: bad })).status,
+          "INVALID_ARGUMENT");
+      }
+      await ok(call(users[b], "ccBatter", { matchId: id, batter: next, plan: "go", goer: left }));
+      const r = await mt.get();
+      assert.equal(r.awaiting.type, "replan");
+      assert.equal(r.game.ctx.goer, null, "who goes for it stays secret until both have chosen");
+      await ok(call(users[other(b)], "ccReplan", { matchId: id, plan: mt.plans.bowl }));
+    });
+  }
+
   // ================= late choices: the timer chooses for whichever side's turn it is =================
   {
     const mt = await newMatch();

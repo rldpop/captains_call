@@ -221,6 +221,14 @@ offers *Captain's Draft* first, then *Purse* (`quickDraft`, true at launch; `dra
 - *Shield tail:* when a recognised batter is on strike with a tail-ender at the other end, the batter
   refuses singles on balls 1–4 and looks for one on balls 5–6 to keep the strike. The card shows only
   when exactly one batter at the crease is a tail-ender (`shieldUseful` in `lib/controller.dart`).
+- *Go for it* (key `go`, built 2026-12-22): one batter hits a boundary or gets out, and the other plays Balanced
+  (`OverCtx.planFor`). Its card shows where Shield tail's doesn't. A popup asks who goes for it (`GoPicker` in
+  `lib/game_screen.dart`), with each batter's chance of a four or six and of getting out each ball (`goForItOdds`), against
+  the bowler and ground but not the hidden bowling plan. It lasts until he is out or the over ends; then the plan picked
+  before it is back. After a wicket only the batter still in can. It is for a slow scorer who won't get out, with hitters to
+  come: in simulated innings it added about 4 to 7 runs there, but it costs runs when only the tail is left. The System
+  never uses it. The weights are `_goForIt` in `lib/engine.dart` and `GO_FOR_IT` in `functions/src/cc/world.ts`: keep the
+  two the same.
 
 **Bowling plans**
 
@@ -249,7 +257,7 @@ each plan works:
 | Contain runs | 0.8 | **1.1** | 0.8 |
 
 *1.0 is the plan's full effect, and bold marks each plan's best phase. Balanced has no effect to scale, and
-Shield tail works the same in every phase. The values are `_batStr` and `_bowlStr` in `lib/engine.dart`.*
+Shield tail and Go for it work the same in every phase. The values are `_batStr` and `_bowlStr` in `lib/engine.dart`.*
 
 ## How a ball is decided
 
@@ -325,13 +333,17 @@ the app only displays them.
   owned player for a market player of the same price or cheaper. No money changes hands, so swapping down
   gives up the difference.
 - **Daily limits:** 5 buys, 5 sells and 5 exchanges, reset at midnight India time.
-- **The page** (`lib/transfer_screen.dart`), in the match screen's look; an exchange is called *Swap* there. On top: the
-  balance as a score, the batters, bowlers and keepers in the squad over their minimums (orange when short), and the buys,
-  sells and swaps left today. Its tabs are *My squad* (*17/25*, dearest first) and *Buy players* (cheapest first, so the
-  ones a new club can pay for lead). Each player has a name plate with its buttons at the end: *Swap* and *Sell*, or
-  *Buy*, under the price. A blocked one says why in a few words (*₹50 L short*, *Min 15*, *Keep 2 WK*), and a tap gives the
-  reason in full; a tap anywhere else on the plate opens the player's record. The filters are the icons of Quick Play's
-  player selection, then a search button and the *Price* sort. Swap opens a sheet of the players who fit (`_SwapSheet`).
+- **The page** (`lib/transfer_screen.dart`), in the calm look of team selection (design A, picked 2026-12-22 over one table
+  and grouped lists); an exchange is called *Swap* there. On top, in plain text: the balance (*₹8.2 Cr to spend*), *17 of 25
+  players* and their worth, then a thin bar each for batters, bowlers and keepers with the minimum (orange when short). Its
+  tabs are *My squad* (*5 sells · 3 swaps left*, dearest first) and *Buy players* (*4 buys left today*, cheapest first, so
+  the ones a new club can pay for lead), with a line under the open one. Each player has team selection's plain card
+  (`_PlayerCard`), with SR and Avg/Eco once as headings over the list, and at its end the price over its buttons: the swap
+  arrows and *Sell* outlined, *Buy* filled green. Each button takes taps over the whole height of the card (`_Deal`). A
+  blocked one is plain grey words (*₹50 L short*, *Min 15*, *Keep 2*), never red, and a tap gives the reason in full; a tap
+  anywhere else on the card opens the player's record. The filters are the icons of Quick Play's player selection; under
+  them are the search (*21 of 104 players* while a filter is on) and the *Price* sort. Swap opens a sheet of the players who
+  fit, in the same cards (`_SwapSheet`).
 - **The market:** the 119 players of the 2023–26 era, on their 2023–26 stats (online play and My Club use
   the same data), at the tournament prices: ₹5.5–20 Cr (median ₹10 Cr), 11 at ₹15 Cr or more, 28 at
   ₹12–14.5 Cr and 80 under ₹12 Cr.
@@ -344,6 +356,10 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
 
 ## Online play
 
+- **Explaining the rules** (2026-12-22): as in Daily Challenge, a short *How it works* sheet opens on the first visit to Play
+  Online, signed in or not, and ⓘ in the bar reopens it (`OnlineRulesSheet` in `lib/screens/online_lobby_screen.dart`): what a
+  20-over match pays, then seven rows, the money first: only random 20-over matches pay, spend it on the squad, no reward v a friend or the System. These sheets are built from `RuleLine` and `RuleRow` (`lib/setup_widgets.dart`) and open once with
+  `AppSettings.firstTime`.
 - **Matchmaking:** *Find opponent* pairs the player with someone waiting for the same match length.
   If no one is waiting, the player joins the queue until someone arrives or the player cancels.
 - **Play with a friend:** *Play with a friend* opens a sheet with *Create a room* and *Join with a code*.
@@ -385,9 +401,9 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
 ## Presentation
 
 - **Colours and font** (`lib/theme.dart`): made for long play. The dark theme is a deep green, the light theme
-  *Fresh Outfield*, a light, clear green with near-white cards; both are a plain page with no stripes. Only the home page
-  (and the share card) has striped grass: vivid green in the dark theme, and in the light theme pale stripes that start
-  below the cards. Strong colour is for what matters: lime for "now", and solid balls for a four (blue), a six (gold) and a wicket
+  *Fresh Outfield*, a near-white page with a touch of green and white cards (whiter since 2026-12-22, to match the home
+  page: `groundTop` and `bg` are the first and last colours of `HomeLook.page`, so change them together); both are a plain
+  page with no stripes (only the share card has striped grass). Strong colour is for what matters: lime for "now", and solid balls for a four (blue), a six (gold) and a wicket
   (red). On the match screen your side has a colour: green when you bat, teal when you bowl (`batSolid`,
   `bowlSolid`, the tints `batFill`, `bowlFill` and so on), so red is left for wickets. Keep text on them at 4.5:1 contrast
   or more. The font is Inter in both themes, also for the large
@@ -401,24 +417,29 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   the larger 100%.
   The match screen's live figures (the score, *Need 68*, the batters' runs and the bowler's figures) use `tvScore`:
   Bold (w700) and 10% under `tvFigure`, as ExtraBold read too thick there (picked 2026-12-18).
-- The match screen, the home page, player selection, the Daily Challenge, the Transfer Market and the record popup share one look, after TV score cards: bold names, large
+- The match screen, player selection, the Daily Challenge, the Transfer Market and the record popup share one look, after TV score cards: bold names, large
   figures in solid or tinted blocks, and wide buttons with their icon on a tile. Its parts are in `lib/tv_style.dart`
   (`tvTitle`, `tvFigure`, `tvMoney`, `TvButton` and so on).
-- The home page has three name plates (`_HomePlate` in `lib/lobby_screen.dart`): green Quick Play, old gold Daily
-  Challenge and teal Play Online (`PageSide` in `lib/setup_widgets.dart`). The old gold (`goldSolid`, with dark ink) is softer
-  than a six's gold (`sixBg`). Each has its icon on a tile, a line over the title, and one live figure in a tinted block: the
-  ₹100 Cr purse, the challenges won today (*1/3*) and the club purse (*Sign in* when signed out).
+- The home page is *The ground* (picked 2026-12-22 over a field plan with tinted cards and a white ball with full-colour cards;
+  `lib/home_ground.dart`, colours in `HomeLook`): a plain page, near white in the light theme (Radix Colors' Grass, steps 1 to 6)
+  and deep green in the dark one, and only in the room under the cards a lawn with faint mown bands, the rope, the 30-yard
+  ring and the pitch (`LawnPainter`). Never draw behind the cards or the title. Its three cards (`_HomePlate` in
+  `lib/lobby_screen.dart`) are white, or the dark theme's panel, and their only colour is the icon on its soft tile: green Quick
+  Play, old gold Daily Challenge and teal Play Online (solid on their own pages, `PageSide` in `lib/setup_widgets.dart`). The
+  old gold (`goldSolid`, with dark ink) is softer than a six's gold (`sixBg`). The title is over its line, and at the end is one
+  live figure in plain text: the ₹100 Cr purse, the challenges won today (*1/3*) and the club purse (*Sign in* when signed out).
 - Choosing a match (shared parts in `lib/setup_widgets.dart`), in the calm look of team selection (picked 2026-12-21): plain
   cards with thin lines, no tiles or tinted blocks. Quick Play opens as a sheet over the home page (`showQuickPlay` in
   `lib/screens/vs_system_screen.dart`): one card of tabs for the teams (*Captain's Draft* over *Pick in turns, no purse*,
   *Purse* over *₹100 Cr to spend*), the era and the overs, the picked one with a line of the page's colour under it
   (`SetupTabs`); then the stadiums as a table, a row each with its flag, what it suits, its average first-innings score
-  and a round mark on the one picked (`StadiumList`); then *Start the draft* or *Pick your XI*. Play Online
+  and a round mark on the one picked (`StadiumList`); then *Start the draft* or *Pick your XI*. On the first visit a short
+  *How it works* sheet opens over it (2026-12-22; ⓘ reopens it): Draft and Purse side by side, then four rows (`QuickRulesSheet`). Play Online
   (`lib/screens/online_lobby_screen.dart`) has the club in plain text under its bar (team name, which a tap changes,
   players and purse, then a *Transfer Market* row), the overs (the picked one outlined) and stadium on one line, whose
   stadium opens the same table, and a plain plate for each way to play, its icon without a tile: *Find opponent*, outlined
   in teal with what a win pays, *Play with a friend* and *My Club v System*.
-- The home page has no tagline under the title (taken out 2026-12-21). The grass below its cards is empty unless
+- The home page has no tagline under the title (taken out 2026-12-21). The lawn below its cards is empty unless
   Settings → *Home animations* is on (`homeAnimations` in `lib/settings.dart`, off by default since 2026-12-21). Off, a
   double tap on the grass brings out the batter for that visit, an easter egg (`_egg` in `lib/lobby_screen.dart`). On,
   it has one of two scenes, taking turns one launch each, the captain first (`homeCaptain` and `countLaunch`). Both are drawn in code from one shaded figure rig
@@ -426,13 +447,25 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   - **The captain** (`lib/home_captain.dart`): your captain, seen from behind at mid-off, with his field round the
     ground. Tapping the grass makes him point there, the nearest fielder runs to the spot and it is named (`spotName`,
     for a right-hander); then a ball is bowled. The first is always caught; after that a ball is caught, stopped, or
-    goes for four through the widest gap. Tapping the captain makes him clap. The home page leaves out its own pitch
-    strip under this scene.
+    goes for four through the widest gap. Tapping the captain makes him clap. The lawn under him follows his
+    rope (`captainRope`) and leaves out its own ring and pitch.
   - **The batter** (`lib/home_batter.dart`): in a T20 stance, bat up. Tapping the grass plays the shot that sends the
     ball that way: straight, cover and on drives, flick, leg glance, cut, late cut and pull (`shotForAngle`). Each ball
     goes for six, four, two, one, a dot or bowled (the first is a six) and fills a strip of six balls, with the over's
     runs and the best over. His shirt number is random each launch. The blade is painted in three pieces at their own
     depths, so on leg-side shots it goes behind his body.
+- **The tutorial** (*Captain's class*, `lib/screens/tutorial_screen.dart`; design A, picked 2026-12-22 over cards to swipe and tips
+  in the first match): seven lessons, ten choices. Five lessons are on players (the middle overs have a choice with bat and
+  one with ball), each showing three 2023–26 players with their figures in a phase, SR and Avg or Eco and SR, and asks for one; then the right one is
+  outlined, with why and a rule to remember. Lessons 1 and 2 use the same three batters, so the best choice changes with
+  the phase. The answer must be the best of the three by `batRating` or `bowlRating`, and the figures in the words are read
+  from the data (`test/tutorial_test.dart` checks both, so run it when the data changes). Lessons 6 and 7 (2026-12-22) are on
+  Defensive and Shield tail, each with a choice where the plan is right and one where it isn't: a match situation and three
+  plans, and once one is picked the runs still to come and how often the side is all out with each, from simulated innings
+  (`plans`; the test simulates them again, so change them if the engine changes). Measured: Shield tail is best only in the
+  last 4 overs, Rotate strike before that; Defensive loses the fewest wickets, but Rotate strike is nearly as safe. The last page has the plan as a
+  table and *Play a match*, which opens Quick Play. It opens by itself on the first launch only (`takeTutorial` in
+  `lib/settings.dart`), has *Skip*, and stays in the ☰ menu.
 - On opening, the splash (`lib/splash_intro.dart`) shows the logo (a green C holding the stumps, on gold),
   *Captain's Call* in the home page title's style (light, then bold gold) and *Read the game. Make the call.* together on deep green, with no animation. It is the
   app's first frame and stays while the game data loads, for at least 1.1 seconds. The system launch screen
@@ -449,8 +482,8 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   only after the result.
 - The match screen fits without scrolling on phones from 360 × 740 up, also with a three-button bar at the bottom.
   Keep it that way: `test/play_screen_test.dart` checks it. `PlaySize` picks one of four sizes of text and rows from the
-  phone's height. The tallest case is batting in a chase with a tail-ender in, when Shield tail adds a row of plan
-  cards.
+  phone's height. The plan cards are one row when batting too: five narrow cards, the last
+  being Shield tail or *Go for it*, in amber (built 2026-12-22, replacing two by two).
 - What the match screen shows while an innings is on is in `lib/play_widgets.dart`:
   - **Score card** (`ScoreCard`, picked 2026-12-18 as the one before was too crowded): plain text with no blocks, so the
     score is the one big figure. On the left the score with *12.0 overs* under it; on the right a small *RR 8.67* over
@@ -461,27 +494,36 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   - **Players card** (`PlayersCard`): the two batters in a table, as on a TV score card (picked 2026-12-18 over name
     plates): *V Kohli* (`tvShortName`; full names if the two would read the same), runs, balls, 4s and 6s in one colour,
     without SR or Avg. A small lime bat after the name, which is SemiBold, marks who is on strike. Neither row moves when the
-    strike changes (`atCrease`). While an over runs, the bat and the line in the panel stay with the batter who faced the
-    newest ball and move as the next one comes (`strikerShown`), so a single never looks like the other batter's. The bowler has a table like it: his overs, runs and wickets (*3*, *12*, *3*), lined up
+    strike changes (`atCrease`). While an over runs, the bat stays with the batter who faced the newest ball and moves as
+    the next one comes (`strikerShown`), so a single never looks like the other batter's. The bowler has a table like it: his overs, runs and wickets (*3*, *12*, *3*), lined up
     under the batters' R, B and 4s, and a small ball after his name, without Eco or SR. A tap on a row opens the player's record, the only place here with the T20I
     figures of those three. When bowling, a row under him says *1 over left* and has *Change bowler*.
-  - **Panel** (`PlayPanel`): one height in every view, so the cards above never move; only while an over is bowled
-    (`g.midOver`, not in autoplay) the bowling table is hidden and the panel grows up into its room (`extra`, built
-    2026-12-21, B), with bigger balls and, under the band, one score line: *116/3  12.3 ov* and, in a chase, *44 needed
-    from 55*, the two figures in lime; no run rate (`_scoreLine`). At its top is the **over strip**
+  - **The over hub** (B2, built 2026-12-22, replacing the panel growing with a score line of 2026-12-21): while an over is
+    bowled (`g.midOver`, not in autoplay) the score, the batters, the over and the bowler are one card with nothing to
+    scroll, in that order: the score card without the phase track (`open`), the batters' table straight under
+    it, then the panel's band with the over's runs, both plans side by side (`_plans`, B, picked 2026-12-22: *You* on the
+    left, *They* on the right, batting on green and bowling on teal), the balls in the middle of the room left, and the bowler's table under them; *Skip* is under
+    the card, or online the card takes its place, and who you are waiting for after a wicket shows in the row of the plans (`hub` on `PlayersCard`, `PlayPanel` and `_OverStrip`; `PlayersPart`). No bowling table, no second score
+    line and no names under the ball. The rows are taller and the text larger: the batter who faced the newest ball most
+    (name 25, runs 32), with a lime bar at the start of his row; the other batter and the bowler 22 and 26, and the other
+    batter's whole row is greyed out. Rows keep
+    their places when the strike changes. Rows, text and the big ball grow with the phone's height (`hubGrow`, 0 on a
+    360 × 740 phone with three buttons, 1 at about 412 × 915), so a tall phone has no empty room.
+  - **Panel** (`PlayPanel`): between overs, one height in every view, so the cards above never move. At its top is the **over strip**
     (`_OverStrip`), the only place that shows a ball: never add a second one, as it splits the player's focus. Between
     overs it has the last over's balls on one row, under its runs and the plan the other side used (*Last over 14
-    RUNS*, *They bowled ATTACK*), in a band of your side's colour. While an over runs, both plans show there from the first ball, yours first (*You Balanced
-    They Attack*; the other side's is `oppPlan` in `lib/controller.dart`), as both have chosen by then, and the newest ball is the big one in the row, with *FOUR* in
-    blue, *SIX* in gold (`sixText`) or *OUT* in red right below it (dots and singles smaller and grey). A big four, six or
-    wicket glows softly in its own colour, and the dashed rings of the balls to come show their number (big moments,
-    picked 2026-12-22 as D). Under that are the two batters, in the order of their
-    table and without the bowler: the one who faced the ball in bold over a short lime line, which slides across when the
-    strike changes (`_pair`, picked 2026-12-18). After a wicket it is a comment, such as the stand he ends
-    (*Breaks a 45-run stand*), over his score and how he got out. With wides or
+    RUNS*, *They bowled ATTACK*), in a band of your side's colour. While an over runs, both plans show under the band from the first ball (the other side's is `oppPlan` in `lib/controller.dart`), as both have chosen by then, and the newest ball is the big one in the row. A four, a six
+    or a wicket opens into a wide bar with its word in it, *FOUR* on blue, *SIX* on gold or *OUT* on red, glowing softly in its
+    colour, and closes to a small 4, 6 or W when the next ball comes (C, picked 2026-12-22; `_bigWord`, `BallDot.word`). Say a
+    result once: never repeat it in words under the ball, so a dot or a single has none. The row never moves; what comes under it is
+    only what the ball itself doesn't say (A2, picked 2026-12-22; `_what`, `_words`, `_player`): the event first, then the player in
+    large type, then a line. A four or a six has its batter and his score, *V Kohli 48 (30)*; a fifty *FIFTY UP*, the batter, his
+    fours and sixes; three dots or a tight over its headline in teal and the bowler; a wicket the batter who is out, how the
+    bowler got him in red (*Bumrah gets his man*) and *c Root b Bumrah* (`shortHow`). Never show a bowler's figures here, as they are
+    in his table just below. The dashed rings of the balls to come show their number. With wides or
     no-balls the balls shrink just enough to stay on the row.
   - Below the strip: before an over, the plan cards with *Bat over 13* or *Bowl over 13* and a small *Auto* button (not online); while
-    it runs, *Skip to the end of the over*; online, who you are waiting for; in autoplay, *Stop autoplay* (the big ball
+    it runs, *Skip to the end of the over* (not online); online, who you are waiting for; in autoplay, *Stop autoplay* (the big ball
     shows only for a wicket). The online clock runs in the heading over the plans, with a thin bar under it, and covers
     nothing. A tap just after the view changes is ignored, so that a double tap can't press the next button.
   - **Bowling table** (`BowlingTable`): between overs, in the room left under the players, the bowlers of the side in the field, named as
@@ -491,7 +533,7 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
     the same plain text: never highlight one (asked for 2026-12-18). When you bat it lists up to 6, *Their bowlers*, on phones
     about 880 high or more. Where they don't all fit it is *Next best*: as many as fit, 2 at least (3 on a 360 × 800 phone),
     without the bowler in the table above. They are ranked by their record in the phases to come, plus a little for each
-    over left (`nextBest`). With no room for 2 (360 × 740, or Shield tail's row on a small phone) there is none. The largest text
+    over left (`nextBest`). With no room for 2 there is none. The largest text
     size (`PlaySize.tall`) starts at 936, where the whole table still fits. Never list earlier overs ball by ball here.
   - When you bowl, that table is also where you choose the bowler (*Tap to bowl*, picked 2026-12-18; `toPick`): a tap brings
     him up to the bowler's table and the one he replaces goes back in the list. First those who can bowl the over, best first
@@ -499,8 +541,8 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
     The rows are 30 to 36 high; press and hold opens the record. It is locked while the over runs (*Your bowlers*). *Change
     bowler* still opens the popup with everyone who can bowl, on every phone; on 360 × 740 it is the only way.
 - *Skip to the end of the over* (`skipOver` in `lib/controller.dart`) shows the rest of the over at once, without
-  banners or sounds. A wicket that needs the player's choice still stops it. Online it only cuts the replay on that
-  phone.
+  banners or sounds. A wicket that needs the player's choice still stops it. There is none online, where both
+  players watch the over ball by ball (taken out 2026-12-22).
 - Play is white in both themes; in the light theme it has an outline and an arrow tile in your side's colour. The plan you
   picked has that colour only behind its icon, and a thin line of it round the card.
 - Names, plans and buttons are in normal case (*Sharma*, *Rotate strike*, *Bat over 13*; picked 2026-12-18, `tvLabel`
@@ -518,8 +560,8 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   and the phases are said once, in the heading, with the current phase in lime; the figures stay plain. At the death an *All*
   column has the whole record. A bowler who has bowled shows his figures (*2-21-1*) in place of his style; the one picked has a
   tinted row. The openers say *On strike*, with the small lime bat, and *Other end*. No avatars here. A tap chooses, press and
-  hold opens the record. Styles exist only in the 2023–26 file; the other data sets look them up there by name, and a player not
-  in it shows his role.
+  hold opens the record. The three era files have styles; the online set looks them up in the 2023–26 one by name, and a player with none
+  shows his role.
 - The lists are sorted best first for the current phase (`bowlRating` and `batRating` in `lib/engine.dart`):
   economy and strike rate for bowlers, strike rate and average for batters, each against the pool's and
   counted equally, on the engine's adjusted numbers so thin records don't jump up. The bowler from
@@ -533,8 +575,8 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   clock ran out gets one (`ClockNews`), over the foot of the cards. A wicket has no full-screen effect either (the flying
   stumps and the shake went 2026-12-18); the next ball or the popup waits 1.5 seconds (`wicketMs`). The phone vibrates lightly. Every effect ends before the next ball (`_flashFor` and `pauseAfter` in
   `lib/controller.dart`). The old full-screen six effect is still in `lib/effects.dart` but is not played.
-- Milestones have no popup (picked 2026-12-18): they show in the panel, in place of the ball's own words. *FOUR* shows
-  first, then *FIFTY UP*, *CENTURY* or *150 UP* (or the commentary's livelier words) in lime with the batter's score and his fours and sixes, or *50 PARTNERSHIP* (100, 150
+- Milestones have no popup (picked 2026-12-18): they show in the panel, under the ball. Under the *FOUR* bar, at the same
+  moment, comes *FIFTY UP*, *CENTURY* or *150 UP* (or the commentary's livelier words) in lime, then the batter with his score and his fours and sixes, or *50 PARTNERSHIP* (100, 150
   and so on) with what each batter made of it, *V Kohli 29 (17)*, over the stand's runs, balls and extras. The over waits
   1.2 seconds for it (`newsMs`, `BallNews` in `lib/commentary.dart`, `standShares` in `lib/match_model.dart`). If one ball
   brings both, the batter's shows. None in autoplay or after Skip.
@@ -552,13 +594,13 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
     then after each of its balls *9 OFF 4* (*9 NEEDED FROM 4*, *9 FROM 4*, *NEED 9 OFF 4*; *9 to win, 8 to tie*); *LAST
     BALL* (*ONE BALL TO GO*, *FINAL BALL*, *ONE BALL LEFT*) only with 7 or fewer to get (*Six to tie*);
   - three or more boundaries in a row off the balls a batter faces: *KOHLI CUTS LOOSE* (*TEES OFF*, *ON FIRE*, *ON THE
-    CHARGE*, without the name when it makes the line too long), with the shots (*4, 4, 6*); six sixes are *SIX SIXES*
+    CHARGE*, without the name when it makes the line too long), then the batter; six sixes are *SIX SIXES*
     (*SIX OF THE BEST*, *SIXES GALORE*, *SIX FROM SIX*). Wides between don't break the run, and it carries over the end
     of an over;
   - past 30 in under 15 balls: *QUICKFIRE 30* (*BLISTERING 30*, *RAPID 30*, *30 IN A HURRY*);
   - a good spell, at the end of a bowler's last allowed over, with 3 or more wickets of batters, all-rounders or keepers
     (`isTail`; run outs aren't his) and an economy under the innings' run rate: *SUPERB SPELL* (*WHAT A SPELL*, *SPELL OF
-    THE DAY*, *TAKE A BOW*), *J Bumrah 4-22-3*, *Economy 5.50, the innings at 8.10*;
+    THE DAY*, *TAKE A BOW*) and his name;
   - 15 or more off an over, on its last ball: *BIG OVER* (*22 OFF THE OVER*, *EXPENSIVE OVER*, *22 IN THE OVER*) with
     its balls;
   - two boundaries in a row: *BACK-TO-BACK* (*TWO IN TWO*, *DOUBLE TROUBLE*, *MORE OF THE SAME*);
@@ -567,17 +609,31 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
     *Run rate 8.20, heading for 164*, or in a chase what is needed (a 20-over chase has *89 FROM 60* there instead);
   - in a chase with 12 balls or more left, the required rate going past 10, 12 or 15: *RATE UP TO 12* (*PRESSURE ON*,
     *ASKING RATE 12*, *RATE CLIMBING*), *Need 70 off 35*; past 18 *NO WAY HOME* (*TOO MANY TO GET*, *OUT OF REACH*, *ALL
-    BUT OVER*), *Asking rate 18.20, seems no way home now*; each once an innings.
-  After a wicket the title stays *OUT* (or *HAT-TRICK*: his own wickets on his own legal balls in a row, across his
-  overs; run outs don't count) and a comment goes just under it, over the batter's score and how he got out (*V Kohli
-  74 (48) · c Root b Archer*). In this order: *J Bumrah on a hat-trick* (*Hat-trick ball next for…*, *Two in two for…*,
-  *…one away from a hat-trick*); after more than 70, *A brilliant innings ends* (*Walks off to applause*, *End of a fine
-  knock*, *The big wicket at last*), or after 30 or more at a strike rate of 200, *A blazing cameo ends* (*Short but
-  explosive*, *The blitz is over*, *Quickfire knock ends*); a good spell's last over, *Superb spell, 4-22-3*; a wicket
-  within 20 runs of the one before, *2 wickets for 12 runs* (*Two in quick succession*, *2 down in 12 runs*, *Another
-  one gone quickly*) or, from 3, *Collapse: 3 down for 15 runs* (*The rot sets in: 3 for 15*, *3 for 15, real trouble
-  now*, *Batting falls apart: 3 for 15*); else the stand it ends, *Breaks a 45-run stand* (`standEnds`: *45-run stand
-  broken*, *Ends a stand of 45*, *Partnership of 45 over*).
+    BUT OVER*), *Asking rate 18.20, seems no way home now*; each once an innings;
+  - an over under 5 on its last ball, unless that is a boundary: *TIGHT OVER* (*KEEPS IT QUIET*, *HARD TO GET AWAY*, *GIVES
+    NOTHING*), the bowler, *3 runs off the over*; with no runs *MAIDEN OVER* (*NOTHING OFF IT*, *SIX TIGHT BALLS*, *NO WAY
+    THROUGH*);
+  - the third dot in a row in an over: *3 DOTS IN A ROW* (*TURNS THE SCREW*, *NOTHING ON OFFER*, *TIES THEM DOWN*) and the bowler.
+    A wide, a no-ball or a wicket breaks the run.
+  After a wicket the batter who is out comes first, then how the bowler got him (`_wicketNews`, picked 2026-12-22), by surname, the
+  first of these that fits:
+  - a hat-trick: *HAT-TRICK* (from four, *4 IN A ROW*) in red over the batter, with no comment. His own wickets on his own legal
+    balls in a row, across his overs; run outs don't count. One short of it: *Bumrah on a hat-trick* (*Hat-trick ball next
+    for…*, *Two in two for…*, *…one away from a hat-trick*);
+  - the batter hit the ball before for four or six: *Bumrah hits straight back* (*…answers the six*, *Instant reply from…*,
+    *Six, then gone: … responds*);
+  - he hit this bowler for 2 or more boundaries this innings: *Bumrah gets his revenge* (*…has the last laugh*, *Payback for…*,
+    *…wins the battle*);
+  - he made 50 or more: *Bumrah gets the big one* (*…removes the danger man*, *…ends a fine innings*, *The wicket … wanted*);
+  - a duck: *Bumrah sends him back for a duck* (*Gone for nothing to…*, *…strikes before he settles*, *No runs, no answer to…*);
+  - 3 or more wickets each within 20 runs of the one before: *Collapse: 3 down for 15 runs* (*The rot sets in: 3 for 15*, *3 for
+    15, real trouble now*, *Batting falls apart: 3 for 15*);
+  - his last 2 balls or more in the over were dots: *Bumrah's pressure pays off* (*…squeezes him out*, *The dots do it for…*,
+    *…tightens, and strikes*);
+  - the bowler's third wicket or more: *Bumrah strikes again* (*Another one for…*, *…has three*, *No stopping…*);
+  - any other: *Bumrah gets his man* (*…strikes*, *…finds a way through*, *…makes the breakthrough*).
+  A run out isn't the bowler's: the collapse, or *A mix-up costs them* (*Caught short of the crease*, *A wicket thrown away*, *Sharp
+  work in the field*).
 - On the team sheets, players show an initials avatar in team colours and a country flag.
 - The scorecard, the innings break, the result and the captain's report have the match screen's look (picked 2026-12-18): a
   title bar, plain cards with thin lines, one large score (`tvScore`), short names (`ShortNames`, with the plain `StatTable`,
@@ -629,7 +685,7 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   green with a gold line and icon, or red for a risky action (`lib/confirm_dialog.dart`).
 - Sound effects for sixes, wickets, fifties, hundreds and the result (`lib/sounds.dart`, `assets/sounds/`).
 - Settings (☰ menu, or ⋮ during a match): sound effects, vibration, reduced animations (no confetti,
-  count-up or sliding strike line; the phone's own reduce-motion setting does the same) and ball speed
+  count-up or the strike bar's fade; the phone's own reduce-motion setting does the same) and ball speed
   (normal or fast). Stored on the phone (`lib/settings.dart`).
 
 ## Ads

@@ -4,6 +4,7 @@
 // The server's match documents are built here by hand, and Backend.fakeCall answers the callables.
 import 'dart:async';
 
+import 'package:captains_call/play_widgets.dart' show overPlans;
 import 'package:captains_call/controller.dart';
 import 'package:captains_call/game_screen.dart';
 import 'package:captains_call/pick_table.dart';
@@ -194,11 +195,10 @@ void main() {
     await leave(tester, g);
   });
 
-  testWidgets('online: Skip shows the rest of the replay at once, then what the server waits for', (tester) async {
+  testWidgets('online: there is no Skip; the replay runs ball by ball, then what the server waits for', (tester) async {
     final g = await online(tester, 'A');
     await g.applyServerDoc(doc(awaiting: {'type': 'over', 'side': 'B'}));
     await show(tester, g);
-    expect(g.canSkip, isFalse, reason: 'you are waiting for their bowler');
     final replay = g.applyServerDoc(fourBallsLater());
     await tester.pump();
     expect(said('Waiting for Rivals'), findsNothing);
@@ -207,8 +207,15 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(g.shownBalls, hasLength(1));
 
-    await tester.tap(said('Skip to the end of the over'));
-    await tester.pump(); // no time passes
+    expect(g.canSkip, isFalse);
+    expect(said('Skip to the end of the over'), findsNothing);
+    g.skipOver();
+    await tester.pump();
+    expect(g.shownBalls, hasLength(1));
+    await tester.pump(Duration(milliseconds: g.ballMs));
+    await tester.pump(Duration(milliseconds: g.ballMs));
+    await tester.pump(Duration(milliseconds: g.ballMs));
+    await tester.pump(Duration(milliseconds: g.wicketMs));
     await replay;
     expect(g.shownBalls, hasLength(4));
     expect((g.match!.inn.runs, g.match!.inn.wickets), (18, 2));
@@ -268,6 +275,28 @@ void main() {
     g.setBatPlan('aggressive');
     await g.playOver();
     expectCall('ccOver', {'matchId': 'm1', 'plan': 'aggressive'});
+    await leave(tester, g);
+  });
+
+  testWidgets('batting online: Go for it says who, and after a wicket it is the one still in', (tester) async {
+    final g = await online(tester, 'A');
+    await g.applyServerDoc(doc(awaiting: {'type': 'over', 'side': 'A', 'bowler': xiB[7]}));
+    final who = g.match!.inn.non;
+    g.confirmGo(who);
+    await g.playOver();
+    expectCall('ccOver', {'matchId': 'm1', 'plan': 'go', 'goer': who});
+
+    calls.clear();
+    await g.applyServerDoc(doc(awaiting: {'type': 'batter', 'side': 'A'}, ctx: stopped(xiB[7], 3), wickets: 2));
+    await tester.pump();
+    g.askGo(true);
+    expect(g.goAsking, isTrue);
+    final left = g.atTheCrease.first;
+    g.confirmGo(left);
+    g.chooseBatter(xiA[4]);
+    await tester.pump();
+    expectCall('ccBatter', {'matchId': 'm1', 'batter': xiA[4], 'plan': 'go', 'goer': left});
+    expect(g.goAsking, isFalse);
     await leave(tester, g);
   });
 
@@ -474,7 +503,10 @@ void main() {
     game['chunk'] = {...game['chunk'] as Map, 'batPlan': 'balanced', 'bowlPlan': 'yorker'};
     final replay = g.applyServerDoc(next);
     await tester.pump();
-    expect(said('You Balanced   They Yorkers'), findsOneWidget, reason: 'both plans, yours first');
+    Finder plan(String name) => find.descendant(of: find.byKey(overPlans), matching: find.text(name));
+    expect(plan('Balanced'), findsOneWidget);
+    expect(plan('Yorkers'), findsOneWidget);
+    expect(tester.getCenter(plan('Balanced')).dx, lessThan(tester.getCenter(plan('Yorkers')).dx), reason: 'yours first');
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 700));
     }

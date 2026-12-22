@@ -86,7 +86,8 @@ class _TeamSheetScreenState extends State<TeamSheetScreen> {
       selected: on,
       child: Material(
         color: on ? p.green : p.panel2,
-        borderRadius: BorderRadius.circular(10),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10), side: BorderSide(color: on ? p.green : p.line)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => setState(() => _team = team),

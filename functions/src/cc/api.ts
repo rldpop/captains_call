@@ -19,7 +19,7 @@ import { payMatchRewards, squadOf, clubRules } from "./club";
 import { onlineToday, onlineTodayNow, assertUnderLimit, countMatch, MAX_ONLINE_PER_DAY } from "./limits";
 import {
   Game, Side, other, newGame, applyOpeners, eligibleBowlers, remaining, startOver, runOver, bowlingSide,
-  sendInBatter, changePlan, ballsLeftInOver, plansOf, publicGame, coinFlip, compactFinished,
+  sendInBatter, changePlan, atCrease, ballsLeftInOver, plansOf, publicGame, coinFlip, compactFinished,
 } from "./match";
 
 // index.ts calls initializeApp(); resolve Firestore lazily so import order never matters.
@@ -249,7 +249,7 @@ function playPendingOver(
   g: Game, pend: Record<string, any>,
 ) {
   const w = world();
-  startOver(w, g, pend.bowl.bowler, pend.bat.plan, pend.bowl.plan);
+  startOver(w, g, pend.bowl.bowler, pend.bat.plan, pend.bowl.plan, pend.bat.goer ?? null);
   runOver(w, g);
   saveGame(tx, ref, m, g);
 }
@@ -257,12 +257,20 @@ function playPendingOver(
 /** The key of the over waiting for its choices: the bowling side's choice is kept under it in secret/pending. */
 const overKey = (g: Game) => `${g.innings}_${Math.floor(g.inn.legal / 6)}`;
 
+/** Who goes for it with the "go" plan ({goer}): one of the batters at the crease. Null with any other plan. */
+function goerOf(data: any, plan: string | null, g: Game): string | null {
+  if (plan !== "go") return null;
+  const goer = text(data?.goer, "batter");
+  if (!atCrease(g.inn).includes(goer)) throw new HttpsError("invalid-argument", "That batter is not in.");
+  return goer;
+}
+
 /** Puts back the plans of an over waiting at a wicket (kept in secret/pending). Read before any write. */
 async function restorePlans(tx: Transaction, ref: FirebaseFirestore.DocumentReference, g: Game): Promise<void> {
   if (!g.ctx) return;
   const d = (await tx.get(ref.collection("secret").doc("pending"))).data();
   if (d?.key !== "ctx") return; // stopped before plans were kept secret: the game itself still has them
-  Object.assign(g.ctx, { batPlan: d.batPlan, bowlPlan: d.bowlPlan, batPlans: d.batPlans, bowlPlans: d.bowlPlans });
+  Object.assign(g.ctx, { batPlan: d.batPlan, bowlPlan: d.bowlPlan, batPlans: d.batPlans, bowlPlans: d.bowlPlans, goer: d.goer ?? null });
 }
 
 /**
@@ -492,7 +500,7 @@ export const ccOpeners = onCall(OPTS, async (req) => {
 /**
  * The choices for the next over, one side at a time. The bowling side goes first with {plan, bowler}: the
  * bowler is shown to the batting side (awaiting.bowler), the plan stays secret. The batting side then sends
- * {plan} and locks last, which plays the over.
+ * {plan} (and {goer}, who goes for it, with the "go" plan) and locks last, which plays the over.
  */
 export const ccOver = onCall(OPTS, async (req) => {
   const uid = uidOf(req);
@@ -529,7 +537,7 @@ export const ccOver = onCall(OPTS, async (req) => {
     }
     if (!pend.bowl) throw new HttpsError("failed-precondition", "Wait until the bowler has been chosen.");
     if (!BAT_PLANS.includes(plan)) throw new HttpsError("invalid-argument", "Bad batting plan.");
-    pend.bat = { plan };
+    pend.bat = { plan, goer: goerOf(req.data, plan, g) };
     playPendingOver(tx, ref, m, g, pend);
     return { played: true };
   });
@@ -538,7 +546,7 @@ export const ccOver = onCall(OPTS, async (req) => {
 
 /**
  * After a wicket the batting side sends in the next batter ({batter}) and may change its plan for the rest of
- * the over ({plan}, optional). The bowling side then sees the new batter and may change its plan (ccReplan).
+ * the over ({plan}, optional; with "go", {goer} is the batter still in). The bowling side then sees the new batter and may change its plan (ccReplan).
  */
 export const ccBatter = onCall(OPTS, async (req) => {
   const uid = uidOf(req);
@@ -551,9 +559,13 @@ export const ccBatter = onCall(OPTS, async (req) => {
     const g = m.game as Game;
     if (m.status !== "live" || m.awaiting?.type !== "batter" || m.awaiting.side !== side) throw new HttpsError("failed-precondition", "Not your turn to pick a batter.");
     if (!remaining(g.inn).includes(batter)) throw new HttpsError("invalid-argument", "That batter is not available.");
+    const goer = goerOf(req.data, plan, g); // before the new batter is in, so only the one already there
     await restorePlans(tx, ref, g);
     sendInBatter(g, batter);
-    if (plan !== null && g.ctx) changePlan(g.ctx, "bat", plan);
+    if (plan !== null && g.ctx) {
+      changePlan(g.ctx, "bat", plan);
+      if (goer) g.ctx.goer = goer;
+    }
     afterNewBatter(tx, ref, m, g);
   });
   return { ok: true };

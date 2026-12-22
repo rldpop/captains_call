@@ -73,6 +73,8 @@ final _topics = [
     'Before each over, pick a batting plan: Balanced; Aggressive (more boundaries, more risk); '
         'Rotate strike (singles, fewer wickets); Defensive (protects wickets, scores slowly); '
         'Shield tail (your set batter keeps the strike away from a tail-ender; offered only when one is in).',
+    'Go for it is for one batter: he hits a boundary or gets out. It shows when Shield tail doesn’t, asks who takes the '
+        'risk with his chances, and lasts until he is out or the over ends. The other batter plays Balanced.',
     'You see who is bowling the next over before you pick your plan, as in real cricket. His plan stays '
         'hidden until you have chosen yours, then shows while the over is played.',
     'When a wicket falls, pick the next batter. If balls are left in the over, you can also change your '
@@ -95,6 +97,7 @@ final _topics = [
         'Bowling (low-scoring) or Balanced. Pick your XI and plans to suit the ground.',
   ]),
   const _Topic('📊', 'How to win: read the numbers', [
+    'New here? Captain’s class, in the ☰ menu, teaches this in 7 short lessons.',
     'Judge a player by his record in the phase you need him for, not only overall. Tap his icon to see it: '
         'the coloured row is his specialist phase.',
     'Batters: SR is how fast he scores, Avg is how hard he is to get out. Look for a high SR in the powerplay '
@@ -136,12 +139,20 @@ final _topics = [
       ],
     ),
   ),
+  const _Topic('🎲', 'When to go for it', [
+    'Use it on a batter who is not getting out but scores too slowly, with better hitters still to come.',
+    'He hits a boundary, or a hitter gets the balls that are left.',
+    'It also suits the last over, when wickets matter least.',
+    'Avoid it when only bowlers are left to bat: you may be all out early.',
+  ]),
   const _Topic('🛡️', 'Defensive or Shield tail?', [
     'Defensive protects both batters but costs about a run an over. Use it when wickets are falling and many '
         'overs are left. It is weakest at the death.',
     'Shield tail is for one good batter with a tail-ender. He refuses singles on balls 1–4, then looks for one '
         'on balls 5–6 to keep the strike.',
-    'With a tail-ender in, Shield tail usually beats Defensive: more runs for only slightly more risk.',
+    'In the last 4 overs, Shield tail beats Defensive: more runs for only slightly more risk. With more overs left, '
+        'Rotate strike is better than Shield tail.',
+    'Rotate strike is nearly as safe as Defensive and often scores more: change to it once your batters settle.',
     'Two tail-enders together? Shield tail isn’t offered. Rotate strike to bat out the overs.',
     'Avoid Aggressive with your last pair, unless only a few balls are left.',
   ]),
@@ -186,7 +197,7 @@ final _topics = [
         'everyone who can bowl the over.',
     'When you bat, a table there shows their bowlers: today’s figures and the economy in each phase to come. Where '
         'space is short it shows the next best bowlers with overs left.',
-    'Skip shows the rest of an over at once. It still stops at a wicket when you have a choice to make.',
+    'Against the System, Skip shows the rest of an over at once. It still stops at a wicket when you have a choice to make.',
     'Against the System, Auto plays the rest of the innings for you and picks every plan and bowler. It asks first, '
         'and Stop autoplay lets you take over again.',
     'Tap Scorecard at the top of the match screen for the full scorecard, with the target and the partnership. ⋮ starts '

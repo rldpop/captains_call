@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../ads.dart';
 import '../ball_loader.dart';
@@ -12,6 +11,7 @@ import '../flags.dart';
 import '../match_awards.dart';
 import '../player_plate.dart' show RoleGround, roleKey, tvCard;
 import '../result_widgets.dart' show splitResultTitle;
+import '../settings.dart';
 import '../setup_widgets.dart';
 import '../stadiums.dart';
 import '../theme.dart';
@@ -102,14 +102,7 @@ class _TournamentScreenState extends State<TournamentScreen> {
   }
 
   Future<void> _rulesOnFirstVisit() async {
-    try {
-      final sp = await SharedPreferences.getInstance();
-      if (sp.getBool(_rulesSeenKey) ?? false) return;
-      await sp.setBool(_rulesSeenKey, true);
-    } catch (_) {
-      return; // no storage: the ⓘ button still shows the rules
-    }
-    if (mounted) await showTourRules(context);
+    if (await AppSettings.firstTime(_rulesSeenKey) && mounted) await showTourRules(context);
   }
 
   Future<void> _load() async {
@@ -909,18 +902,7 @@ class TourRulesSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal, side = PageSide.daily(p), k = largeText(context);
-    Widget line(String name, List<Widget> cells, {Color? color, double height = 38}) => Container(
-          height: height * k,
-          color: color,
-          child: Row(children: [
-            const SizedBox(width: 12),
-            SizedBox(width: 84, child: tvFit(Text(name, style: tvText(14, p.text, w5, 1.2)))),
-            for (final c in cells) Expanded(child: Center(child: c)),
-            const SizedBox(width: 4),
-          ]),
-        );
-    Widget money(double v) => tvFit(Text('₹${fmtCr(v)} Cr', style: tvText(15, p.text, w7, 1.2)), Alignment.center);
+    final p = context.pal, side = PageSide.daily(p);
     final marks = [
       const _TryDots(1, 3, size: 8),
       Text('−₹2', style: tvText(15, p.muted, w7, 1.2)),
@@ -933,37 +915,12 @@ class TourRulesSheet extends StatelessWidget {
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          line('Challenge', [for (var i = 1; i <= 3; i++) Text('$i', style: tvText(14, p.text, w7, 1.2))],
-              color: side.fill, height: 32),
-          line('Your purse', [for (final v in tourPurses) money(v)]),
+          RuleLine('Challenge', const ['1', '2', '3'], head: side.fill),
+          RuleLine('Your purse', [for (final v in tourPurses) '₹${fmtCr(v)} Cr']),
           Container(height: 1, color: p.line),
-          line('Their XI', [for (final v in tourSystemPurses) money(v)]),
+          RuleLine('Their XI', [for (final v in tourSystemPurses) '₹${fmtCr(v)} Cr']),
           for (final (i, (title, more)) in rows.indexed)
-            Container(
-              height: 54 * k,
-              foregroundDecoration: BoxDecoration(border: Border(top: BorderSide(color: p.line))),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ExcludeSemantics(
-                    child: Container(
-                        width: 54, alignment: Alignment.center, child: tvFit(marks[i], Alignment.center)),
-                  ),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        tvFit(tvLabel(title, tvTitle(17, p.text, 20))),
-                        const SizedBox(height: 1),
-                        tvFit(Text(more, style: tvText(13, p.muted, w5, 1.2))),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                ],
-              ),
-            ),
+            RuleRow(marks[i], title, more),
         ],
       ),
     );

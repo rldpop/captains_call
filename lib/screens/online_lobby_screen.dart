@@ -10,6 +10,7 @@ import '../club.dart';
 import '../controller.dart';
 import '../player_plate.dart' show tvCard;
 import '../services/backend.dart';
+import '../settings.dart';
 import '../setup_widgets.dart';
 import '../stadiums.dart';
 import '../theme.dart';
@@ -18,6 +19,44 @@ import '../tv_style.dart';
 import '../widgets.dart';
 import 'team_name.dart';
 import '../ball_loader.dart';
+
+/// Remembers that the rules sheet has been shown, so it opens by itself only on the first visit.
+const onlineRulesSeenKey = 'online_rules_seen';
+
+/// How Play Online works, in one card. Opens by itself on the first visit; the ⓘ button reopens it.
+Future<void> showOnlineRules(BuildContext context) => showSetupSheet<void>(context,
+    title: 'How it works', color: PageSide.online(context.pal).solid, builder: (_) => tvCapText(const OnlineRulesSheet()));
+
+/// The rules of online play: what a match pays as a table, and the rest as short rows.
+class OnlineRulesSheet extends StatelessWidget {
+  const OnlineRulesSheet({super.key});
+
+  static const rows = [
+    (Icons.public, 'Only random 20-over matches pay', 'Tap Find opponent with 20 overs picked'),
+    (Icons.swap_horiz_rounded, 'Build a stronger squad', 'Spend what you win in the Transfer Market'),
+    (Icons.money_off_rounded, 'No reward v a friend or the System', 'Play them for fun or practice'),
+    (Icons.shield_rounded, 'You play with your own club', '$squadMin players, free when you sign in'),
+    (Icons.visibility_off_rounded, 'Plans are secret', 'Theirs shows only once you pick yours'),
+    (Icons.timer_outlined, '30 seconds for each call', 'Out of time? It is made for you'),
+    (Icons.wifi_rounded, 'Stay to the end', 'Leaving or a minute offline earns nothing'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal, side = PageSide.online(p);
+    return tvCard(
+      p,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          RuleLine('You earn', const ['Win', 'Loss', 'Tie'], head: side.fill),
+          RuleLine('$rewardOvers overs', [fmtMoney(winReward), fmtMoney(lossReward), fmtMoney(lossReward)]),
+          for (final (icon, title, more) in rows) RuleRow(Icon(icon, size: 21, color: p.muted), title, more),
+        ],
+      ),
+    );
+  }
+}
 
 /// Play Online, after the home page: everything that needs the Google account. After sign-in: the club (team
 /// name, squad, purse and the Transfer Market) on one row, the match settings (overs, stadium) on another, and a
@@ -66,7 +105,12 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
     _name.addListener(_nameChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _signedIn) _loadAccount();
+      _rulesOnFirstVisit();
     });
+  }
+
+  Future<void> _rulesOnFirstVisit() async {
+    if (await AppSettings.firstTime(onlineRulesSeenKey) && mounted) await showOnlineRules(context);
   }
 
   void _nameChanged() {
@@ -382,7 +426,13 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       SetupBar('Play Online',
-                          end: _signedIn && _today != null ? '$_today of $most played today' : '', color: side.solid),
+                          end: _signedIn && _today != null ? '$_today of $most played today' : '',
+                          color: side.solid,
+                          action: (
+                            tip: 'How it works',
+                            icon: Icons.info_outline_rounded,
+                            onTap: () => showOnlineRules(context),
+                          )),
                       if (_signedIn)
                         _ClubRow(g, _name,
                             onName: _searching ? null : _editName, onMarket: _searching ? null : _openTransfers),

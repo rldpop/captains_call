@@ -27,6 +27,7 @@ const batPlans = {
   'rotate': 'Rotate strike',
   'defensive': 'Defensive',
   'shield': 'Shield tail (keep strike)',
+  'go': 'Go for it',
 };
 const bowlPlans = {
   'attacking': 'Attack for wickets',
@@ -99,7 +100,7 @@ class GameController extends ChangeNotifier {
   World get world => isOnline ? onlineWorld : (tourMode ? tourWorld : (clubMode ? clubWorld : eraWorlds[eraIdx]));
 
   /// The player's record with his batting hand and bowling style: from this match's data, or from the
-  /// 2023–26 file, the only one that has them.
+  /// 2023–26 file (the online and club data has neither).
   Player? _styled(String n) {
     final pl = world.pmap[n];
     return pl != null && pl.battingStyle.isNotEmpty ? pl : eraWorlds[defaultEra].pmap[n] ?? pl;
@@ -207,9 +208,9 @@ class GameController extends ChangeNotifier {
   /// The asking-rate marks already shown, by innings (1 or 2).
   final Map<int, Set<int>> _ratesShown = {};
 
-  /// Call for every ball once its runs are on the score, with the balls of its over so far and its bowler. A wicket's
-  /// news shows with it; any other ball's own words show first, for one ball gap, then the news takes their place,
-  /// and the over waits for it ([pauseAfter]).
+  /// Call for every ball once its runs are on the score, with the balls of its over so far and its bowler. Its news
+  /// shows with it and the over waits for it ([pauseAfter]); a milestone's sound comes a ball gap later, after that of
+  /// the shot.
   void _checkNews(BallEvent e, List<BallEvent> over, String bowler) {
     if (autoOn || _skip) return;
     final m = match;
@@ -220,16 +221,13 @@ class GameController extends ChangeNotifier {
     if (n == null) return;
     if (n.rate > 0) shown.addAll([for (final r in rateMarks) if (r <= n.rate) r]);
     _newsT?.cancel();
-    if (e.wicket) {
-      news = n; // it changes only the words under the dismissal, and the wicket has its own pause
-      return;
-    }
+    news = n;
+    if (e.wicket) return; // it has its own pause
     _holdMs = n.mark > 0 ? newsMs : commentMs;
+    if (n.mark == 0) return;
     _newsT = Timer(Duration(milliseconds: ballMs), () {
-      news = n;
-      if (n.mark > 0) Sounds.instance.play(n.mark >= 100 ? Sfx.century : Sfx.fifty);
+      Sounds.instance.play(n.mark >= 100 ? Sfx.century : Sfx.fifty);
       if (AppSettings.instance.vibrate) HapticFeedback.lightImpact();
-      notifyListeners();
     });
   }
 
@@ -322,6 +320,14 @@ class GameController extends ChangeNotifier {
   Completer<String>? _replanC;
   String selBatPlan = 'balanced', selBowlPlan = 'attacking';
 
+  /// Go for it: who was told to, and the over it is for. It lasts until he is out or the over ends ([goer]); then
+  /// [selBatPlan], the plan picked before it, is back.
+  String? _goer;
+  int _goOver = -1;
+
+  /// The popup that asks who goes for it is open.
+  bool goAsking = false;
+
   /// The balls bowled so far in the over in play, or those of the last over; none before an innings' first ball.
   List<BallEvent> shownBalls = [];
 
@@ -366,8 +372,9 @@ class GameController extends ChangeNotifier {
     if (c != null && !c.isCompleted) c.complete();
   }
 
-  /// Not in autoplay, which is fast already, nor while a picker waits for an answer.
-  bool get canSkip => overInPlay && !autoOn && !_skip && batterOpts == null && replanBatter == null;
+  /// Not online, where both phones watch the over (taken out 2026-12-22), nor in autoplay, which is fast already, nor
+  /// while a picker waits for an answer.
+  bool get canSkip => !isOnline && overInPlay && !autoOn && !_skip && batterOpts == null && replanBatter == null;
 
   /// Shows the rest of the over at once. A wicket that needs your next batter or a new plan still stops it, and
   /// the balls after that come at the usual speed.
@@ -958,6 +965,7 @@ class GameController extends ChangeNotifier {
     hideTaken = false;
     showXI = true;
     gameMsg = '';
+    setGoer(null);
     selBatPlan = 'balanced';
     selBowlPlan = 'attacking';
     selBowler = null;
@@ -1098,6 +1106,7 @@ class GameController extends ChangeNotifier {
       _turnKey = '';
       batterOpts = null;
       replanBatter = null;
+      goAsking = false;
       openersOpen = false;
     }
     final gm = _mp(d['game']);
@@ -1344,7 +1353,7 @@ class GameController extends ChangeNotifier {
           _callTimeout(_oppKey); // no eligible bowler on our side: let the server choose
           return;
         }
-        _flash(userBowling ? '⏱ Time up — $selBowler bowls ($selBowlPlan).' : '⏱ Time up — batting $selBatPlan.',
+        _flash(userBowling ? '⏱ Time up — $selBowler bowls ($selBowlPlan).' : '⏱ Time up — batting: ${batPlans[batPlanNow]}.',
             'info', 2200);
         playOver();
     }
@@ -1365,7 +1374,10 @@ class GameController extends ChangeNotifier {
     if (t['side'] == mySide) {
       // keep the plan shown in line with what the server used
       if (type == 'bowler') selBowlPlan = 'attacking';
-      if (type == 'plan') selBatPlan = 'balanced';
+      if (type == 'plan') {
+        setGoer(null);
+        selBatPlan = 'balanced';
+      }
     }
     final what = switch (type) {
       'lineup' => 'XI was picked automatically',
@@ -1643,7 +1655,8 @@ class GameController extends ChangeNotifier {
           (x['bowler'] ?? '').toString(),
           (x['batPlan'] ?? '').toString(),
           (x['bowlPlan'] ?? '').toString(),
-          (x['events'] as List? ?? []).map(_ev).toList()));
+          (x['events'] as List? ?? []).map(_ev).toList(),
+          goer: x['goer']?.toString()));
     }
     s.fow.addAll(_strs(m['fow']));
     return s;
@@ -2204,6 +2217,7 @@ class GameController extends ChangeNotifier {
     tossNote = _tossText(tossWinner, choice, aiName);
     shownBalls = [];
     gameMsg = '';
+    setGoer(null);
     selBatPlan = 'balanced';
     selBowlPlan = 'attacking';
     selBowler = null;
@@ -2355,11 +2369,60 @@ class GameController extends ChangeNotifier {
 
   /// The batting plan the over is played with: a Shield tail left selected from an earlier over plays
   /// as Balanced once the card is hidden.
-  String get batPlanNow => selBatPlan == 'shield' && !shieldUseful ? 'balanced' : selBatPlan;
+  String get batPlanNow => goer != null ? 'go' : selBatPlan == 'shield' && !shieldUseful ? 'balanced' : selBatPlan;
 
   void setBatPlan(String v) {
+    setGoer(null);
     selBatPlan = v;
     _n();
+  }
+
+  int _overNow(MatchState m) => m.innings * 100 + m.inn.legal ~/ 6;
+
+  /// The two at the crease who are not out, who may go for it. After a wicket, before the next batter is in, just one.
+  List<String> get atTheCrease {
+    final s = match?.inn;
+    if (s == null) return const [];
+    return [for (final n in [s.striker, s.non]) if (!(s.batStats[n]?.out ?? false)) n];
+  }
+
+  /// Who goes for it in this over, or null when no one was told to.
+  String? get goer {
+    final m = match;
+    return m != null && _goer != null && _goOver == _overNow(m) && atTheCrease.contains(_goer) ? _goer : null;
+  }
+
+  /// Whether the Go for it card shows in place of Shield tail's. After a wicket ([afterWicket]) that goes by the next in
+  /// the order, as the new batter isn't chosen yet.
+  bool goOffered({bool afterWicket = false}) {
+    if (!afterWicket) return !shieldUseful;
+    final next = batterOpts?.firstOrNull, left = atTheCrease.firstOrNull;
+    return goer != null || next == null || left == null || world.isTail(left) == world.isTail(next);
+  }
+
+  /// Opens or closes the popup that asks who goes for it.
+  void askGo(bool open) {
+    goAsking = open && atTheCrease.isNotEmpty;
+    _n();
+  }
+
+  void setGoer(String? n) {
+    goAsking = false;
+    _goer = n;
+    final m = match;
+    if (n != null && m != null) _goOver = _overNow(m);
+  }
+
+  void confirmGo(String n) {
+    setGoer(n);
+    _n();
+  }
+
+  /// His chances each ball if [n] goes for it, against the bowler as far as he is known.
+  ({double boundary, double out}) goOdds(String n) {
+    final m = match!;
+    return world.goForItOdds(
+        fx: m.fx, pitch: m.pitch, batterBalls: m.inn.batStats[n]?.balls ?? 0, batter: n, bowler: bowlerNow, phase: curPhase);
   }
 
   void setBowlPlan(String v) {
@@ -2409,6 +2472,7 @@ class GameController extends ChangeNotifier {
   // ===================== playing an over =====================
   Future<void> playOver() async {
     final m = match;
+    goAsking = false;
     if (isOnline) {
       if (m == null || m.done || busy) return;
       if (userBowling) {
@@ -2419,7 +2483,7 @@ class GameController extends ChangeNotifier {
         }
         await _answer(() => Backend.ccOver(matchId!, selBowlPlan, bowler: selBowler));
       } else {
-        await _answer(() => Backend.ccOver(matchId!, batPlanNow));
+        await _answer(() => Backend.ccOver(matchId!, batPlanNow, goer: goer));
       }
       return;
     }
@@ -2440,10 +2504,10 @@ class GameController extends ChangeNotifier {
       bowler = oppBowler ?? c.bowler; // the bowler it named after the last over
       bowlPlan = c.plan;
     }
-    await _startOver(bowler, batPlan, bowlPlan);
+    await _startOver(bowler, batPlan, bowlPlan, goer: userBowling ? null : goer);
   }
 
-  Future<void> _startOver(String? bowler, String batPlan, String bowlPlan) async {
+  Future<void> _startOver(String? bowler, String batPlan, String bowlPlan, {String? goer}) async {
     final m = match!;
     final s = m.inn;
     if (bowler == null || !eligible.contains(bowler)) {
@@ -2459,6 +2523,7 @@ class GameController extends ChangeNotifier {
       runsBefore: s.runs,
       wkBefore: s.wickets,
       overIdx: s.legal ~/ 6,
+      goer: goer,
     );
     m.pending = ctx;
     oppPlan = userBowling ? batPlan : bowlPlan;
@@ -2499,7 +2564,7 @@ class GameController extends ChangeNotifier {
         batterBalls: bx.balls,
         batter: batter,
         bowler: ctx.bowler,
-        batPlan: ctx.batPlan,
+        batPlan: ctx.planFor(batter),
         bowlPlan: ctx.bowlPlan,
         phase: ctx.phase,
         ballNo: ctx.legalThis + 1,
@@ -2628,11 +2693,13 @@ class GameController extends ChangeNotifier {
 
   /// Sends in the next batter, with the batting approach now selected when the picker offered one.
   void chooseBatter(String name) {
+    goAsking = false;
     if (isOnline) {
       final opts = batterOpts;
       batterOpts = null;
-      final plan = planAfterWicket ? selBatPlan : null;
-      _answer(() => Backend.ccBatter(matchId!, name, plan: plan), reopen: () => batterOpts = opts);
+      final who = planAfterWicket ? goer : null;
+      final plan = who != null ? 'go' : (planAfterWicket ? selBatPlan : null);
+      _answer(() => Backend.ccBatter(matchId!, name, plan: plan, goer: who), reopen: () => batterOpts = opts);
       return;
     }
     final c = _batterC;
@@ -2662,7 +2729,7 @@ class GameController extends ChangeNotifier {
       return;
     }
     if (!userBowling) {
-      ctx.changePlan(bat: selBatPlan, bowl: aiChoice(true).plan);
+      ctx.changePlan(bat: goer != null ? 'go' : selBatPlan, bowl: aiChoice(true).plan, goer: goer);
       return;
     }
     ctx.changePlan(bat: aiChoice(false).plan);
@@ -2734,7 +2801,7 @@ class GameController extends ChangeNotifier {
     final runs = s.runs - ctx.runsBefore, wk = s.wickets - ctx.wkBefore;
     // plans changed after a wicket read "aggressive → defensive"
     final batPlan = ctx.batPlans.join(' → '), bowlPlan = ctx.bowlPlans.join(' → ');
-    s.overHistory.add(OverRecord(overNo, runs, wk, ctx.bowler, batPlan, bowlPlan, ctx.events.toList()));
+    s.overHistory.add(OverRecord(overNo, runs, wk, ctx.bowler, batPlan, bowlPlan, ctx.events.toList(), goer: ctx.goer));
     shownBalls = ctx.events.toList();
     s.freeHit = false;
     m.pending = null;
@@ -2809,6 +2876,7 @@ class GameController extends ChangeNotifier {
     final m = match;
     if (m == null || m.done || m.pending != null || _autoRunning) return;
     autoOn = true;
+    setGoer(null);
     _autoRunning = true;
     final inn = m.inn;
     final gen = _gen;

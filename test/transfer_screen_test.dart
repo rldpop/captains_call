@@ -23,17 +23,7 @@ void main() {
       ..clubApi = server;
     // The balance in the header (a player in the list may cost the same amount).
     Finder balance(String v) => find.descendant(
-        of: find.ancestor(of: find.text('to spend'), matching: find.byType(Column)).first, matching: find.text(v));
-    // A count on the header's tabs, and what is left today under Buy, Sell and Swap.
-    Finder left(int n, String what) => find.descendant(
-        of: find
-            .ancestor(
-                of: find.descendant(
-                    of: find.ancestor(of: find.text('Left today'), matching: find.byType(Column)).first,
-                    matching: find.text(what)),
-                matching: find.byType(Column))
-            .first,
-        matching: find.text('$n'));
+        of: find.ancestor(of: find.text('to spend'), matching: find.byType(Row)).first, matching: find.text(v));
     Future<void> search(String name) async {
       if (find.byType(TextField).evaluate().isEmpty) {
         await tester.tap(find.byTooltip('Search players'));
@@ -55,9 +45,9 @@ void main() {
     await tester.tap(said('Sign in with Google'));
     await tester.pumpAndSettle();
     expect(server.calls, ['clubGet', 'tourGet'], reason: 'the club, then today\'s tournament for the home page');
-    expect(find.text('$squadMin/$squadMax'), findsOneWidget);
+    expect(find.text('$squadMin of $squadMax players'), findsOneWidget);
     expect(balance('₹0'), findsOneWidget); // balance starts at zero
-    expect(find.text('Worth ${fmtMoney(g.clubRules.squadValue(g.club))}'), findsOneWidget);
+    expect(find.text('worth ${fmtMoney(g.clubRules.squadValue(g.club))}'), findsOneWidget);
     // The allotted squad is listed with its prices: one ₹9.5-11 Cr player, the rest ₹9 Cr or less.
     final allotted = g.club.squad.toList();
     expect(allotted.where((n) => priceTier(clubWorld.priceOf(n)) == 'top').length, 1);
@@ -78,7 +68,7 @@ void main() {
       await g.loadClub();
       await tester.pumpAndSettle();
       expect(g.club.squad, allotted);
-      expect(find.text('$squadMin/$squadMax'), findsOneWidget);
+      expect(find.text('$squadMin of $squadMax players'), findsOneWidget);
     }
     g.setEra(0); // the oldest era: most of the squad's players are not in its data
     await tester.pumpAndSettle();
@@ -94,6 +84,14 @@ void main() {
       expect(find.byType(Dialog), findsNothing);
     }
 
+    // A button takes taps up to the top of its card, so also on the price over it.
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text('Squad minimum is $squadMin'), findsNothing);
+    await tester.tapAt(tester.getCenter(find.text('Min $squadMin').first) - const Offset(0, 28));
+    await tester.pump();
+    expect(find.text('Squad minimum is $squadMin'), findsOneWidget);
+
     // Exchange the first player for the first offered target.
     await tester.tap(find.byIcon(Icons.swap_horiz_rounded).first);
     await tester.pumpAndSettle();
@@ -103,7 +101,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('Swap')));
     await tester.pumpAndSettle();
-    expect(left(maxExchangesPerDay - 1, 'Swap'), findsOneWidget);
+    expect(find.text('$maxSellsPerDay sells · ${maxExchangesPerDay - 1} swaps left'), findsOneWidget);
     expect(server.calls.last, 'clubExchange');
     expect(server.exchanges, 1);
     expect(g.club.squad, isNot(equals(before)));
@@ -132,7 +130,7 @@ void main() {
           ..sort((a, b) => clubWorld.priceOf(a).compareTo(clubWorld.priceOf(b))))
         .first;
     await search(target);
-    await tester.tap(find.text('+ Buy'));
+    await tester.tap(find.descendant(of: find.byType(TabBarView), matching: find.text('Buy')));
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('Buy'))); // confirm dialog
     await tester.pumpAndSettle();
@@ -145,7 +143,7 @@ void main() {
     await tester.tap(said('My squad'));
     await tester.pumpAndSettle();
     await search(bought);
-    expect(find.text('${squadMin + 1}/$squadMax'), findsOneWidget);
+    expect(find.text('${squadMin + 1} of $squadMax players'), findsOneWidget);
     await tester.tap(find.descendant(of: find.byType(TabBarView), matching: find.text('Sell')));
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('Sell')));
@@ -153,8 +151,8 @@ void main() {
     expect(server.calls.last, 'clubSell');
     expect(g.club.owns(bought), isFalse);
     expect(server.balanceL, 1000);
-    expect(left(maxBuysPerDay - 1, 'Buy'), findsOneWidget);
-    expect(left(maxSellsPerDay - 1, 'Sell'), findsOneWidget);
+    expect(find.text('${maxBuysPerDay - 1} buys left today'), findsOneWidget);
+    expect(find.text('${maxSellsPerDay - 1} sells · ${maxExchangesPerDay - 1} swaps left'), findsOneWidget);
 
     // A server refusal is shown, and nothing changes locally.
     server.sells = maxSellsPerDay;
@@ -182,8 +180,8 @@ void main() {
         child: MaterialApp(theme: buildTheme(dark), home: const TransferScreen()),
       ));
       await tester.pumpAndSettle();
-      expect(said('$squadMin players'), findsOneWidget);
-      await tester.tap(find.text('WK').last); // the filter; the first is the squad's count
+      expect(find.text('Search'), findsOneWidget);
+      await tester.tap(find.text('WK'));
       await tester.pumpAndSettle();
       expect(said('1 of $squadMin players'), findsOneWidget);
       await tester.tap(find.text('FIN'));
@@ -192,7 +190,7 @@ void main() {
       if (!clubWorld.phaseMatches(keeper, 'finisher')) {
         await tester.tap(find.text('Show all players'));
         await tester.pumpAndSettle();
-        expect(said('$squadMin players'), findsOneWidget);
+        expect(find.text('Search'), findsOneWidget);
       }
       await tester.tap(said('Buy players'));
       await tester.pumpAndSettle();

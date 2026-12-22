@@ -5,7 +5,8 @@ import 'theme.dart';
 /// Every yes/no and OK popup in the app: a coloured title band with an icon over the message and the
 /// buttons. The band is the app bars' green with a gold line, or red when the action is a risky one.
 
-const _riskBand = Color(0xFFA3182E);
+/// The band of a risky action, also on the match's Go for it popup.
+const riskBand = Color(0xFFA3182E);
 
 /// Asks a question with [cancel] and [confirm] buttons. True only when [confirm] is tapped; back,
 /// tapping outside or [cancel] give false. [destructive] turns the band and the confirm button red.
@@ -77,7 +78,7 @@ class _BandDialog extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
               decoration: BoxDecoration(
-                color: destructive ? _riskBand : groundGreen,
+                color: destructive ? riskBand : groundGreen,
                 border: destructive ? null : const Border(bottom: BorderSide(color: bandGold, width: 3)),
               ),
               child: Row(children: [

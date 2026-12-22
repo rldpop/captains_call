@@ -7,8 +7,11 @@ import 'ads.dart';
 import 'club.dart';
 import 'controller.dart';
 import 'engine.dart';
+import 'filter_icons.dart';
+import 'flags.dart';
 import 'player_plate.dart';
 import 'squad_screen.dart' show CountrySheet;
+import 'stat_table.dart' show ShortNames;
 import 'theme.dart';
 import 'tv_style.dart';
 import 'widgets.dart';
@@ -140,13 +143,13 @@ class _TransferScreenState extends State<TransferScreen> with SingleTickerProvid
         child: Narrow(
           child: Column(
             children: [
-              _Header(g, tab: tab, market: source[1].length, onTab: _tabs.animateTo),
+              _Header(g, tab: tab, onTab: _tabs.animateTo),
               _FilterBar(
                 filter: _filter,
                 world: w,
                 source: source[tab],
-                shown: shown[tab].length,
-                hint: tab == 0 ? 'Worth ${fmtMoney(g.clubRules.squadValue(club))}' : 'Tap for stats',
+                names: shown[tab],
+                end: tab == 0 ? _squadW : _buyW,
                 cheap: _cheap[tab],
                 onSort: () => setState(() => _cheap[tab] = !_cheap[tab]),
                 onChanged: () => setState(() {}),
@@ -171,7 +174,7 @@ class _TransferScreenState extends State<TransferScreen> with SingleTickerProvid
     if (names.isEmpty) {
       return _Empty(empty, onClear: _filter.active ? () => setState(_filter.clear) : null);
     }
-    final rules = g.clubRules, wallet = g.todayWallet;
+    final rules = g.clubRules, wallet = g.todayWallet, short = ShortNames(g.clubWorld.players.map((x) => x.name));
     // a blocked deal says why, and nothing can be traded while the last deal is being saved
     VoidCallback? deal(String blocker, VoidCallback go) =>
         g.clubBusy ? null : (blocker.isEmpty ? go : () => _toast(blocker, true));
@@ -181,36 +184,30 @@ class _TransferScreenState extends State<TransferScreen> with SingleTickerProvid
       itemBuilder: (_, i) {
         final n = names[i], price = rules.price(n);
         if (!owned) {
-          final no = rules.buyBlocker(wallet, g.club, n);
-          final dear = no.startsWith('Need');
-          return _Plate(g, n, dim: no.isNotEmpty, deals: [
+          final no = rules.buyBlocker(wallet, g.club, n), dear = no.startsWith('Need');
+          return _PlayerCard(g, n, shown: short.of(n), dim: no.isNotEmpty, width: _buyW, deals: [
             _Deal(
               says: no.isEmpty ? 'Buy $n for ${fmtMoney(price)}' : 'Buy $n: $no',
-              price: price,
-              label: dear ? '${fmtMoney(price - wallet.balance)} short' : (no.isEmpty ? '+ Buy' : _short(no)),
+              label: dear ? '${fmtMoney(price - wallet.balance)} short' : (no.isEmpty ? 'Buy' : _short(no)),
               open: no.isEmpty,
-              dear: dear,
-              width: 76,
+              solid: true,
               onTap: deal(no, () => _buy(g, n)),
             ),
           ]);
         }
         final noSwap = rules.exchangeOutBlocker(wallet, g.club, n), noSell = rules.sellBlocker(wallet, g.club, n);
-        return _Plate(g, n, deals: [
+        return _PlayerCard(g, n, shown: short.of(n), width: _squadW, deals: [
           _Deal(
             says: noSwap.isEmpty ? 'Swap $n' : 'Swap $n: $noSwap',
-            label: 'Swap',
+            label: noSwap.isEmpty ? 'Swap' : _short(noSwap),
+            icon: Icons.swap_horiz_rounded,
             open: noSwap.isEmpty,
-            quiet: true,
-            width: 44,
             onTap: deal(noSwap, () => _swap(g, n)),
           ),
           _Deal(
             says: noSell.isEmpty ? 'Sell $n for ${fmtMoney(price)}' : 'Sell $n: $noSell',
-            price: price,
             label: noSell.isEmpty ? 'Sell' : _short(noSell),
             open: noSell.isEmpty,
-            width: 66,
             onTap: deal(noSell, () => _sell(g, n)),
           ),
         ]);
@@ -219,11 +216,17 @@ class _TransferScreenState extends State<TransferScreen> with SingleTickerProvid
   }
 }
 
-/// Why a deal is blocked, in the few words that fit its block; a tap on it gives the reason in full.
+/// How wide the end of a card is, with the price over its buttons: two in your squad, one on the market.
+const double _squadW = 100, _buyW = 82;
+
+/// How wide each figure is, under its heading.
+double _figureW(BuildContext context) => MediaQuery.sizeOf(context).width < 350 ? 34 : 38;
+
+/// Why a deal is blocked, in the few words that fit under the price; a tap on it gives the reason in full.
 String _short(String blocker) => switch (blocker.split(' ').first) {
-      'Keeper' => 'Keep $minKeepers WK',
-      'Bowler' => 'Keep $minBowlers BWL',
-      'Batter' => 'Keep $minBatters BAT',
+      'Keeper' => 'Keep $minKeepers',
+      'Bowler' => 'Keep $minBowlers',
+      'Batter' => 'Keep $minBatters',
       'Daily' => 'None left',
       _ => blocker.startsWith('Squad full') ? 'Squad full' : (blocker.startsWith('Squad') ? 'Min $squadMin' : blocker),
     };
@@ -271,19 +274,19 @@ class _TitleBar extends StatelessWidget {
   }
 }
 
-/// The balance as a score, the players the squad must keep in columns, and the transfers left today in a tinted block;
-/// then the two lists.
+/// The balance in plain text like the match score, with the squad's size and worth; the players it must keep, a thin bar
+/// each; then the two lists, each with the deals left today under its name (design A, picked 2026-12-22).
 class _Header extends StatelessWidget {
   final GameController g;
-  final int tab, market;
+  final int tab;
   final ValueChanged<int> onTab;
-  const _Header(this.g, {required this.tab, required this.market, required this.onTab});
+  const _Header(this.g, {required this.tab, required this.onTab});
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal, k = largeText(context);
+    final p = context.pal, small = tvText(13, p.muted, w5, 1.2);
     final c = g.clubRules.counts(g.club.squad), w = g.todayWallet;
-    final narrow = MediaQuery.sizeOf(context).width < 350;
+    String left(int n, String what) => '$n $what${n == 1 ? '' : 's'}';
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
       child: tvCard(
@@ -298,74 +301,56 @@ class _Header extends StatelessWidget {
                       Text('Online win +${fmtMoney(winReward)}', style: tvText(13, Colors.white, w5, 1.2)),
                       Alignment.centerRight),
             ),
-            SizedBox(
-              height: 70 * k,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
+              child: Column(
                 children: [
-                  Container(
-                    width: narrow ? 90 : 100,
-                    color: p.batSolid,
-                    padding: const EdgeInsets.only(left: 12, right: 6, bottom: 4),
-                    child: MergeSemantics(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          tvFit(tvMoney(w.balance < .005 ? '₹0' : fmtMoney(w.balance), Colors.white, 35)),
-                          const SizedBox(height: 2),
-                          tvFit(Text('to spend', style: tvText(13, Colors.white, w5, 1.2))),
-                        ],
+                  Row(
+                    children: [
+                      Expanded(
+                        child: MergeSemantics(
+                          child: tvFit(Row(
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Text(w.balance < .005 ? '₹0' : fmtMoney(w.balance), style: tvScore(36, p.text, 38)),
+                              const SizedBox(width: 8),
+                              Text('to spend', style: small),
+                            ],
+                          )),
+                        ),
                       ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: Row(children: [
-                        _Keep('BAT', 'Batters', c.batters, minBatters),
-                        _Keep('BWL', 'Bowlers', c.bowlers, minBowlers),
-                        _Keep('WK', 'Keepers', c.keepers, minKeepers),
-                      ]),
-                    ),
-                  ),
-                  Container(
-                    width: 104,
-                    color: p.batFill,
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: MergeSemantics(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          tvFit(Text('Left today', style: tvText(12, p.text, w5, 1.2)), Alignment.center),
-                          const SizedBox(height: 3),
-                          Row(children: [
-                            for (final (left, label) in [
-                              (maxBuysPerDay - w.buys, 'Buy'),
-                              (maxSellsPerDay - w.sells, 'Sell'),
-                              (maxExchangesPerDay - w.exchanges, 'Swap'),
-                            ])
-                              Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                                  child: Column(children: [
-                                    tvFit(Text('$left', style: tvFigure(22, p.text, 23)), Alignment.center),
-                                    tvFit(Text(label, style: tvText(12, p.text, w5, 1.15)), Alignment.center),
-                                  ]),
-                                ),
-                              ),
-                          ]),
-                        ],
+                      const SizedBox(width: 8),
+                      MergeSemantics(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text('${g.club.squad.length} of $squadMax players', style: tvText(14.5, p.text, w7, 1.2)),
+                            const SizedBox(height: 2),
+                            Text('worth ${fmtMoney(g.clubRules.squadValue(g.club))}', style: small),
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
+                  ),
+                  const SizedBox(height: 9),
+                  Row(
+                    children: [
+                      _Keep('Batters', c.batters, minBatters),
+                      const SizedBox(width: 6),
+                      _Keep('Bowlers', c.bowlers, minBowlers),
+                      const SizedBox(width: 6),
+                      _Keep('Keepers', c.keepers, minKeepers),
+                    ],
                   ),
                 ],
               ),
             ),
+            Container(height: 1, color: p.line),
             Row(children: [
-              _tab(p, k, 0, 'My squad', '${g.club.squad.length}/$squadMax'),
-              Container(width: 1, height: 42 * k, color: p.line),
-              _tab(p, k, 1, 'Buy players', '$market'),
+              _tab(context, 0, 'My squad',
+                  '${left(maxSellsPerDay - w.sells, 'sell')} · ${left(maxExchangesPerDay - w.exchanges, 'swap')} left'),
+              _tab(context, 1, 'Buy players', '${left(maxBuysPerDay - w.buys, 'buy')} left today'),
             ]),
           ],
         ),
@@ -373,33 +358,42 @@ class _Header extends StatelessWidget {
     );
   }
 
-  Widget _tab(Pal p, double k, int i, String label, String count) {
-    final on = tab == i, ink = on ? p.text : p.muted;
+  Widget _tab(BuildContext context, int i, String label, String left) {
+    final p = context.pal, on = tab == i;
     return Expanded(
       child: Semantics(
         button: true,
         selected: on,
-        label: '$label, $count',
+        label: '$label, $left',
         excludeSemantics: true,
         onTap: () => onTab(i),
         child: InkWell(
           onTap: () => onTab(i),
-          child: Ink(
-            height: 42 * k,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            decoration: BoxDecoration(
-              color: on ? p.batFill : p.panel,
-              border: Border(
-                  top: BorderSide(color: p.line),
-                  bottom: BorderSide(color: on ? p.batEdge : Colors.transparent, width: 3)),
+          child: SizedBox(
+            height: 50 * largeText(context),
+            child: Column(
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        tvFit(tvLabel(label, tvTitle(17, on ? p.text : p.muted, 20)), Alignment.center),
+                        const SizedBox(height: 1),
+                        tvFit(Text(left, style: tvText(12, p.muted, w5, 1.2)), Alignment.center),
+                      ],
+                    ),
+                  ),
+                ),
+                Container(
+                  height: 3,
+                  margin: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                      color: on ? p.batEdge : Colors.transparent, borderRadius: const BorderRadius.all(Radius.circular(2))),
+                ),
+              ],
             ),
-            child: tvFit(
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  tvLabel(label, tvTitle(17, ink, 20)),
-                  const SizedBox(width: 8),
-                  Text(count, style: tvText(14, ink)),
-                ]),
-                Alignment.center),
           ),
         ),
       ),
@@ -407,85 +401,165 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// How many of a kind the squad has, over the fewest it may keep.
+/// How many of a kind the squad has, and the fewest it may keep: a thin bar, full and green once there are enough.
 class _Keep extends StatelessWidget {
-  final String label, name;
+  final String label;
   final int have, need;
-  const _Keep(this.label, this.name, this.have, this.need);
+  const _Keep(this.label, this.have, this.need);
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal, ok = have >= need;
     return Expanded(
       child: Semantics(
-        label: '$name: $have, at least $need',
+        label: '$label: $have, at least $need',
         excludeSemantics: true,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 3),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              tvFit(Text(label, style: tvText(12, p.muted, w5, 1.15)), Alignment.center),
-              tvFit(
-                  Row(mainAxisSize: MainAxisSize.min, children: [
-                    Text('$have', style: tvText(18, ok ? p.text : p.orange, w7, 1.25)),
-                    if (ok) Icon(Icons.check_rounded, size: 14, color: p.green),
-                  ]),
-                  Alignment.center),
-              tvFit(Text('min $need', style: tvText(12, ok ? p.muted : p.orange, w5, 1.15)), Alignment.center),
-            ],
-          ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(2),
+              child: SizedBox(
+                height: 4,
+                child: ColoredBox(
+                  color: p.line,
+                  child: FractionallySizedBox(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: ok ? 1 : have / need,
+                    child: ColoredBox(color: ok ? p.batEdge : p.orange),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            tvFit(Text.rich(TextSpan(children: [
+              TextSpan(text: '$label ', style: tvText(12.5, p.muted, w5, 1.2)),
+              TextSpan(text: '$have', style: tvText(13.5, ok ? p.text : p.orange, w7, 1.2)),
+              TextSpan(text: '  min $need', style: tvText(11.5, ok ? p.muted : p.orange, w5, 1.2)),
+            ]))),
+          ],
         ),
       ),
     );
   }
 }
 
-/// A player's name plate. The [deals] at its end are buttons; a tap anywhere else opens his record.
-class _Plate extends StatelessWidget {
+/// A player's card, as on team selection: the role's icon, the name over the specialist phase, the figures, then the price
+/// over its [deals]. A tap anywhere but on those opens his record.
+class _PlayerCard extends StatelessWidget {
   final GameController g;
-  final String name;
+
+  /// [shown]: the name as it is written on the card.
+  final String name, shown;
   final List<_Deal> deals;
 
-  /// He can't come in: only what is on the plate dims, so the plate itself stays solid.
+  /// How wide the end with the price is.
+  final double width;
+
+  /// He can't come in: only what is on the card dims, so the card itself stays solid.
   final bool dim;
-  const _Plate(this.g, this.name, {required this.deals, this.dim = false});
+  const _PlayerCard(this.g, this.name,
+      {required this.shown, required this.deals, required this.width, this.dim = false});
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal, w = g.clubWorld, tight = deals.length > 1;
-    void stats() => showPlayerInfo(context, g, name, world: w);
+    final p = context.pal, w = g.clubWorld, k = largeText(context), narrow = MediaQuery.sizeOf(context).width < 350;
+    final c = countryByName(w.countryOf(name)), t = w.pmap[name]?.phaseTags.firstOrNull;
+    final rows = recordRows(w, name), both = rows.length > 1;
+    final line = Container(width: 1, color: p.line);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 7),
       child: SizedBox(
-        height: 64 * largeText(context),
+        height: 62 * k,
         child: tvCard(
           p,
           Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              RoleTile(g, name, width: tight ? 40 : 44, lit: !dim, world: w),
+              RoleTile(g, name, width: narrow ? 32 : 40, icon: 22, lit: !dim, world: w, plainOn: p.panel),
+              line,
               Expanded(
                 child: InkWell(
-                  excludeFromSemantics: true, // the tile says it
-                  onTap: stats,
+                  excludeFromSemantics: true, // the icon says it
+                  onTap: () => showPlayerInfo(context, g, name, world: w),
                   child: Padding(
-                    padding: const EdgeInsets.only(left: 9, right: 4),
+                    padding: EdgeInsets.only(left: narrow ? 6 : 9, right: 4),
                     child: Opacity(
                       opacity: dim ? .62 : 1,
                       child: Row(
                         children: [
-                          Expanded(child: NameLines(w, name, tag: true, stat: !tight || MediaQuery.sizeOf(context).width >= 350)),
-                          const SizedBox(width: 4),
-                          for (final (label, value) in playerRecord(w, name))
-                            SizedBox(width: tight ? 36 : 41, child: TvFigure(label, value)),
+                          Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                tvFit(Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(shown, semanticsLabel: name, style: tvTitle(20.5, p.text, 23)),
+                                    if (c != null) ...[const SizedBox(width: 7), CountryFlag(c, width: 18)],
+                                  ],
+                                )),
+                                const SizedBox(height: 3),
+                                tvFit(Text(t?.short ?? roleNames[roleKey(w, name)]!, style: tvText(12, p.muted, w5, 1.2))),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 3),
+                          Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              for (final (i, r) in rows.indexed) ...[
+                                if (i > 0) const SizedBox(height: 5),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (both)
+                                      CustomPaint(
+                                          size: const Size.square(12),
+                                          painter: FilterIcon(r.ball ? 'bowl' : 'bat',
+                                              roleInk(p, r.ball ? 'bowl' : 'bat', lit: !dim), p.panel)),
+                                    for (final v in [r.sr, r.other])
+                                      SizedBox(
+                                          width: _figureW(context),
+                                          child: tvFit(Text(v, style: tvText(both ? 14.5 : 15, p.text, w5, 1.2)),
+                                              Alignment.center)),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
                         ],
                       ),
                     ),
                   ),
                 ),
               ),
-              ...deals,
+              line,
+              SizedBox(
+                width: width - 1,
+                // each button takes taps from the top of the card to its foot, also on the price
+                child: Stack(
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [for (final d in deals) Expanded(flex: d.icon == null ? 5 : 4, child: d)],
+                    ),
+                    Positioned(
+                      left: 4,
+                      right: 4,
+                      top: 8 * k,
+                      height: 20 * k,
+                      child: IgnorePointer(
+                        child: tvFit(
+                            Text(fmtMoney(w.priceOf(name)), style: tvText(15.5, dim ? p.muted : p.text, w7, 1.2)),
+                            Alignment.center),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -494,31 +568,23 @@ class _Plate extends StatelessWidget {
   }
 }
 
-/// A button at the end of a plate, as high as the plate: the price, or the swap arrows, over what it does.
+/// A button at the end of a card, under the price. One that can't be used now is plain words that say why.
 class _Deal extends StatelessWidget {
   /// What a screen reader says.
   final String says, label;
 
-  /// Null for the swap.
-  final double? price;
+  /// In place of the [label] while the deal can be done.
+  final IconData? icon;
 
-  /// [open]: the deal can be done. [dear]: only the money is missing. [quiet]: a plain block, for the second choice.
-  final bool open, dear, quiet;
-  final double width;
+  /// [open]: the deal can be done. [solid]: filled, for a player who joins; an outline otherwise.
+  final bool open, solid;
   final VoidCallback? onTap;
   const _Deal(
-      {required this.says,
-      required this.label,
-      required this.open,
-      required this.width,
-      required this.onTap,
-      this.price,
-      this.dear = false,
-      this.quiet = false});
+      {required this.says, required this.label, required this.open, required this.onTap, this.icon, this.solid = false});
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal, ink = dear ? p.red : p.text;
+    final p = context.pal, k = largeText(context), ink = solid ? Colors.white : p.text;
     return Semantics(
       button: true,
       enabled: open && onTap != null,
@@ -527,27 +593,24 @@ class _Deal extends StatelessWidget {
       onTap: onTap,
       child: InkWell(
         onTap: onTap,
-        child: Ink(
-          width: width,
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          decoration: BoxDecoration(
-              color: open && !quiet ? p.batFill : p.panel2, border: Border(left: BorderSide(color: p.line))),
-          child: Opacity(
-            opacity: open ? 1 : .8,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                SizedBox(
-                  height: 26,
-                  child: tvFit(
-                      price == null
-                          ? Icon(Icons.swap_horiz_rounded, size: 25, color: ink)
-                          : tvMoney('₹${money(price!)} Cr', ink, width > 70 ? 25 : 22),
-                      Alignment.center),
-                ),
-                const SizedBox(height: 3),
-                tvFit(Text(label, style: tvText(12, ink, open ? w7 : w5, 1.15)), Alignment.center),
-              ],
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: Container(
+            height: 25 * k,
+            margin: EdgeInsets.fromLTRB(solid && open ? 10 : 3, 0, solid && open ? 10 : 3, 7 * k),
+            padding: EdgeInsets.symmetric(horizontal: open ? 4 : 0),
+            decoration: open
+                ? BoxDecoration(
+                    color: solid ? p.batSolid : null,
+                    borderRadius: BorderRadius.circular(7),
+                    border: solid ? null : Border.all(color: p.muted.withValues(alpha: .7), width: 1.2))
+                : null,
+            child: Center(
+              child: tvFit(
+                  open && icon != null
+                      ? Icon(icon, size: 19, color: ink)
+                      : Text(label, style: open ? tvText(13.5, ink, w7, 1.1) : tvText(12, p.muted, w5, 1.2)),
+                  Alignment.center),
             ),
           ),
         ),
@@ -580,7 +643,7 @@ class _SwapSheetState extends State<_SwapSheet> {
     final p = context.pal, w = g.clubWorld, out = widget.out;
     final all = g.clubRules.exchangeTargets(g.todayWallet, g.club, out);
     final targets = _filter.apply(w, all, cheap: _cheap);
-    final (first, last) = tvName(out);
+    final short = ShortNames(w.players.map((x) => x.name));
     return SizedBox(
       height: MediaQuery.sizeOf(context).height * .87,
       child: Column(
@@ -592,8 +655,7 @@ class _SwapSheetState extends State<_SwapSheet> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                RoleTile(g, out, width: 50, world: w),
-                const SizedBox(width: 10),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Semantics(
                     header: true,
@@ -603,14 +665,15 @@ class _SwapSheetState extends State<_SwapSheet> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        tvFit(Text('SWAP OUT $first'.trim(), style: tvText(12, Colors.white, w5, 1.15))),
-                        tvFit(Text(last, style: tvPlayerName(23, Colors.white, 25))),
+                        tvFit(Text('Swap ${short.of(out)}', style: tvTitle(21, Colors.white, 24))),
+                        const SizedBox(height: 2),
+                        tvFit(Text('Same price or less', style: tvText(13, Colors.white, w5, 1.2))),
                       ],
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
-                Center(child: tvMoney('₹${money(w.priceOf(out))} Cr', Colors.white, 25)),
+                Center(child: Text(fmtMoney(w.priceOf(out)), style: tvScore(25, Colors.white, 27))),
                 IconButton(
                   tooltip: 'Close',
                   onPressed: () => Navigator.pop(context),
@@ -624,8 +687,8 @@ class _SwapSheetState extends State<_SwapSheet> {
             filter: _filter,
             world: w,
             source: all,
-            shown: targets.length,
-            hint: 'Same price or less',
+            names: targets,
+            end: _buyW,
             cheap: _cheap,
             onSort: () => setState(() => _cheap = !_cheap),
             onChanged: () => setState(() {}),
@@ -639,13 +702,12 @@ class _SwapSheetState extends State<_SwapSheet> {
                     itemCount: targets.length,
                     itemBuilder: (_, i) {
                       final n = targets[i], price = w.priceOf(n);
-                      return _Plate(g, n, deals: [
+                      return _PlayerCard(g, n, shown: short.of(n), width: _buyW, deals: [
                         _Deal(
                           says: 'Swap in $n, ${fmtMoney(price)}',
-                          price: price,
                           label: 'Swap in',
                           open: true,
-                          width: 76,
+                          solid: true,
                           onTap: () => Navigator.pop(context, n),
                         ),
                       ]);
@@ -722,24 +784,26 @@ class _ClubFilter {
   }
 }
 
-/// The icon filters, then a row with "12 of 60 players", the search and the price sort. The search box opens over that
-/// row, so the list stays where it is.
+/// The icon filters, then a row with the search, the headings of the cards' figures and the price sort. A filter that is
+/// on shows "12 of 60 players" there. The search box opens over that row, so the list stays where it is.
 class _FilterBar extends StatelessWidget {
   final _ClubFilter filter;
   final World world;
   final List<String> source;
-  final int shown;
 
-  /// Beside the count while no filter is on.
-  final String hint;
+  /// The players the filters leave.
+  final List<String> names;
+
+  /// How wide the end of the cards under it is.
+  final double end;
   final bool cheap;
   final VoidCallback onSort, onChanged;
   const _FilterBar({
     required this.filter,
     required this.world,
     required this.source,
-    required this.shown,
-    required this.hint,
+    required this.names,
+    required this.end,
     required this.cheap,
     required this.onSort,
     required this.onChanged,
@@ -784,46 +848,58 @@ class _FilterBar extends StatelessWidget {
             onPhase: (ph) => _set(() => filter.phase = filter.phase == ph ? 'all' : ph),
             onCountry: () => _pickCountry(context),
           ),
-          SizedBox(height: 42, child: Center(child: filter.searching ? _searchBox(p) : _info(p))),
+          SizedBox(height: 42, child: Center(child: filter.searching ? _searchBox(p) : _head(context))),
         ],
       ),
     );
   }
 
-  Widget _info(Pal p) {
-    final all = shown == source.length;
+  Widget _head(BuildContext context) {
+    final p = context.pal, small = tvText(13, p.muted, w5, 1.2);
+    final rows = [for (final n in names) ...recordRows(world, n)];
+    final other = [if (rows.any((r) => !r.ball)) 'Avg', if (rows.any((r) => r.ball)) 'Eco'].join('/');
+    Widget head(String label) =>
+        SizedBox(width: _figureW(context), child: tvFit(Text(label, style: small), Alignment.center));
     return Row(
       children: [
-        const SizedBox(width: 2),
         Expanded(
           child: Row(
             children: [
               Flexible(
-                  child: tvFit(tvLabel(all ? '${source.length} players' : '$shown of ${source.length} players',
-                      tvTitle(15, p.text, 17)))),
-              const SizedBox(width: 8),
+                child: Tooltip(
+                  message: 'Search players',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(9),
+                    onTap: () => _set(() => filter.searching = true),
+                    child: SizedBox(
+                      height: 42,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const SizedBox(width: 2),
+                          Icon(Icons.search_rounded, size: 21, color: p.text),
+                          const SizedBox(width: 6),
+                          if (filter.country == 'all')
+                            Flexible(
+                              child: tvFit(filter.active
+                                  ? Text('${names.length} of ${source.length} players', style: tvText(13, p.text, w7, 1.2))
+                                  : Text('Search', style: small)),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               if (filter.country != 'all')
-                Flexible(child: CountryClear(filter.country, () => _set(() => filter.country = 'all')))
-              else if (!filter.active)
-                Flexible(child: tvFit(Text(hint, style: tvText(13, p.muted, w5, 1.2)))),
+                Flexible(flex: 3, child: CountryClear(filter.country, () => _set(() => filter.country = 'all'))),
             ],
           ),
         ),
-        const SizedBox(width: 8),
-        Tooltip(
-          message: 'Search players',
-          child: Material(
-            color: p.panel2,
-            clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9), side: BorderSide(color: p.line)),
-            child: InkWell(
-              onTap: () => _set(() => filter.searching = true),
-              child: SizedBox(width: 38, height: 32, child: Icon(Icons.search_rounded, size: 20, color: p.text)),
-            ),
-          ),
-        ),
-        const SizedBox(width: 6),
-        PriceSort(up: cheap, onTap: onSort),
+        const SizedBox(width: 4),
+        if (rows.isNotEmpty) ...[head('SR'), head(other)],
+        const SizedBox(width: 5),
+        SizedBox(width: end, child: tvFit(PriceSort(up: cheap, onTap: onSort), Alignment.centerRight)),
       ],
     );
   }

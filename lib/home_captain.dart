@@ -23,6 +23,13 @@ const _bat = Offset(180, 120), _near = Offset(180, 212);
 /// The boundary rope and the 30-yard ring: centre and radii.
 const _rope = (180.0, 266.0, 276.0, 214.0), _ring = (180.0, 168.0, 112.0, 80.0);
 
+/// Where the rope is in a scene of [size], for the lawn under it ([LawnPainter]).
+Rect captainRope(Size size, double bottomInset) {
+  final l = _Lay(size, bottomInset);
+  return Rect.fromCenter(
+      center: l.toScreen(Offset(_rope.$1, _rope.$2)), width: _rope.$3 * 2 * l.k, height: _rope.$4 * 2 * l.k);
+}
+
 /// The captain: his feet and his scale.
 const _cx = 122.0, _cy = 346.0, _cs = 98.0;
 
@@ -414,7 +421,7 @@ class _FieldPainter extends CustomPainter {
     canvas.save();
     canvas.translate(lay.dx, lay.dy);
     canvas.scale(lay.k);
-    _ground(canvas, size);
+    _ground(canvas);
     _people(canvas);
     _captain(canvas);
     canvas.restore();
@@ -435,17 +442,9 @@ class _FieldPainter extends CustomPainter {
     }
   }
 
-  void _ground(Canvas c, Size size) {
+  void _ground(Canvas c) {
     final rope = Rect.fromCenter(center: Offset(_rope.$1, _rope.$2), width: _rope.$3 * 2, height: _rope.$4 * 2);
     final ring = Rect.fromCenter(center: Offset(_ring.$1, _ring.$2), width: _ring.$3 * 2, height: _ring.$4 * 2);
-    // beyond the rope the grass is darker
-    final all = Rect.fromLTWH(-lay.dx / lay.k, -lay.dy / lay.k, size.width / lay.k, size.height / lay.k);
-    c.drawPath(
-        Path()
-          ..fillType = PathFillType.evenOdd
-          ..addRect(all)
-          ..addOval(rope),
-        Paint()..color = light ? const Color(0x292E7D3F) : const Color(0x5C02180D));
     // a glow on the square
     c.save();
     c.translate(180, 168);

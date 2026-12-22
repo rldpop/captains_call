@@ -149,7 +149,11 @@ class LabeledDrop<T> extends StatelessWidget {
 class BallDot extends StatelessWidget {
   final BallEvent e;
   final double size;
-  const BallDot(this.e, {super.key, this.size = 32});
+
+  /// The newest ball of an over opens into a bar this wide with a [word] in it, such as SIX.
+  final double? width;
+  final String? word;
+  const BallDot(this.e, {super.key, this.size = 32, this.width, this.word});
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
@@ -172,16 +176,27 @@ class BallDot extends StatelessWidget {
     }
     if (e.freeHit) line = p.fhLine;
     final dot = Container(
-      width: size,
+      width: width ?? size,
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: bg,
-        shape: BoxShape.circle,
+        borderRadius: BorderRadius.circular(size / 2),
         border: Border.all(color: line, width: e.freeHit ? 2 : 1),
         boxShadow: e.runs == 6 && !e.wicket ? [BoxShadow(color: p.sixLine.withOpacity(.45), blurRadius: 10)] : null,
       ),
-      child: e.outcome == 'dot'
+      child: word != null
+          ? Padding(
+              padding: EdgeInsets.symmetric(horizontal: size * .2),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(word!,
+                    textScaler: TextScaler.noScaling,
+                    style: TextStyle(
+                        fontFamily: figureFont, fontSize: size * .54, height: 1, fontWeight: FontWeight.w800, color: fg)),
+              ),
+            )
+          : e.outcome == 'dot'
           // drawn, since the text "·" is too small to see
           ? Container(
               width: size * .2, height: size * .2, decoration: BoxDecoration(color: p.muted, shape: BoxShape.circle))
@@ -237,6 +252,7 @@ const batStrategyCards = {
   'rotate': ['🔄', 'Rotate strike'],
   'defensive': ['🛡️', 'Defensive'],
   'shield': ['🧱', 'Shield tail'],
+  'go': ['🎲', 'Go for it'], // shows where Shield tail isn't offered
 };
 
 /// The batting cards' icons, in one outline style (they replace the emoji in [batStrategyCards]).
@@ -246,6 +262,7 @@ const batPlanIcons = <String, IconData>{
   'rotate': Icons.directions_run, // running between the wickets
   'defensive': Icons.shield,
   'shield': Icons.beach_access, // an open umbrella over the tail-ender (Icons.umbrella is drawn closed)
+  'go': Icons.local_fire_department,
 };
 
 /// What each batting plan does, in a few words for its card.
@@ -255,10 +272,15 @@ const batPlanEffects = <String, String>{
   'rotate': 'More 1s and 2s',
   'defensive': 'Protects wickets',
   'shield': 'Keeps the strike',
+  'go': 'Boundary or out',
 };
 
 /// Whether [phase] is the plan's best: it works there above full strength ([planStrength]).
 bool planBestIn(String plan, String phase) => planStrength(plan, phase) >= 1.05;
+
+/// The tile and the icon of the Go for it card: tinted amber, and solid when it is picked.
+Color riskTile(Pal p, bool on) => on ? p.orange : Color.alphaBlend(p.orange.withValues(alpha: .16), p.panel2);
+Color riskInk(Pal p, bool on) => on ? p.panel : p.orange;
 
 /// The bowling cards' icons, in the same style as [batPlanIcons].
 const bowlPlanIcons = <String, IconData>{
@@ -283,6 +305,7 @@ const bowlStrategyCards = {
 /// The plan cards of the popups after a wicket, all on one row: as the match screen's, with the icon on a tile over the
 /// name and what the plan does.
 class StrategyCards extends StatelessWidget {
+  // Go for it is amber, picked or not: red is for wickets.
   final String label;
   final Map<String, List<String>> items;
   final String value;
@@ -328,7 +351,7 @@ class StrategyCards extends StatelessWidget {
   }
 
   /// [text] on two lines, broken at the space nearest its middle.
-  static String _twoLines(String text) {
+  static String twoLines(String text) {
     var at = -1;
     for (var i = text.indexOf(' '); i >= 0; i = text.indexOf(' ', i + 1)) {
       if (at < 0 || (2 * i - text.length).abs() < (2 * at - text.length).abs()) at = i;
@@ -337,7 +360,7 @@ class StrategyCards extends StatelessWidget {
   }
 
   Widget _card(Pal p, String k) {
-    final on = k == value;
+    final on = k == value, risk = k == 'go';
     final slim = items.length > 3; // the batting plans: five on the row
     final name = items[k]![1];
     return Stack(
@@ -354,7 +377,7 @@ class StrategyCards extends StatelessWidget {
               shape: RoundedRectangleBorder(
                 borderRadius: const BorderRadius.all(cardRadius),
                 side: BorderSide(
-                    color: on ? (bowling ? p.bowlEdge : p.batEdge) : p.line, width: on ? 2 : 1),
+                    color: risk ? p.orange : on ? (bowling ? p.bowlEdge : p.batEdge) : p.line, width: on ? 2 : 1),
               ),
               child: InkWell(
                 onTap: () {
@@ -366,10 +389,10 @@ class StrategyCards extends StatelessWidget {
                   children: [
                     Ink(
                       height: 33,
-                      color: on ? (bowling ? p.bowlTile : p.batTile) : quietTile(p),
+                      color: risk ? riskTile(p, on) : on ? (bowling ? p.bowlTile : p.batTile) : quietTile(p),
                       child: Align(
                         alignment: const Alignment(0, .6), // clear of the tag
-                        child: Icon(icons[k], size: 20, color: on ? Colors.white : p.text.withValues(alpha: .85)),
+                        child: Icon(icons[k], size: 20, color: risk ? riskInk(p, on) : on ? Colors.white : p.text.withValues(alpha: .85)),
                       ),
                     ),
                     Padding(
@@ -380,7 +403,7 @@ class StrategyCards extends StatelessWidget {
                                 semanticsLabel: name, style: tvTitle(slim ? 13.5 : 15, p.text, 17)),
                             Alignment.center),
                         tvFit(
-                            Text(slim ? _twoLines(effects[k]!) : effects[k]!,
+                            Text(slim ? twoLines(effects[k]!) : effects[k]!,
                                 textAlign: TextAlign.center, style: tvText(11, p.muted, w5, 1.15)),
                             Alignment.center),
                       ]),

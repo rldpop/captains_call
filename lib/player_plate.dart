@@ -170,43 +170,17 @@ List<({bool ball, String sr, String other})> recordRows(World w, String name) {
   return switch (roleKey(w, name)) { 'bowl' => [ball], 'ar' => [bat, ball], _ => [bat] };
 }
 
-/// A label over its figure.
-class TvFigure extends StatelessWidget {
-  final String label, value;
-  const TvFigure(this.label, this.value);
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2.5),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          tvFit(Text(label, style: tvText(12, p.muted, w5, 1.15)), Alignment.center),
-          const SizedBox(height: 2),
-          tvFit(Text(value, style: tvText(16, p.text, w7, 1.15)), Alignment.center),
-        ],
-      ),
-    );
-  }
-}
-
-/// First name, surname in large capitals and, with [tag], the player's specialist phase.
+/// The first name over the surname in large type.
 class NameLines extends StatelessWidget {
   final World world;
   final String name;
   final double size;
-  final bool tag;
-
-  /// With the figure behind the phase; without it on the narrowest plates.
-  final bool stat;
   final Color? ink;
-  const NameLines(this.world, this.name, {this.size = 20, this.tag = false, this.stat = true, this.ink});
+  const NameLines(this.world, this.name, {this.size = 20, this.ink});
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
     final (first, last) = tvName(name);
-    final t = tag ? world.pmap[name]?.phaseTags.firstOrNull : null;
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
@@ -215,14 +189,6 @@ class NameLines extends StatelessWidget {
         if (first.isNotEmpty)
           ExcludeSemantics(child: tvFit(Text(first, style: tvText(12, ink ?? p.muted, w5, 1.15)))),
         tvFit(Text(last, semanticsLabel: name, style: tvPlayerName(size, ink ?? p.text, size + 1)), const Alignment(-1, .58)),
-        if (t != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: tvFit(Text.rich(TextSpan(children: [
-              TextSpan(text: t.short, style: tvText(12, p.text, w7, 1.2)),
-              if (stat) TextSpan(text: '  ${t.stat}', style: tvText(12, p.muted, w5, 1.2)),
-            ]))),
-          ),
       ],
     );
   }

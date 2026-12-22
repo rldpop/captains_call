@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'club.dart';
@@ -7,16 +5,18 @@ import 'controller.dart';
 import 'engine.dart' show teamBudget;
 import 'home_batter.dart';
 import 'home_captain.dart';
+import 'home_ground.dart';
 import 'settings.dart';
 import 'theme.dart';
 import 'tv_style.dart';
 import 'screens/app_menu.dart';
 import 'screens/online_lobby_screen.dart';
 import 'screens/tournament_screen.dart';
+import 'screens/tutorial_screen.dart';
 import 'screens/vs_system_screen.dart';
 import 'widgets.dart';
 
-/// What a home card says: a line over its title, and a figure with its unit in the block at the end.
+/// What a home card says: a line under its title, and a figure with its unit at the end.
 typedef _Say = ({String line, String figure, String unit});
 
 _Say _onlineSay(GameController g) {
@@ -41,7 +41,7 @@ _Say _tourSay(GameController g) {
 }
 
 /// Home: Quick Play opens a sheet over this page, Daily Challenge and Play Online their own pages.
-/// The ☰ menu has Profile, the theme, How to play and sign in / out.
+/// The ☰ menu has Profile, the theme, the tutorial, How to play and sign in / out.
 class LobbyScreen extends StatefulWidget {
   final ThemeController themeCtl;
   const LobbyScreen({super.key, required this.themeCtl});
@@ -74,6 +74,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
       final g = GameScope.of(context);
       if (g.clubReady && g.clubOrNull == null && !g.clubBusy) g.loadClub();
       if (g.clubReady && !g.tourBusy) g.loadTournament();
+      if (AppSettings.instance.takeTutorial()) openTutorial(context); // the first launch
     });
   }
 
@@ -82,22 +83,23 @@ class _LobbyScreenState extends State<LobbyScreen> {
   @override
   Widget build(BuildContext context) {
     final g = GameScope.of(context);
-    final p = context.pal;
-    final light = p.bg.computeLuminance() >= .5;
+    final light = context.pal.bg.computeLuminance() >= .5, look = HomeLook.of(light);
     final scenes = AppSettings.instance.homeAnimations;
     final captain = scenes && AppSettings.instance.homeCaptain;
+    final who = captain ? LawnFor.captain : (scenes || _egg ? LawnFor.batter : LawnFor.nobody);
+    final foot = MediaQuery.paddingOf(context).bottom;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      // status-bar icons that read on the grass: light on the dark ground, dark on the pale one
+      // status-bar icons that read on the page: light on the dark one, dark on the pale one
       value: light ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
       child: Scaffold(
-        backgroundColor: light ? _PitchPainter.farLight : _PitchPainter.farGreen,
+        backgroundColor: look.page.first,
         drawer: AppMenu(themeCtl: widget.themeCtl),
         body: Stack(
           fit: StackFit.expand,
           children: [
-            // the ground stays put while the cards scroll over it
-            RepaintBoundary(child: CustomPaint(painter: _PitchPainter(light: light, pitch: !captain))),
+            RepaintBoundary(child: CustomPaint(painter: HomePagePainter(look))),
             CustomScrollView(
+              physics: const ClampingScrollPhysics(), // no bounce, which would lift the lawn off the foot of the screen
               slivers: [
                 SliverPadding(padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top + 12)),
                 SliverToBoxAdapter(
@@ -114,9 +116,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
                           icon: Icons.sports_cricket,
                           title: 'Quick Play',
                           say: (line: 'Pick an era · v the System', figure: '₹${fmtCr(teamBudget)} Cr', unit: 'purse'),
-                          solid: p.batSolid,
-                          on: Colors.white,
-                          fill: p.batFill,
+                          look: look,
+                          tile: look.quick,
                           onTap: () => showQuickPlay(context),
                         ),
                         const SizedBox(height: 12),
@@ -124,9 +125,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
                           icon: Icons.emoji_events,
                           title: 'Daily Challenge',
                           say: _tourSay(g),
-                          solid: p.goldSolid,
-                          on: p.goldInk,
-                          fill: p.goldFill,
+                          look: look,
+                          tile: look.daily,
                           onTap: g.onlineAvailable ? () => _open(const TournamentScreen()) : null,
                         ),
                         const SizedBox(height: 12),
@@ -134,9 +134,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
                           icon: Icons.public,
                           title: 'Play Online',
                           say: _onlineSay(g),
-                          solid: p.bowlSolid,
-                          on: Colors.white,
-                          fill: p.bowlFill,
+                          look: look,
+                          tile: look.online,
                           onTap: g.onlineAvailable ? () => _open(const OnlineLobbyScreen()) : null,
                         ),
                       ],
@@ -152,15 +151,18 @@ class _LobbyScreenState extends State<LobbyScreen> {
                   // scene, which lays out to whatever space it gets)
                   child: SizedBox(
                     height: 260,
-                    child: captain
-                        ? HomeCaptain(light: light, bottomInset: MediaQuery.paddingOf(context).bottom)
-                        : (scenes || _egg)
-                            ? HomeBatter(light: light, bottomInset: MediaQuery.paddingOf(context).bottom)
-                            : GestureDetector(
-                                key: const ValueKey('home-grass'),
-                                behavior: HitTestBehavior.opaque,
-                                onDoubleTap: () => setState(() => _egg = true),
-                              ),
+                    child: CustomPaint(
+                      painter: LawnPainter(look, who, bottomInset: foot),
+                      child: switch (who) {
+                        LawnFor.captain => HomeCaptain(light: light, bottomInset: foot),
+                        LawnFor.batter => HomeBatter(light: light, bottomInset: foot),
+                        LawnFor.nobody => GestureDetector(
+                            key: const ValueKey('home-grass'),
+                            behavior: HitTestBehavior.opaque,
+                            onDoubleTap: () => setState(() => _egg = true),
+                          ),
+                      },
+                    ),
                   ),
                 ),
               ],
@@ -180,7 +182,7 @@ class _HomeHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final light = p.bg.computeLuminance() >= .5;
-    final ink = light ? p.text : Colors.white;
+    final ink = light ? p.text : Colors.white, look = HomeLook.of(light);
     return Column(
       children: [
         Row(
@@ -199,8 +201,8 @@ class _HomeHeader extends StatelessWidget {
                     height: 34,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: light ? p.panel : ink.withValues(alpha: .18),
-                      boxShadow: light ? const [BoxShadow(color: Color(0x2E10321E), blurRadius: 3, offset: Offset(0, 1))] : null,
+                      color: look.menu,
+                      border: Border.all(color: look.menuLine),
                     ),
                     child: CustomPaint(painter: _StumpsMenuPainter(ink)),
                   ),
@@ -219,117 +221,6 @@ class _HomeHeader extends StatelessWidget {
       ],
     );
   }
-}
-
-/// The home page's background, the whole screen: a mown outfield seen from behind the bowler's arm, the
-/// stripes narrowing toward the far boundary, and, under the batter, the pitch down the middle (he draws the
-/// creases; the captain's field has its own pitch).
-/// In the light theme the stripes and the pitch start only below the cards, so the words stand on a plain page.
-class _PitchPainter extends CustomPainter {
-  /// The light theme's fresh green ground instead of the deep green one.
-  final bool light;
-
-  /// The batter's pitch down the middle; the captain's field draws its own.
-  final bool pitch;
-  const _PitchPainter({this.light = false, this.pitch = true});
-
-  /// The far end of the light theme's ground.
-  static const farLight = Color(0xFFE1F2DE);
-
-  /// The far end of the ground, also the page colour behind it (overscroll, the drawer's edge).
-  static const farGreen = Color(0xFF0B3D24);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width, h = size.height;
-    final rect = Offset.zero & size;
-
-    // the outfield: deep green, a little lighter toward the viewer; in the light theme the grass gets greener
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: light
-              ? const [farLight, Color(0xFFCFE8CC), Color(0xFF98CF8C)]
-              : const [farGreen, Color(0xFF14653A), Color(0xFF1B7A45)],
-          stops: [0, light ? .58 : .55, 1],
-        ).createShader(rect),
-    );
-
-    // mown stripes in perspective: each band is wide at the bottom and narrows toward a vanishing point
-    // above the top edge
-    const bands = 11;
-    final vanish = Offset(w / 2, -h * .9);
-    final stripe = Paint()..color = Colors.white.withValues(alpha: .06);
-    // the light theme's stripes, pale and dark in turn, come up out of the page below the cards
-    Paint fading(Color c) => Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [c.withValues(alpha: 0), c],
-        stops: const [.61, .81],
-      ).createShader(rect);
-    final pale = fading(Colors.white.withValues(alpha: .2)), deep = fading(const Color(0xFF2E7D3F).withValues(alpha: .08));
-    double xAt(double xBottom, double y) => vanish.dx + (xBottom - vanish.dx) * (y - vanish.dy) / (h - vanish.dy);
-    final bw = w * 1.6 / bands;
-    for (var i = 0; i < bands; i += light ? 1 : 2) {
-      final x0 = -w * .3 + i * bw, x1 = x0 + bw;
-      canvas.drawPath(
-        Path()
-          ..moveTo(x0, h)
-          ..lineTo(x1, h)
-          ..lineTo(xAt(x1, 0), 0)
-          ..lineTo(xAt(x0, 0), 0)
-          ..close(),
-        light ? (i.isEven ? pale : deep) : stripe,
-      );
-    }
-
-    // the pitch: a worn strip down the middle, fading out toward the far end
-    final pw = math.min(w * .2, 110.0);
-    final far = h * (light ? .61 : .12);
-    final clay = light ? const Color(0xFFEEDFB6) : const Color(0xFFD8C08A);
-    final strip = Path()
-      ..moveTo(w / 2 - pw / 2, h)
-      ..lineTo(w / 2 + pw / 2, h)
-      ..lineTo(xAt(w / 2 + pw / 2, far), far)
-      ..lineTo(xAt(w / 2 - pw / 2, far), far)
-      ..close();
-    if (pitch) {
-      canvas.drawPath(
-        strip,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [clay.withValues(alpha: 0), clay.withValues(alpha: light ? .96 : .28)],
-          ).createShader(Rect.fromLTRB(0, far, w, h)),
-      );
-    }
-    if (light) return;
-
-    // a soft vignette so the edges fall away: an ellipse the shape of the screen (drawn as a circle in a
-    // square, then stretched to the full height)
-    canvas.save();
-    canvas.scale(1, h / w);
-    final sq = Rect.fromLTWH(0, 0, w, w);
-    canvas.drawRect(
-      sq,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(0, -.1),
-          radius: .78,
-          colors: [Colors.transparent, Colors.black.withValues(alpha: .42)],
-          stops: const [.6, 1],
-        ).createShader(sq),
-    );
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_PitchPainter old) => old.light != light || old.pitch != pitch;
 }
 
 /// The menu icon: three stumps turned on their side like the lines of ☰, the bail standing down the left.
@@ -361,7 +252,7 @@ class _StumpsMenuPainter extends CustomPainter {
   bool shouldRepaint(_StumpsMenuPainter old) => old.color != color;
 }
 
-/// The "Captain's Call" title, "Captain's" in light type and "Call" bold in gold (green on the light theme's grass), over
+/// The "Captain's Call" title, "Captain's" in light type and "Call" bold in gold (green in the light theme), over
 /// "T20 Strategy" (picked 2026-12-18). No logo: the player has just seen it on the launcher and the splash.
 class _BrandHeader extends StatelessWidget {
   const _BrandHeader();
@@ -372,7 +263,7 @@ class _BrandHeader extends StatelessWidget {
     final light = p.bg.computeLuminance() >= .5;
     final call = light ? const Color(0xFF08834A) : bandGold;
     final ink = light ? p.text : Colors.white;
-    final sub = light ? p.muted : Colors.white.withValues(alpha: .75);
+    final sub = HomeLook.of(light).soft;
     const title = TextStyle(fontSize: 32, letterSpacing: -.6, height: 1);
     return FittedBox(
       fit: BoxFit.scaleDown,
@@ -393,46 +284,36 @@ class _BrandHeader extends StatelessWidget {
   }
 }
 
-/// A home-page card, built like the match screen's name plates: the icon on a tile in the card's colour ([solid], with
-/// [on] for what is on it), a line over the title in capitals, a figure in a block tinted with [fill], and an arrow.
-/// Greyed out when [onTap] is null.
+/// A home-page card, a plain one like the inner pages' (picked 2026-12-22): the icon on a soft tile, the only colour, then the
+/// title over its line, the figure over its unit and an arrow. [tile] is the tile's colour and the icon's. Greyed out when
+/// [onTap] is null.
 class _HomePlate extends StatelessWidget {
   final IconData icon;
   final String title;
   final _Say say;
-  final Color solid, on, fill;
+  final HomeLook look;
+  final (Color, Color) tile;
   final VoidCallback? onTap;
   const _HomePlate(
       {required this.icon,
       required this.title,
       required this.say,
-      required this.solid,
-      required this.on,
-      required this.fill,
+      required this.look,
+      required this.tile,
       required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
-    final light = p.bg.computeLuminance() >= .5;
+    final ink = context.pal.text, screen = MediaQuery.sizeOf(context), wide = screen.width >= 400;
     const radius = BorderRadius.all(cardRadius);
     return Opacity(
       opacity: onTap == null ? .55 : 1,
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          boxShadow: light
-              ? const [
-                  BoxShadow(color: Color(0x1A10321E), blurRadius: 2, offset: Offset(0, 1)),
-                  BoxShadow(color: Color(0x1F10321E), blurRadius: 16, offset: Offset(0, 6)),
-                ]
-              : const [BoxShadow(color: Color(0x4D000000), blurRadius: 14, offset: Offset(0, 5))],
-        ),
+        decoration: BoxDecoration(borderRadius: radius, boxShadow: look.shadow),
         child: Material(
-          color: p.panel,
+          color: look.card,
           clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-              borderRadius: radius, side: BorderSide(color: light ? const Color(0x24103C22) : p.line)),
+          shape: RoundedRectangleBorder(borderRadius: radius, side: BorderSide(color: look.line)),
           child: MergeSemantics(
             child: Semantics(
               button: true,
@@ -440,44 +321,48 @@ class _HomePlate extends StatelessWidget {
               child: InkWell(
                 onTap: onTap,
                 child: SizedBox(
-                  height: 78 * largeText(context),
+                  // a little taller on a tall phone; on a short one the lawn needs the room
+                  height: (screen.height * .108).clamp(78.0, 92.0) * largeText(context),
                   child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Ink(width: 52, color: solid, child: Icon(icon, size: 29, color: on)),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 12),
+                      Ink(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(color: tile.$1, borderRadius: radius),
+                        child: Icon(icon, size: 26, color: tile.$2),
+                      ),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            tvFit(Text(say.line, style: tvText(13, p.muted, w5, 1.2))),
-                            const SizedBox(height: 1),
-                            // the longest title just fits a narrow phone at the smaller size, so all three match
-                            tvFit(tvLabel(
-                                title, tvTitle(MediaQuery.sizeOf(context).width >= 400 ? 25 : 22.5, p.text, 27))),
+                            tvFit(tvLabel(title, tvTitle(wide ? 26 : 23.5, ink, 27))),
+                            const SizedBox(height: 2),
+                            tvFit(Text(say.line, style: tvText(13, look.soft, w5, 1.2))),
                           ],
                         ),
                       ),
                       const SizedBox(width: 6),
-                      Ink(
-                        width: 74,
-                        color: fill,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              tvFit(tvMoney(say.figure, p.text, 26), Alignment.center),
-                              if (say.unit.isNotEmpty) ...[
-                                const SizedBox(height: 2),
-                                tvFit(Text(say.unit, style: tvText(12, p.text, w5, 1.2)), Alignment.center),
-                              ],
+                      ConstrainedBox(
+                        // with large text the figure shrinks, not the words beside it
+                        constraints: BoxConstraints(maxWidth: wide ? 88 : 76),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            tvFit(tvMoney(say.figure, ink, wide ? 24 : 22), Alignment.centerRight),
+                            if (say.unit.isNotEmpty) ...[
+                              const SizedBox(height: 3),
+                              tvFit(Text(say.unit, style: tvText(12.5, look.soft, w5, 1.2)), Alignment.centerRight),
                             ],
-                          ),
+                          ],
                         ),
                       ),
-                      Ink(width: 26, color: solid, child: Icon(Icons.chevron_right_rounded, size: 24, color: on)),
+                      const SizedBox(width: 3),
+                      Icon(Icons.chevron_right_rounded, size: 22, color: look.arrow),
+                      const SizedBox(width: 6),
                     ],
                   ),
                 ),

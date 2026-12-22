@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../club.dart' show fmtCr;
 import '../controller.dart';
 import '../engine.dart' show teamBudget;
+import '../player_plate.dart' show tvCard;
+import '../settings.dart';
 import '../setup_widgets.dart';
 import '../stadiums.dart';
 import '../theme.dart';
@@ -15,13 +17,59 @@ Future<void> showQuickPlay(BuildContext context) {
   // the last match may have been at a ground that isn't offered
   final ground = offeredGround(g.world.venues, g.groundIdx);
   if (ground != g.groundIdx) g.setGround(ground);
-  return showSetupSheet<void>(
+  final sheet = showSetupSheet<void>(
     context,
     title: 'Quick Play',
     end: 'v the System',
     color: PageSide.quick(context.pal).solid,
+    action: (tip: 'How it works', icon: Icons.info_outline_rounded, onTap: () => showQuickRules(context)),
     builder: (_) => const QuickPlaySheet(),
   );
+  var open = true;
+  sheet.whenComplete(() => open = false);
+  AppSettings.firstTime(quickRulesSeenKey).then((first) {
+    if (first && open && context.mounted) showQuickRules(context);
+  });
+  return sheet;
+}
+
+/// Remembers that the guide has been shown, so it opens by itself only on the first visit.
+const quickRulesSeenKey = 'quick_rules_seen';
+
+/// The two ways to pick a Quick Play team. Opens by itself over the sheet on the first visit; its ⓘ reopens it.
+Future<void> showQuickRules(BuildContext context) => showSetupSheet<void>(context,
+    title: 'How it works', color: PageSide.quick(context.pal).solid, builder: (_) => tvCapText(const QuickRulesSheet()));
+
+/// Captain's Draft and Purse side by side, then what holds for both.
+class QuickRulesSheet extends StatelessWidget {
+  const QuickRulesSheet({super.key});
+
+  static final rows = [
+    (Icons.people_alt_rounded, 'Draft: take turns', 'One player each at a time. A pick is final'),
+    (Icons.account_balance_wallet_rounded, 'Purse: 11 players for ₹${fmtCr(teamBudget)} Cr', 'The System’s players are already taken'),
+    (Icons.sports_cricket, '5 bowling options and a keeper', 'Your 11 needs them either way'),
+    (Icons.bolt_rounded, 'In a hurry?', 'Auto-fill picks the rest, and 5 overs is shorter'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return tvCard(
+      p,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          RuleLine('Teams', const ['Draft', 'Purse'], head: PageSide.quick(p).fill),
+          const RuleLine('You pick', ['In turns', 'All at once']),
+          Container(height: 1, color: p.line),
+          RuleLine('To spend', ['No limit', '₹${fmtCr(teamBudget)} Cr']),
+          Container(height: 1, color: p.line),
+          const RuleLine('The System', ['Picks after you', 'Picks first']),
+          for (final (icon, title, more) in rows) RuleRow(Icon(icon, size: 21, color: p.muted), title, more),
+        ],
+      ),
+    );
+  }
 }
 
 /// How the teams are picked, the era, match length and stadium of a Quick Play match; then the squad screen.

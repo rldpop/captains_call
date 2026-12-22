@@ -7,8 +7,6 @@ class Pal extends ThemeExtension<Pal> {
   final Color bg, panel, panel2, line, text, muted, green, lime, orange, red, blue;
   final Color field, row, onGreen;
   final Color fourBg, fourFg, fourLine, sixBg, sixFg, sixLine, wktBg, wktFg, wktLine, ballBg, ballLine;
-  /// SIX written in the six's gold on a panel, at 4.5:1 or more (the light theme's [sixLine] is too pale for text).
-  final Color sixText;
   /// The free hit: its flash, ball ring and pill ([fhLine]), and the solid FH badge ([fhBadge]).
   final Color fhBg, fhFg, fhLine, fhBadge;
   /// Text on [lime].
@@ -51,7 +49,6 @@ class Pal extends ThemeExtension<Pal> {
     required this.sixBg,
     required this.sixFg,
     required this.sixLine,
-    required this.sixText,
     required this.wktBg,
     required this.wktFg,
     required this.wktLine,
@@ -105,7 +102,6 @@ class Pal extends ThemeExtension<Pal> {
     sixBg: Color(0xFFF1B83C),
     sixFg: Color(0xFF221804),
     sixLine: Color(0xFFF1B83C),
-    sixText: Color(0xFFF1B83C),
     wktBg: Color(0xFFD63A4A),
     wktFg: Color(0xFFFFFFFF),
     wktLine: Color(0xFFD63A4A),
@@ -137,10 +133,10 @@ class Pal extends ThemeExtension<Pal> {
     groundTop: Color(0xFF112F1E),
   );
 
-  /// Fresh Outfield: light, clear greens like a mown outfield in the morning, with near-white cards.
+  /// Fresh Outfield: a near-white page with a touch of green, as on the home page (since 2026-12-22), and white cards.
   static const light = Pal(
-    bg: Color(0xFFCFE8CC),
-    panel: Color(0xFFF9FCF7),
+    bg: Color(0xFFE9F6E9),
+    panel: Color(0xFFFFFFFF),
     panel2: Color(0xFFEEF6EB),
     line: Color(0xFFC3DABF),
     text: Color(0xFF10241A),
@@ -159,7 +155,6 @@ class Pal extends ThemeExtension<Pal> {
     sixBg: Color(0xFFF2B531),
     sixFg: Color(0xFF231802),
     sixLine: Color(0xFFD99A12),
-    sixText: Color(0xFF8A5A00),
     wktBg: Color(0xFFCB2C40),
     wktFg: Color(0xFFFFFFFF),
     wktLine: Color(0xFFCB2C40),
@@ -187,7 +182,7 @@ class Pal extends ThemeExtension<Pal> {
     playBg: Color(0xFFFFFFFF),
     playFg: Color(0xFF10241A),
     playArrow: Color(0xFFFFFFFF),
-    groundTop: Color(0xFFDDF0DA),
+    groundTop: Color(0xFFFBFEFB),
   );
 
   @override
@@ -219,7 +214,7 @@ ThemeData buildTheme(bool dark) {
       seedColor: p.green,
       brightness: dark ? Brightness.dark : Brightness.light,
     ).copyWith(primary: p.green, onPrimary: p.onGreen, surface: p.panel),
-    // every app bar sits on the home page's far-end green, white text, in both themes
+    // every app bar is deep green with white text, in both themes
     appBarTheme: const AppBarTheme(
       backgroundColor: groundGreen,
       foregroundColor: Colors.white,
@@ -237,7 +232,7 @@ ThemeData buildTheme(bool dark) {
   );
 }
 
-/// The far end of the home page's ground: the app bars' colour in both themes.
+/// The app bars' colour in both themes.
 const groundGreen = Color(0xFF0B3D24);
 
 /// The gold line, icons and pills on the popups' green title bands.

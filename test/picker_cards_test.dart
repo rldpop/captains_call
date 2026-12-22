@@ -259,11 +259,23 @@ void main() {
     });
   }
 
-  testWidgets('a player with no style in any data shows his role', (tester) async {
+  test('every era has the batting hand of every player, the style of every bowler and the known keepers', () {
+    for (final w in worlds) {
+      for (final p in w.pmap.values) {
+        expect(p.battingStyle, isIn(['Left Handed', 'Right Handed']), reason: p.name);
+        if (p.canBowl) expect(p.bowlingStyle, isNotEmpty, reason: p.name);
+      }
+    }
+    expect(['AC Gilchrist', 'L Ronchi', 'LD Chandimal', 'MDKJ Perera'].every(worlds[0].isKeeper), isTrue);
+    expect(['ADS Fletcher', 'J Charles'].every(worlds[1].isKeeper), isTrue);
+    expect(['MDKJ Perera', 'RD Rickelton'].every(worlds[2].isKeeper), isTrue);
+    expect(['Jaker Ali', 'J Charles', 'T Stubbs'].any(worlds[2].isKeeper), isFalse);
+  });
+
+  testWidgets('a player only in an older era shows his batting hand', (tester) async {
     final g = await start(tester, bat: true, era: 0);
     final n = g.match!.inn.bat.firstWhere((n) => !worlds[defaultEra].pmap.containsKey(n));
-    expect(g.batHandOf(n), '');
-    expect(g.bowlStyleOf(n), '');
+    expect(g.batHandOf(n), isNotEmpty);
     expect(find.byType(BatPick), findsWidgets);
     await shot(tester, 'openers_old_era');
     await tester.pumpWidget(const SizedBox());

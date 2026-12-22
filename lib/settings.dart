@@ -10,6 +10,18 @@ class AppSettings extends ChangeNotifier {
   AppSettings._();
   static final AppSettings instance = AppSettings._();
 
+  /// True the first time it is asked about [key] on this phone: a page's rules then open by themselves. False too when
+  /// nothing can be stored, or they would open on every visit.
+  static Future<bool> firstTime(String key) async {
+    try {
+      final sp = await SharedPreferences.getInstance();
+      if (sp.getBool(key) ?? false) return false;
+      return await sp.setBool(key, true);
+    } catch (_) {
+      return false;
+    }
+  }
+
   static const _kSound = 'cc-sound', _kVibrate = 'cc-vibrate', _kReduced = 'cc-reduced-motion', _kSpeed = 'cc-ball-speed';
   static const _kLaunch = 'cc-home-launch', _kHomeAnim = 'cc-home-animations';
 
@@ -37,12 +49,23 @@ class AppSettings extends ChangeNotifier {
   /// turns, one launch each, the captain first ([countLaunch]).
   bool get homeCaptain => _captain;
 
+  bool _tutorialDue = false;
+
+  /// True once, on the first launch after installing: the home page then opens the tutorial. An app that was
+  /// installed before the tutorial came has its launches counted already, so it doesn't open there.
+  bool takeTutorial() {
+    final due = _tutorialDue;
+    _tutorialDue = false;
+    return due;
+  }
+
   /// Called once as the app starts: picks this launch's home scene and counts the launch.
   Future<void> countLaunch() async {
     try {
       final sp = await SharedPreferences.getInstance();
       final n = sp.getInt(_kLaunch) ?? 0;
       _captain = n.isEven;
+      _tutorialDue = n == 0;
       await sp.setInt(_kLaunch, n + 1);
     } catch (_) {}
   }
