@@ -3,7 +3,19 @@ import 'package:captains_call/match_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const a = 'V Kohli', b = 'RG Sharma', bow = 'JJ Bumrah';
-final bat = [a, b, 'SA Yadav', 'HH Pandya', 'RR Pant', 'AR Patel', 'R Jadeja', 'Kuldeep Yadav', 'Arshdeep Singh', bow, 'Mohammed Siraj'];
+final bat = [
+  a,
+  b,
+  'SA Yadav',
+  'HH Pandya',
+  'RR Pant',
+  'AR Patel',
+  'R Jadeja',
+  'Kuldeep Yadav',
+  'Arshdeep Singh',
+  bow,
+  'Mohammed Siraj'
+];
 
 BallEvent ball(int runs, String who, {bool legal = true, bool wicket = false, String how = ''}) => BallEvent(
     outcome: wicket ? 'wicket' : (legal ? '$runs' : 'wide'),
@@ -52,32 +64,38 @@ void _apply(Innings s, BallEvent e) {
 BallNews? newsOf((Innings, List<BallEvent>) p, {int maxBalls = 120, Set<int> shown = const {}}) =>
     ballNews(p.$2.last, p.$1, p.$2, bowler: bow, maxBalls: maxBalls, ratesShown: shown);
 
+List<BallEvent> dots60() => [for (var i = 0; i < 60; i++) ball(i.isEven ? 1 : 0, i.isEven ? a : b)];
+
 void main() {
+  setUp(() => linePick = (n, key) => 0);
+
   group('boundaries in a row', () {
     test('two make 2 IN A ROW, three and more put him on fire', () {
-      expect(newsOf(play([ball(4, a), ball(6, a)]))!.title, '2 IN A ROW');
+      expect(newsOf(play([ball(4, a), ball(6, a)]))!.title, 'BACK-TO-BACK');
       expect(newsOf(play([ball(4, a), ball(6, a)]))!.who, '$a  4, 6');
       final fire = newsOf(play([ball(4, a), ball(4, a), ball(6, a)]))!;
-      expect(fire.title, 'KOHLI ON FIRE');
+      expect(fire.title, 'KOHLI CUTS LOOSE');
       expect(fire.note, '3 boundaries in a row, 14 runs');
       expect(newsOf(play([ball(6, a), ball(6, a), ball(6, a)]))!.note, '3 sixes in a row, 18 runs');
-      expect(newsOf(play([ball(4, a), ball(4, a), ball(4, a), ball(4, a)]))!.title, 'KOHLI ON FIRE');
+      expect(newsOf(play([ball(4, a), ball(4, a), ball(4, a), ball(4, a)]))!.title, 'KOHLI CUTS LOOSE');
       expect(newsOf(play([for (var i = 0; i < 6; i++) ball(6, a)]))!.title, 'SIX SIXES');
     });
 
     test('a wide between keeps the run, a single or the other batter\'s ball breaks only his own', () {
-      expect(newsOf(play([ball(4, a), ball(1, a, legal: false), ball(4, a)]))!.title, '2 IN A ROW');
+      expect(newsOf(play([ball(4, a), ball(1, a, legal: false), ball(4, a)]))!.title, 'BACK-TO-BACK');
       expect(newsOf(play([ball(4, a), ball(1, a), ball(0, b), ball(4, a)])), isNull);
       // the run carries over the end of the over, past the other batter's balls
-      final history = [OverRecord(1, 6, 0, 'X', '', '', [ball(1, b), ball(4, a)])];
-      expect(newsOf(play([ball(1, b), ball(4, a)], history: history))!.title, '2 IN A ROW');
+      final history = [
+        OverRecord(1, 6, 0, 'X', '', '', [ball(1, b), ball(4, a)])
+      ];
+      expect(newsOf(play([ball(1, b), ball(4, a)], history: history))!.title, 'BACK-TO-BACK');
     });
   });
 
   test('30 in under 15 balls is a FAST 30', () {
     final p = play([ball(6, a), ball(6, a), ball(1, a), ball(6, a), ball(1, a), ball(6, a), ball(1, a), ball(4, a)]);
     final n = newsOf(p)!;
-    expect(n.title, 'FAST 30');
+    expect(n.title, 'QUICKFIRE 30');
     expect(n.who, '$a 31 (8)');
     final slow = play([for (var i = 0; i < 14; i++) ball(2, a), ball(1, a), ball(0, a), ball(2, a)]);
     expect(newsOf(slow), isNull, reason: '31 off 17 is not fast');
@@ -89,12 +107,12 @@ void main() {
     test('NEEDED OFF 30 and 12, the last over and the last ball', () {
       // 90 balls bowled, 45 runs: 30 left
       var n = newsOf(play(dots(90), target: 95))!;
-      expect(n.title, '50 NEEDED OFF 30');
-      expect(n.who, 'Required rate 10.00');
+      expect(n.title, '50 FROM 30');
+      expect(n.who, 'Asking rate 10.00');
       expect(n.note, '10 wickets left');
       n = newsOf(play(dots(108), target: 70))!;
-      expect(n.title, '16 NEEDED OFF 12');
-      expect(newsOf(play(dots(114), target: 66))!.title, 'LAST OVER');
+      expect(n.title, '16 FROM 12');
+      expect(newsOf(play(dots(114), target: 66))!.title, 'FINAL OVER');
       n = newsOf(play(dots(119), target: 64))!;
       expect(n.title, 'LAST BALL');
       expect(n.who, '4 to win, 3 to tie');
@@ -110,10 +128,52 @@ void main() {
       // 60 balls, 30 runs; target 129 needs 99 off 60 = 9.9; a dot takes it to 10.07
       final p = play([...dots(60), ball(0, b)], target: 129);
       final n = newsOf(p)!;
-      expect(n.title, 'ASKING RATE 10');
+      expect(n.title, 'RATE UP TO 10');
       expect(n.who, 'Need 99 off 59');
       expect(newsOf(p, shown: {10}), isNull);
-      expect(newsOf(play(dots(60), target: 95)), isNull, reason: 'no chase marks, and 6.5 an over says nothing');
+      expect(newsOf(play(dots(61), target: 95)), isNull, reason: 'no chase marks, and 6.6 an over says nothing');
+    });
+
+    test('60 balls left, with the score at halfway', () {
+      final n = newsOf(play(dots(60), target: 95))!;
+      expect(n.title, '65 FROM 60');
+      expect(n.note, '30/0 at halfway, 10 wickets left');
+    });
+
+    test('never a target out of reach', () {
+      expect(newsOf(play(dots(90), target: 300)), isNull, reason: '255 off 30');
+      expect(newsOf(play(dots(114), target: 77)), isNull, reason: 'the last over with 20 to get');
+      expect(newsOf(play(dots(119), target: 68)), isNull, reason: '8 off the last ball');
+      final six = newsOf(play(dots(119), target: 67))!;
+      expect(six.title, 'LAST BALL');
+      expect(six.who, 'Six to tie');
+    });
+
+    test('each ball of a last over that began with under 20 to get, while it can be tied', () {
+      final before = [OverRecord(19, 57, 0, 'X', '', '', dots(114))];
+      var n = newsOf(play([ball(4, a)], history: before, target: 70))!;
+      expect(n.title, '9 OFF 5');
+      expect(n.who, '9 to win, 8 to tie');
+      expect(newsOf(play([ball(0, a), ball(0, a), ball(0, a), ball(0, a)], history: before, target: 76)), isNull,
+          reason: '19 off 2 is out of reach');
+      expect(newsOf(play([ball(6, a)], history: before, target: 82)), isNull, reason: 'the over began with 25 to get');
+      n = newsOf(play([ball(0, a), ball(0, a)], history: before, target: 76))!;
+      expect(n.title, '19 OFF 4');
+    });
+
+    test('past 18 an over there seems no way home, once', () {
+      final p = play([...dots(60), ball(0, b)], target: 209);
+      final n = newsOf(p, shown: {10, 12, 15})!;
+      expect(n.title, 'NO WAY HOME');
+      expect(n.note, 'Asking rate 18.20, seems no way home now');
+      expect(newsOf(p, shown: {10, 12, 15, 18}), isNull);
+    });
+
+    test('halfway in a 5-over chase says what is needed', () {
+      final n = newsOf(play(dots(15), target: 50), maxBalls: 30)!;
+      expect(n.title, 'HALFWAY MARK');
+      expect(n.who, 'Need 42 off 15');
+      expect(n.note, '8/0 after 2.3 overs, 10 wickets left');
     });
 
     test('nothing in the first innings', () {
@@ -138,7 +198,7 @@ void main() {
         ball(6, b),
         ball(0, b, wicket: true, how: 'lbw b Wood'),
       ]))!;
-      expect(n.note, 'Collapse: 3 wickets for 7 runs');
+      expect(n.note, 'Collapse: 3 down for 7 runs');
     });
 
     test('two in two balls is on a hat-trick, three is one; a run out is not his', () {
@@ -152,7 +212,8 @@ void main() {
     });
 
     test('a hat-trick across his overs, past the other bowler\'s', () {
-      final mine = OverRecord(1, 0, 1, bow, '', '', [for (var i = 0; i < 5; i++) ball(0, b), ball(0, a, wicket: true, how: 'b Bumrah')]);
+      final mine = OverRecord(
+          1, 0, 1, bow, '', '', [for (var i = 0; i < 5; i++) ball(0, b), ball(0, a, wicket: true, how: 'b Bumrah')]);
       final theirs = OverRecord(2, 6, 0, 'X', '', '', [for (var i = 0; i < 6; i++) ball(1, i.isEven ? b : 'SA Yadav')]);
       final n = newsOf(play([ball(0, b, wicket: true, how: 'b Bumrah')], history: [mine, theirs]))!;
       expect(n.note, '$bow on a hat-trick');
@@ -163,8 +224,91 @@ void main() {
     });
   });
 
+  test('the halfway mark batting first', () {
+    final n = newsOf(play(dots60()))!;
+    expect(n.title, 'HALFWAY MARK');
+    expect(n.who, '30/0 after 10 overs');
+    expect(n.note, 'Run rate 3.00, heading for 60');
+  });
+
+  test('a big over, 15 or more, on its last ball', () {
+    final n = newsOf(play([ball(6, a), ball(6, a), ball(4, a), ball(1, a), ball(0, b), ball(1, b)]))!;
+    expect(n.title, 'BIG OVER');
+    expect(n.who, '6, 6, 4, 1, 0, 1');
+    expect(n.note, '18 off $bow\'s over');
+    expect(newsOf(play([ball(6, a), ball(6, a), ball(1, a), ball(0, b), ball(0, b), ball(1, b)])), isNull,
+        reason: '14 is not big');
+  });
+
+  group('a good spell ends', () {
+    (Innings, List<BallEvent>) spell() {
+      List<BallEvent> rest(String who) => [for (var i = 0; i < 5; i++) ball(0, who)];
+      final p = play([
+        for (var i = 0; i < 6; i++) ball(0, 'RR Pant')
+      ], history: [
+        OverRecord(1, 0, 1, bow, '', '', [ball(0, a, wicket: true, how: 'b Bumrah'), ...rest(b)]),
+        OverRecord(2, 24, 0, 'X', '', '', [for (var i = 0; i < 6; i++) ball(4, b)]),
+        OverRecord(3, 0, 1, bow, '', '', [ball(0, b, wicket: true, how: 'b Bumrah'), ...rest('SA Yadav')]),
+        OverRecord(4, 0, 1, bow, '', '', [ball(0, 'SA Yadav', wicket: true, how: 'b Bumrah'), ...rest('HH Pandya')]),
+      ]);
+      p.$1.bowlStats[bow]!
+        ..balls = 24
+        ..runs = 10
+        ..wickets = 3;
+      return p;
+    }
+
+    test('3 wickets of batters and an economy under the run rate, at the end of his last over', () {
+      final p = spell();
+      final n = ballNews(p.$2.last, p.$1, p.$2, bowler: bow, maxBalls: 120)!;
+      expect(n.title, 'SUPERB SPELL');
+      expect(n.who, '$bow 4-10-3');
+      expect(n.note, 'Economy 2.50, the innings at 4.80');
+      expect(ballNews(p.$2.last, p.$1, p.$2, bowler: bow, maxBalls: 120, isTail: (_) => true), isNull,
+          reason: 'tail-enders don\'t count');
+      p.$1.bowlStats[bow]!.runs = 30;
+      expect(ballNews(p.$2.last, p.$1, p.$2, bowler: bow, maxBalls: 120), isNull, reason: 'economy 7.50 is over 4.80');
+    });
+  });
+
+  test('a batter out after 71 or more, or 30 or more at a strike rate of 200', () {
+    var n = newsOf(play([for (var i = 0; i < 36; i++) ball(2, a), ball(0, a, wicket: true, how: 'c Root b Wood')]))!;
+    expect(n.title, 'OUT');
+    expect(n.note, 'A brilliant innings ends');
+    n = newsOf(play([for (var i = 0; i < 5; i++) ball(6, a), ball(0, a, wicket: true, how: 'b Wood')]))!;
+    expect(n.note, 'A blazing cameo ends');
+    expect(
+        newsOf(play([
+          for (var i = 0; i < 15; i++) ball(3, a),
+          for (var i = 0; i < 9; i++) ball(0, a),
+          ball(0, a, wicket: true, how: 'b Wood')
+        ])),
+        isNull,
+        reason: '45 off 25 is neither');
+  });
+
   test('a fifty goes before a run of boundaries', () {
     final p = play([for (var i = 0; i < 22; i++) ball(2, a), ball(4, a), ball(4, a)]);
-    expect(newsOf(p)!.title, 'FIFTY');
+    expect(newsOf(p)!.title, 'FIFTY UP');
+  });
+
+  test('the livelier wordings, and each moment keeps its line', () {
+    linePick = (n, key) => 1;
+    expect(newsOf(play([ball(4, a), ball(6, a)]))!.title, 'TWO IN TWO');
+    expect(newsOf(play([for (var i = 0; i < 6; i++) ball(6, a)]))!.title, 'SIX OF THE BEST');
+    expect(newsOf(play([ball(4, 'AB de Villiers'), ball(4, 'AB de Villiers'), ball(4, 'AB de Villiers')]))!.title,
+        'TEES OFF',
+        reason: 'a long surname leaves the name to the line under it');
+    expect(newsOf(play([ball(4, a), ball(4, a), ball(6, a)]))!.title, 'KOHLI TEES OFF');
+    expect(newsOf(play([for (var i = 0; i < 22; i++) ball(2, a), ball(4, a), ball(4, a)]))!.title, 'RAISES THE BAT');
+    final w = [ball(0, a, wicket: true, how: 'b Bumrah'), ball(0, b, wicket: true, how: 'lbw b Bumrah')];
+    expect(newsOf(play(w))!.note, 'Hat-trick ball next for $bow');
+    expect(standEnds(ball(0, a), 45), '45-run stand broken');
+    linePick = (n, key) => 0;
+    expect(standEnds(ball(0, a), 45), 'Breaks a 45-run stand');
+    // the real pick goes by the ball, so the panel shows one line however often it is built
+    linePick = (n, key) => identityHashCode(key) % n;
+    final e = ball(0, a);
+    expect({for (var i = 0; i < 5; i++) standEnds(e, 45)}, hasLength(1));
   });
 }

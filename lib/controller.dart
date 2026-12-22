@@ -215,7 +215,8 @@ class GameController extends ChangeNotifier {
     final m = match;
     if (m == null) return;
     final s = m.inn, shown = _ratesShown.putIfAbsent(s.num, () => {});
-    final n = ballNews(e, s, over, bowler: bowler, maxBalls: m.maxOvers * 6, ratesShown: shown);
+    final n = ballNews(e, s, over,
+        bowler: bowler, maxBalls: m.maxOvers * 6, ratesShown: shown, isTail: world.isTail);
     if (n == null) return;
     if (n.rate > 0) shown.addAll([for (final r in rateMarks) if (r <= n.rate) r]);
     _newsT?.cancel();

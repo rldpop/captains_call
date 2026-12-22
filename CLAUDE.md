@@ -475,8 +475,8 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
     Attack*, `oppPlan` in `lib/controller.dart`), as both have chosen by then, and the newest ball is the big one in the row, with *FOUR*, *SIX* or
     *OUT* right below it (dots and singles smaller and grey). Under that are the two batters, in the order of their
     table and without the bowler: the one who faced the ball in bold over a short lime line, which slides across when the
-    strike changes (`_pair`, picked 2026-12-18). After a wicket it is the batter's score, how he
-    got out and the stand he ends (*Stand of 45 ends*). With wides or
+    strike changes (`_pair`, picked 2026-12-18). After a wicket it is a comment, such as the stand he ends
+    (*Breaks a 45-run stand*), over his score and how he got out. With wides or
     no-balls the balls shrink just enough to stay on the row.
   - Below the strip: before an over, the plan cards with *Bat over 13* or *Bowl over 13* and a small *Auto* button (not online); while
     it runs, *Skip to the end of the over*; online, who you are waiting for; in autoplay, *Stop autoplay* (the big ball
@@ -532,25 +532,50 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   stumps and the shake went 2026-12-18); the next ball or the popup waits 1.5 seconds (`wicketMs`). The phone vibrates lightly. Every effect ends before the next ball (`_flashFor` and `pauseAfter` in
   `lib/controller.dart`). The old full-screen six effect is still in `lib/effects.dart` but is not played.
 - Milestones have no popup (picked 2026-12-18): they show in the panel, in place of the ball's own words. *FOUR* shows
-  first, then *FIFTY*, *HUNDRED* or *150* in lime with the batter's score and his fours and sixes, or *50 STAND* (100, 150
+  first, then *FIFTY UP*, *CENTURY* or *150 UP* (or the commentary's livelier words) in lime with the batter's score and his fours and sixes, or *50 PARTNERSHIP* (100, 150
   and so on) with what each batter made of it, *V Kohli 29 (17)*, over the stand's runs, balls and extras. The over waits
   1.2 seconds for it (`newsMs`, `BallNews` in `lib/commentary.dart`, `standShares` in `lib/match_model.dart`). If one ball
   brings both, the batter's shows. None in autoplay or after Skip.
 - Commentary (built 2026-12-21) shows the same way, and the over waits 1.5 seconds for it (`commentMs`). Code:
-  `ballNews` in `lib/commentary.dart`; one per ball, in this order:
-  - a batter's 50 or 100;
-  - in a chase, *SCORES LEVEL* (*1 to win off 5 balls*) on the ball that levels them, *50 NEEDED OFF 30* and
-    *16 NEEDED OFF 12* (*Required rate 10.00*), *LAST OVER* (*9 to win off 6*) and *LAST BALL* (*4 to win, 3 to tie*);
-  - three or more boundaries in a row off the balls a batter faces: *KOHLI ON FIRE*, with the shots (*4, 4, 6*); six
-    sixes are *SIX SIXES*. Wides between don't break the run, and it carries over the end of an over;
-  - *FAST 30*: past 30 in under 15 balls;
-  - two boundaries in a row: *2 IN A ROW*;
-  - a 50 stand;
-  - in a chase with 12 balls or more left, the required rate going past 10, 12, 15 or 18: *ASKING RATE 12*, *Need 70 off
-    35*, each once an innings.
-  After a wicket it only changes the line under the dismissal, in place of *Stand of 12 ends*: *J Bumrah on a hat-trick*,
-  *HAT-TRICK* in place of *OUT* (his own wickets on his own legal balls in a row, across his overs; run outs don't count),
-  or for a wicket within 20 runs of the one before, *2 wickets for 12 runs* (*Collapse: 3 wickets for 15 runs*).
+  `ballNews` in `lib/commentary.dart`. It speaks as TV commentary (picked 2026-12-21): each moment has four wordings,
+  and one is picked by the ball (`linePick`, so it stays put while shown; tests set it to the first). A headline keeps
+  to 16 characters where it can (`_head`), as longer ones shrink too much on a 360-wide phone; it shrinks alone, not
+  the lines under it. A target is never shown when even a six off every ball left can't tie it (`_inReach`). One per
+  ball, in this order (the first wording, then the others):
+  - a batter's 50, 100 or 150: *FIFTY UP* (*RAISES THE BAT*, *HALF-CENTURY*, *BRINGS UP 50*), *CENTURY* (*TON UP*,
+    *HUNDRED UP*, *THREE FIGURES*), *150 UP* (*MASSIVE 150*, *150 AND COUNTING*, *150 NOT OUT*);
+  - in a chase: *SCORES LEVEL* (*ALL SQUARE*, *SCORES TIED*, *NOTHING IN IT*) on the ball that levels them; *89 FROM 60*
+    (*89 OFF 60*, *NEED 89 OFF 60*, *89 NEEDED IN 60*) with 60, 30 and 12 balls left (*Asking rate 8.90*; at 60, the
+    score at halfway); *FINAL OVER* (*LAST OVER*, *SIX BALLS LEFT*, *FINAL SIX BALLS*) only with under 20 to get, and
+    then after each of its balls *9 OFF 4* (*9 NEEDED FROM 4*, *9 FROM 4*, *NEED 9 OFF 4*; *9 to win, 8 to tie*); *LAST
+    BALL* (*ONE BALL TO GO*, *FINAL BALL*, *ONE BALL LEFT*) only with 7 or fewer to get (*Six to tie*);
+  - three or more boundaries in a row off the balls a batter faces: *KOHLI CUTS LOOSE* (*TEES OFF*, *ON FIRE*, *ON THE
+    CHARGE*, without the name when it makes the line too long), with the shots (*4, 4, 6*); six sixes are *SIX SIXES*
+    (*SIX OF THE BEST*, *SIXES GALORE*, *SIX FROM SIX*). Wides between don't break the run, and it carries over the end
+    of an over;
+  - past 30 in under 15 balls: *QUICKFIRE 30* (*BLISTERING 30*, *RAPID 30*, *30 IN A HURRY*);
+  - a good spell, at the end of a bowler's last allowed over, with 3 or more wickets of batters, all-rounders or keepers
+    (`isTail`; run outs aren't his) and an economy under the innings' run rate: *SUPERB SPELL* (*WHAT A SPELL*, *SPELL OF
+    THE DAY*, *TAKE A BOW*), *J Bumrah 4-22-3*, *Economy 5.50, the innings at 8.10*;
+  - 15 or more off an over, on its last ball: *BIG OVER* (*22 OFF THE OVER*, *EXPENSIVE OVER*, *22 IN THE OVER*) with
+    its balls;
+  - two boundaries in a row: *BACK-TO-BACK* (*TWO IN TWO*, *DOUBLE TROUBLE*, *MORE OF THE SAME*);
+  - a 50 stand: *50 PARTNERSHIP* (*FIFTY STAND*, *50 TOGETHER*, *STAND REACHES 50*);
+  - halfway through the overs: *HALFWAY MARK* (*HALFWAY*, *AT THE HALFWAY*, *MIDWAY POINT*), *82/2 after 10 overs*,
+    *Run rate 8.20, heading for 164*, or in a chase what is needed (a 20-over chase has *89 FROM 60* there instead);
+  - in a chase with 12 balls or more left, the required rate going past 10, 12 or 15: *RATE UP TO 12* (*PRESSURE ON*,
+    *ASKING RATE 12*, *RATE CLIMBING*), *Need 70 off 35*; past 18 *NO WAY HOME* (*TOO MANY TO GET*, *OUT OF REACH*, *ALL
+    BUT OVER*), *Asking rate 18.20, seems no way home now*; each once an innings.
+  After a wicket the title stays *OUT* (or *HAT-TRICK*: his own wickets on his own legal balls in a row, across his
+  overs; run outs don't count) and a comment goes just under it, over the batter's score and how he got out (*V Kohli
+  74 (48) · c Root b Archer*). In this order: *J Bumrah on a hat-trick* (*Hat-trick ball next for…*, *Two in two for…*,
+  *…one away from a hat-trick*); after more than 70, *A brilliant innings ends* (*Walks off to applause*, *End of a fine
+  knock*, *The big wicket at last*), or after 30 or more at a strike rate of 200, *A blazing cameo ends* (*Short but
+  explosive*, *The blitz is over*, *Quickfire knock ends*); a good spell's last over, *Superb spell, 4-22-3*; a wicket
+  within 20 runs of the one before, *2 wickets for 12 runs* (*Two in quick succession*, *2 down in 12 runs*, *Another
+  one gone quickly*) or, from 3, *Collapse: 3 down for 15 runs* (*The rot sets in: 3 for 15*, *3 for 15, real trouble
+  now*, *Batting falls apart: 3 for 15*); else the stand it ends, *Breaks a 45-run stand* (`standEnds`: *45-run stand
+  broken*, *Ends a stand of 45*, *Partnership of 45 over*).
 - On the team sheets, players show an initials avatar in team colours and a country flag.
 - The scorecard, the innings break, the result and the captain's report have the match screen's look (picked 2026-12-18): a
   title bar, plain cards with thin lines, one large score (`tvScore`), short names (`ShortNames`, with the plain `StatTable`,

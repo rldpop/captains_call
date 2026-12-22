@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 
 import 'ball_loader.dart';
+import 'commentary.dart' show standEnds;
 import 'confirm_dialog.dart';
 import 'controller.dart';
 import 'engine.dart';
@@ -1109,12 +1110,12 @@ class _OverStrip extends StatelessWidget {
     }
     final facing = e.batter;
     final (what, who, note) = switch (e.outcome) {
-      // a hat-trick, a bowler on one, or wickets falling close together take the place of the stand
-      'wicket' => (
-          news?.title ?? 'OUT',
-          _score(e.batter),
-          [e.how, if (news != null) news.note else if (_ended > 0) 'Stand of $_ended ends'].join('  ·  ')
-        ),
+      // the comment (a hat-trick, a fine innings, wickets falling close together, or else the stand it ends) goes
+      // just under OUT, over the batter's score and how he got out
+      'wicket' => switch (news?.note ?? (_ended > 0 ? standEnds(e, _ended) : '')) {
+          '' => (news?.title ?? 'OUT', _score(e.batter), e.how),
+          final said => (news?.title ?? 'OUT', said, '${_score(e.batter)}  ·  ${e.how}'),
+        },
       'wide' => ('Wide', facing, 'Extra run'),
       'noBall' => ('No ball', facing, 'Extra run, free hit next'),
       _ => (
@@ -1155,8 +1156,12 @@ class _OverStrip extends StatelessWidget {
           children: [
             SizedBox(
               height: line * largeText(context),
+              // a long headline (DOWN TO THE LAST OVER) shrinks alone, so the lines under it keep their size
               child: Center(
-                child: Text(title, style: tvTitle(size.text(large ? 46 : 32), color, line)),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: _pairWidth),
+                  child: tvFit(Text(title, style: tvTitle(size.text(large ? 46 : 32), color, line)), Alignment.center),
+                ),
               ),
             ),
             SizedBox(
@@ -1177,7 +1182,11 @@ class _OverStrip extends StatelessWidget {
 
   double get _pairWidth => size.pick(290, 300, 330);
 
-  Widget _who(Pal p, String who) => Text(who, style: tvText(size.text(15), p.text, w7, 1.35));
+  // a long line (a comment under OUT) shrinks alone
+  Widget _who(Pal p, String who) => ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: _pairWidth),
+        child: tvFit(Text(who, style: tvText(size.text(15), p.text, w7, 1.35)), Alignment.center),
+      );
 
   /// The stand that the newest wicket ended, in runs.
   int get _ended {

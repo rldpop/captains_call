@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:captains_call/commentary.dart' show linePick;
 import 'package:captains_call/controller.dart';
 import 'package:captains_call/game_screen.dart';
 import 'package:captains_call/match_model.dart';
@@ -27,6 +28,7 @@ void main() {
   final worlds = loadEraWorlds();
   final clubWorld = loadClubWorld();
   setUpAll(loadRealFonts);
+  setUp(() => linePick = (n, key) => 0);
 
   /// A 20-over match vs the System with the toss done and the openers in: you bat first when [bat].
   GameController start({required bool bat}) {
@@ -364,9 +366,9 @@ void main() {
           await tester.pump();
           if (out) {
             expect(find.text('OUT'), findsOneWidget);
-            expect(find.text('$a 47 (31)'), findsOneWidget);
-            expect(find.text(what == 'wicket' ? 'c Root b Archer  ·  Stand of 45 ends' : 'c Root b Archer  ·  2 wickets for 9 runs'),
-                findsOneWidget);
+            // the comment just under OUT, then his score and how he got out
+            expect(find.text(what == 'wicket' ? 'Breaks a 45-run stand' : '2 wickets for 9 runs'), findsOneWidget);
+            expect(find.text('$a 47 (31)  ·  c Root b Archer'), findsOneWidget);
             await tester.pump(Duration(milliseconds: g.ballMs));
             expect(find.text('OUT'), findsOneWidget);
           } else {
@@ -376,15 +378,16 @@ void main() {
             await tester.pump(Duration(milliseconds: g.ballMs));
             expect(find.text('FOUR'), findsNothing);
             if (what == 'fire') {
-              expect(find.text('${splitName(b).$2.toUpperCase()} ON FIRE'), findsOneWidget);
+              // with or without his name, by the length of the line
+              expect(find.textContaining(RegExp(r'(CUTS LOOSE|TEES OFF|ON FIRE)$')), findsOneWidget);
               expect(find.text('$b  4, 4, 4'), findsOneWidget);
               expect(find.text('3 boundaries in a row, 12 runs'), findsOneWidget);
             } else if (what == 'fifty') {
-              expect(find.text('FIFTY'), findsOneWidget);
+              expect(find.text('FIFTY UP'), findsOneWidget);
               expect(find.text('$a 51 (32)'), findsOneWidget);
               expect(find.text('6 fours, 1 six'), findsOneWidget);
             } else {
-              expect(find.text('50 STAND'), findsOneWidget);
+              expect(find.text('50 PARTNERSHIP'), findsOneWidget);
               expect(find.textContaining('  24 (14)', findRichText: true), findsOneWidget);
               expect(find.textContaining('  23 (14)', findRichText: true), findsOneWidget);
               expect(find.text('51 runs off 28 balls, 2 extras'), findsOneWidget);
