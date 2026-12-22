@@ -7,6 +7,8 @@ class Pal extends ThemeExtension<Pal> {
   final Color bg, panel, panel2, line, text, muted, green, lime, orange, red, blue;
   final Color field, row, onGreen;
   final Color fourBg, fourFg, fourLine, sixBg, sixFg, sixLine, wktBg, wktFg, wktLine, ballBg, ballLine;
+  /// SIX written in the six's gold on a panel, at 4.5:1 or more (the light theme's [sixLine] is too pale for text).
+  final Color sixText;
   /// The free hit: its flash, ball ring and pill ([fhLine]), and the solid FH badge ([fhBadge]).
   final Color fhBg, fhFg, fhLine, fhBadge;
   /// Text on [lime].
@@ -49,6 +51,7 @@ class Pal extends ThemeExtension<Pal> {
     required this.sixBg,
     required this.sixFg,
     required this.sixLine,
+    required this.sixText,
     required this.wktBg,
     required this.wktFg,
     required this.wktLine,
@@ -102,6 +105,7 @@ class Pal extends ThemeExtension<Pal> {
     sixBg: Color(0xFFF1B83C),
     sixFg: Color(0xFF221804),
     sixLine: Color(0xFFF1B83C),
+    sixText: Color(0xFFF1B83C),
     wktBg: Color(0xFFD63A4A),
     wktFg: Color(0xFFFFFFFF),
     wktLine: Color(0xFFD63A4A),
@@ -155,6 +159,7 @@ class Pal extends ThemeExtension<Pal> {
     sixBg: Color(0xFFF2B531),
     sixFg: Color(0xFF231802),
     sixLine: Color(0xFFD99A12),
+    sixText: Color(0xFF8A5A00),
     wktBg: Color(0xFFCB2C40),
     wktFg: Color(0xFFFFFFFF),
     wktLine: Color(0xFFCB2C40),

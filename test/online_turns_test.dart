@@ -474,7 +474,7 @@ void main() {
     game['chunk'] = {...game['chunk'] as Map, 'batPlan': 'balanced', 'bowlPlan': 'yorker'};
     final replay = g.applyServerDoc(next);
     await tester.pump();
-    expect(said('They bowl Yorkers'), findsOneWidget);
+    expect(said('You Balanced   They Yorkers'), findsOneWidget, reason: 'both plans, yours first');
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 700));
     }

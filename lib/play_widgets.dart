@@ -960,7 +960,8 @@ class _OverStrip extends StatelessWidget {
   }
 
   /// "Last over  14 RUNS, 1 WKT", and what the other side did: "They bowled ATTACK". While the over runs, "Over 13  5
-  /// RUNS" and "They bowl ATTACK": both sides have chosen by then. Your own plan stands in while theirs isn't known.
+  /// RUNS" and both plans, "You Balanced   They Attack": both sides have chosen by then. Your own plan stands in while
+  /// theirs isn't known.
   Widget _header(BuildContext context) {
     final p = context.pal;
     final balls = g.shownBalls;
@@ -1000,9 +1001,22 @@ class _OverStrip extends StatelessWidget {
     final verb = known != null ? (g.userBowling ? 'bat' : 'bowl') : (g.userBowling ? 'batted' : 'bowled');
     final they = TextSpan(text: 'They $verb ', style: small);
     final plan = named(known ?? (g.userBowling ? last!.batPlan : last!.bowlPlan));
+    // while the over runs, both plans, yours first: "You Balanced   They Attack" (built 2026-12-22)
+    final pending = g.match!.pending;
+    final both = known == null
+        ? null
+        : [
+            TextSpan(text: 'You ', style: small),
+            named(g.userBowling ? pending?.bowlPlan ?? g.selBowlPlan : pending?.batPlan ?? g.batPlanNow),
+            TextSpan(text: '   They ', style: small),
+            plan,
+          ];
     return LayoutBuilder(builder: (context, c) {
-      // plans changed after a wicket make it long: it first does without "They bowled", then without "Last over"
+      // plans changed after a wicket make it long: it first does without your plan, then without "They bowled", then
+      // without "Last over"
       final versions = [
+        if (both != null) ([when, what], both),
+        if (both != null) ([what], both),
         ([when, what], [they, plan]),
         ([when, what], [plan]),
         ([what], [plan]),
@@ -1069,10 +1083,33 @@ class _OverStrip extends StatelessWidget {
                     tween: Tween(begin: d, end: big != null && i == shown.length - 1 ? newest : d),
                     duration: time,
                     curve: Curves.easeOut,
-                    builder: (_, v, __) => BallDot(e, size: v),
+                    builder: (_, v, __) {
+                      // the big newest ball glows softly in its own colour when it is a four, a six or a wicket
+                      final p = context.pal;
+                      final glow = big == null || i != shown.length - 1
+                          ? null
+                          : e.wicket
+                              ? p.wktBg
+                              : e.runs == 6
+                                  ? p.sixBg
+                                  : e.runs == 4
+                                      ? p.fourBg
+                                      : null;
+                      if (glow == null) return BallDot(e, size: v);
+                      return DecoratedBox(
+                        decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: [
+                          BoxShadow(color: glow.withValues(alpha: .55), blurRadius: v * .42, spreadRadius: v * .05),
+                        ]),
+                        child: BallDot(e, size: v),
+                      );
+                    },
                   ),
+                // while the over runs, the balls to come show their number
                 for (var i = 0; i < open; i++)
-                  SizedBox.square(dimension: d, child: CustomPaint(painter: _DashedRing(context.pal.ballLine))),
+                  SizedBox.square(
+                      dimension: d,
+                      child: CustomPaint(
+                          painter: _DashedRing(context.pal.ballLine, big != null ? '${legal + i + 1}' : null))),
               ],
             ),
           ),
@@ -1129,7 +1166,13 @@ class _OverStrip extends StatelessWidget {
     return _words(
       context,
       title: what.toUpperCase(),
-      color: e.wicket ? p.red : (event ? p.text : p.muted),
+      color: e.wicket
+          ? p.red
+          : e.runs == 4
+              ? p.blue
+              : e.runs == 6
+                  ? p.sixText
+                  : (event ? p.text : p.muted),
       large: event,
       under: !e.wicket && at.contains(e.batter) ? _pair(context, at, e.batter) : _who(p, who),
       note: note,
@@ -1278,10 +1321,11 @@ class _OverStrip extends StatelessWidget {
 /// The line under the batter who faced the newest ball, so that a test can find it.
 const strikeLine = ValueKey('strike line');
 
-/// A ball of the over still to be bowled: an empty dashed ring.
+/// A ball of the over still to be bowled: an empty dashed ring, with its number in it ([label]) while the over runs.
 class _DashedRing extends CustomPainter {
   final Color color;
-  const _DashedRing(this.color);
+  final String? label;
+  const _DashedRing(this.color, [this.label]);
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
@@ -1293,10 +1337,20 @@ class _DashedRing extends CustomPainter {
     for (var i = 0; i < n; i++) {
       canvas.drawArc(r, i * 2 * math.pi / n, math.pi / n, false, paint);
     }
+    if (label != null) {
+      final t = TextPainter(
+        text: TextSpan(
+            text: label,
+            style: TextStyle(fontFamily: textFont, fontSize: size.width * .3, fontWeight: FontWeight.w600, color: color)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      t.paint(canvas, Offset((size.width - t.width) / 2, (size.height - t.height) / 2));
+      t.dispose();
+    }
   }
 
   @override
-  bool shouldRepaint(_DashedRing old) => old.color != color;
+  bool shouldRepaint(_DashedRing old) => old.color != color || old.label != label;
 }
 
 /// News that the online clock ran out and what was picked, over the foot of the cards. The balls themselves show only in

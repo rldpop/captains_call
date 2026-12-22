@@ -471,9 +471,11 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
     from 55*, the two figures in lime; no run rate (`_scoreLine`). At its top is the **over strip**
     (`_OverStrip`), the only place that shows a ball: never add a second one, as it splits the player's focus. Between
     overs it has the last over's balls on one row, under its runs and the plan the other side used (*Last over 14
-    RUNS*, *They bowled ATTACK*), in a band of your side's colour. While an over runs, the other side's plan shows there from the first ball (*They bowl
-    Attack*, `oppPlan` in `lib/controller.dart`), as both have chosen by then, and the newest ball is the big one in the row, with *FOUR*, *SIX* or
-    *OUT* right below it (dots and singles smaller and grey). Under that are the two batters, in the order of their
+    RUNS*, *They bowled ATTACK*), in a band of your side's colour. While an over runs, both plans show there from the first ball, yours first (*You Balanced
+    They Attack*; the other side's is `oppPlan` in `lib/controller.dart`), as both have chosen by then, and the newest ball is the big one in the row, with *FOUR* in
+    blue, *SIX* in gold (`sixText`) or *OUT* in red right below it (dots and singles smaller and grey). A big four, six or
+    wicket glows softly in its own colour, and the dashed rings of the balls to come show their number (big moments,
+    picked 2026-12-22 as D). Under that are the two batters, in the order of their
     table and without the bowler: the one who faced the ball in bold over a short lime line, which slides across when the
     strike changes (`_pair`, picked 2026-12-18). After a wicket it is a comment, such as the stand he ends
     (*Breaks a 45-run stand*), over his score and how he got out. With wides or
