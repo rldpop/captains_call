@@ -1,4 +1,5 @@
 import 'package:captains_call/controller.dart';
+import 'package:captains_call/engine.dart';
 import 'package:captains_call/game_screen.dart';
 import 'package:captains_call/pick_table.dart';
 import 'package:captains_call/match_awards.dart';
@@ -305,14 +306,15 @@ void main() {
     expect(find.text('New batter in'), findsOneWidget);
     expect(tester.widget<BatPick>(find.byType(BatPick)).name, b);
     expect(find.text('Keep your plan or change it for the rest of the over'), findsOneWidget);
-    await tester.tap(find.text('Yorkers').last);
+    final own = ownPlan('yorker', spin: g.spins(g.bowlerNow)); // Big turn for a spinner
+    await tester.tap(find.text(bowlPlans[own]!).last);
     await tester.pump();
-    expect(g.selBowlPlan, 'yorker');
+    expect(g.selBowlPlan, own);
     await tester.tap(said('Continue the over'));
     await tester.pump();
     expect(g.replanBatter, isNull);
     expect(find.text('New batter in'), findsNothing);
-    expect(g.match!.pending!.bowlPlan, 'yorker');
+    expect(g.match!.pending!.bowlPlan, own);
     await tester.pumpWidget(const SizedBox()); // the app leaves the game screen before the match
     g.backToLobby(); // the rest of the match is not needed
     await tester.pump(const Duration(seconds: 5));

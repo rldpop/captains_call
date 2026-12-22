@@ -174,10 +174,10 @@ class _Inn {
 }
 
 /// What an over brings in this game: the runs as a share of the ground's average score an over, and the
-/// wickets. Measured on thousands of simulated matches: the engine scores about 16% under the real averages
+/// wickets. Measured on thousands of simulated matches: the engine scores about 18% under the real averages
 /// the grounds come with, most of it in the middle and death overs.
-const _runsPerOver = {'powerplay': .96, 'middle': .8, 'death': .92};
-const _wkPerOver = {'powerplay': .4, 'middle': .28, 'death': .4};
+const _runsPerOver = {'powerplay': .95, 'middle': .78, 'death': .93};
+const _wkPerOver = {'powerplay': .41, 'middle': .3, 'death': .38};
 
 const _thePhase = {'powerplay': 'the powerplay', 'middle': 'the middle overs', 'death': 'the death overs'};
 const _batPlanName = {
@@ -665,6 +665,7 @@ class _Builder {
     'defensive': 'Going Defensive',
     'attacking': 'Attack for wickets',
     'yorker': 'Yorkers',
+    'turn': 'Big turn',
     'contain': 'Contain runs',
   };
 
@@ -677,6 +678,8 @@ class _Builder {
         ('yorker', 'powerplay') => 'Yorkers missed the mark in the powerplay: $what. Attack with the new ball.',
         ('yorker', 'middle') =>
           'Yorkers missed the mark in the middle overs: $what. Contain runs suits this phase.',
+        ('turn', 'powerplay') => 'Big turn came too early, in the powerplay: $what. Attack with the new ball.',
+        ('turn', 'death') => 'Big turn didn\'t hold them at the death: $what. Contain with a spinner there, or bowl Yorkers with pace.',
         _ => '${_planDone[plan] ?? plan} didn\'t suit ${_thePhase[ph]}: $what.',
       };
 

@@ -14,7 +14,15 @@ export const PHASES: Phase[] = ["powerplay", "middle", "death"];
 export const BAT_PLANS = ["balanced", "aggressive", "rotate", "defensive", "shield", "go"];
 /** Go for it: the batter who takes the risk hits a boundary or gets out. The same as _goForIt in lib/engine.dart. */
 const GO_FOR_IT = { dot: 0.26, one: 0.15, two: 0.15, three: 0.15, four: 1.66, six: 2.2, wicket: 5 };
-export const BOWL_PLANS = ["attacking", "yorker", "contain"];
+export const BOWL_PLANS = ["attacking", "yorker", "turn", "contain"];
+/** A spinner who turns the ball away from the batter; divided by these when he turns it in. The same as turnAway in lib/engine.dart. */
+const TURN_AWAY = { dot: 1.28, four: 0.83, six: 0.83, wicket: 1.17 };
+const TURN_IN = Object.fromEntries(Object.entries(TURN_AWAY).map(([k, v]) => [k, 1 / v]));
+/** The hand each kind of spin turns the ball away from; pace has none. */
+const TURNS_FROM: Record<string, string> = {
+  "Right-arm offbreak": "Left", "Left-arm wrist spin": "Left",
+  "Right-arm legbreak": "Right", "Slow left-arm orthodox": "Right",
+};
 
 const clampD = (lo: number, hi: number, x: number) => (x < lo ? lo : x > hi ? hi : x);
 const shr = (x: number, n: number, prior: number, k: number) => (x * n + prior * k) / (n + k);
@@ -28,7 +36,7 @@ export function phaseOf(overIdx: number, maxOvers: number): Phase {
 // ---------------------------------------------------------------- data
 interface PhaseStats { runs: number; balls: number; strikeRate: number; dismissals: number; bowlBalls: number; economy: number; wickets: number }
 export interface Player {
-  name: string; role: string; canBowl: boolean; keeper: boolean;
+  name: string; role: string; canBowl: boolean; keeper: boolean; battingStyle: string; bowlingStyle: string;
   batting: { runs: number; balls: number; strikeRate: number; dismissals: number; average: number };
   bowling: { balls: number; runsConceded: number; economy: number; wickets: number; strikeRate: number };
   phases: Record<string, PhaseStats>;
@@ -52,6 +60,7 @@ export function loadDataset(raw: any): Dataset {
     }
     return {
       name: String(j.name), role: j.role ?? "Batter", canBowl: j.canBowl === true, keeper: j.keeper === true,
+      battingStyle: String(j.battingStyle ?? ""), bowlingStyle: String(j.bowlingStyle ?? ""),
       batting: { runs: num(b.runs), balls: num(b.balls), strikeRate: num(b.strikeRate), dismissals: num(b.dismissals), average: num(b.average) },
       bowling: { balls: num(w.balls), runsConceded: num(w.runsConceded), economy: num(w.economy), wickets: num(w.wickets), strikeRate: num(w.strikeRate) },
       phases,
@@ -84,11 +93,13 @@ const BOWL_PLAN: Record<string, Tbl> = {
   yorker: { four: 0.72, six: 0.65, wicket: 1.18, dot: 1.2, wide: 1.25 },
   attacking: { wicket: 1.55, four: 1.05, six: 1.05, dot: 0.9 },
   contain: { four: 0.7, six: 0.62, dot: 1.28, wicket: 0.88 },
+  turn: { four: 0.72, six: 0.65, wicket: 1.18, dot: 1.2, wide: 1.25 },
 };
 const BOWL_STR: Record<string, Record<Phase, number>> = {
   yorker: { powerplay: 0.4, middle: 0.6, death: 1.2 },
   attacking: { powerplay: 1.1, middle: 1, death: 0.8 },
   contain: { powerplay: 0.8, middle: 1.1, death: 0.8 },
+  turn: { powerplay: 0.6, middle: 1.1, death: 0.4 },
 };
 
 export interface OutcomeArgs {
@@ -130,6 +141,19 @@ export class World {
   canBowl(n: string): boolean {
     const p = this.pmap.get(n);
     return !!p && (p.canBowl || p.role === "Bowler" || p.role === "All-rounder" || p.role === "Bowling option");
+  }
+  /** 1 when the bowler is a spinner who turns the ball away from the batter, -1 when he turns it in, 0 for pace. */
+  edge(batter: string, bowler: string): number {
+    const from = TURNS_FROM[this.pmap.get(bowler)?.bowlingStyle ?? ""], hand = this.pmap.get(batter)?.battingStyle;
+    return !from || !hand ? 0 : hand.startsWith(from) ? 1 : -1;
+  }
+  /**
+   * The second bowling plan is the bowler's own: Big turn ("turn") for a spinner, Yorkers for pace. App versions from
+   * before Big turn send "yorker" for everyone.
+   */
+  ownPlan(plan: string, bowler: string): string {
+    if (plan !== "yorker" && plan !== "turn") return plan;
+    return TURNS_FROM[this.pmap.get(bowler)?.bowlingStyle ?? ""] ? "turn" : "yorker";
   }
   isKeeper(n: string) { return this.pmap.get(n)?.keeper ?? false; }
   roleOf(n: string) { return this.pmap.get(n)?.role ?? (this.canBowl(n) ? "Bowling option" : "Batter"); }
@@ -206,6 +230,8 @@ export class World {
     const plan = (t: Tbl, k: number) => { for (const key of Object.keys(t)) p[key] *= 1 + (t[key] - 1) * k * PLAN_K; };
 
     mult(PHASE_BASE[a.phase]);
+    const e = this.edge(a.batter, a.bowler);
+    if (e !== 0) mult(e > 0 ? TURN_AWAY : TURN_IN);
     if (BAT_PLAN[a.batPlan]) plan(BAT_PLAN[a.batPlan], BAT_STR[a.batPlan][a.phase]);
     if (a.batPlan === "go") mult(GO_FOR_IT);
     if (BOWL_PLAN[a.bowlPlan]) plan(BOWL_PLAN[a.bowlPlan], BOWL_STR[a.bowlPlan][a.phase]);

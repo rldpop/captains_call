@@ -38,13 +38,13 @@ void main() {
       }
       if (g.replanBatter != null) g.confirmReplan();
     });
-    const batP = ['balanced', 'aggressive', 'rotate', 'defensive'], bowlP = ['attacking', 'yorker', 'contain'];
+    const batP = ['balanced', 'aggressive', 'rotate', 'defensive'], bowlP = ['attacking', 'yorker', 'turn', 'contain'];
     for (var guard = 0; guard < 60 && !g.match!.done; guard++) {
       if (g.inningsBreak != null) g.dismissInningsBreak();
       if (g.openersOpen) g.confirmOpeners();
       if (g.userBowling) {
         if (g.eligible.isNotEmpty) g.setBowler(g.eligible[rnd.nextInt(g.eligible.length)]);
-        g.setBowlPlan(bowlP[rnd.nextInt(3)]);
+        g.setBowlPlan(ownPlan(bowlP[rnd.nextInt(4)], spin: g.spins(g.selBowler)));
       } else {
         g.setBatPlan(batP[rnd.nextInt(4)]);
       }

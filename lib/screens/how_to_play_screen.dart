@@ -81,12 +81,38 @@ final _topics = [
         'plan for the rest of it.',
   ]),
   const _Topic('🎯', 'Bowling', [
-    'Before each over, pick a bowler and a plan: Attack for wickets, Yorkers or Contain runs. You choose '
+    'Before each over, pick a bowler and a plan: Attack for wickets, the bowler’s own plan (Yorkers for pace, '
+        'Big turn for spin) or Contain runs. You choose '
         'first: the batting side sees your bowler, but your plan only once it has chosen its own.',
     'When you take a wicket with balls left in the over, you see the new batter and can change your plan '
         'for the rest of the over.',
     'A bowler can bowl at most 4 overs in a 20-over match (1 in a 5-over match), and never two overs in a row.',
   ]),
+  const _Topic(
+    '🌀',
+    'Spin and pace',
+    [
+      'A spinner is good against a batter when the ball turns away from his bat: more dots and wickets, fewer '
+          'boundaries. Turning it in helps the batter.',
+      'The ball by a bowler’s name shows his type: a curl is spin, lines are pace. When you bowl it lights up, with '
+          'good v both, for a spinner who turns it away from both batters in.',
+      'The list of bowlers counts this too, so the best one for the two batters in is at the top.',
+      'When you bat and a spinner is on, look for the hand in bold when you choose the next batter: he finds him easier.',
+      'When you pick your bowlers, the line Their batters shows how many are right- and left-handed. Pick spinners to suit.',
+    ],
+    table: _Table(
+      head: ['Bowler', 'Good against'],
+      flex: [50, 50],
+      bold: 0,
+      rows: [
+        ['Off spin', 'Left-handers'],
+        ['Left-arm wrist spin', 'Left-handers'],
+        ['Leg spin', 'Right-handers'],
+        ['Left-arm spin', 'Right-handers'],
+        ['Pace', 'The same for both'],
+      ],
+    ),
+  ),
   const _Topic('⏱️', 'Match phases', [
     'Powerplay: the first 30% of the overs (overs 1–6 of a T20). Then the middle overs, and the death: '
         'the last 20% (overs 17–20).',
@@ -129,12 +155,12 @@ final _topics = [
         [
           'Middle\n7–16',
           'Rotate strike to keep wickets. Aggressive once both batters are set.',
-          'Contain. Attack to break a partnership.',
+          'Contain with pace, Big turn with spin. Attack to break a partnership.',
         ],
         [
           'Death\n17–20',
           'Aggressive: wickets in hand are there to be spent.',
-          'Yorkers, from your best death bowlers.',
+          'Yorkers, from your best pace bowlers. Contain with spin.',
         ],
       ],
     ),

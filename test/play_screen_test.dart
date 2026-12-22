@@ -774,7 +774,8 @@ void main() {
         final text = b.balls > 0
             ? bowlFigures(b)
             : bestPhase(g, n, phases) == 'middle'
-                ? (bat ? 'Best now' : 'Bowl now')
+                // a spinner who turns it in to both batters is never tagged
+                ? (g.poorMatch(n) ? 'Mid' : bat ? 'Best now' : 'Bowl now')
                 : 'Death';
         expect(find.descendant(of: find.byType(BowlingTable), matching: find.text(text)), findsWidgets, reason: n);
       }
@@ -837,7 +838,9 @@ void main() {
         await tester.tap(said('$verb over $over'));
         await settle(tester);
         expect(find.textContaining(RegExp('^Over $over   '), findRichText: true), findsWidgets);
-        expect(said(bat ? 'Aggressive' : 'Yorkers'), findsNothing, reason: 'the plans are locked');
+        for (final plan in bat ? ['Aggressive'] : ['Yorkers', 'Big turn']) {
+          expect(said(plan), findsNothing, reason: 'the plans are locked');
+        }
         expect(g.shownBalls, hasLength(1), reason: 'the first ball is on show');
         while (g.match!.pending != null) {
           final balls = g.match!.pending!.events.length;

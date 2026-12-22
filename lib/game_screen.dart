@@ -965,6 +965,7 @@ class _BatterPicker extends StatelessWidget {
             onChanged: (k) => k == 'go' ? g.askGo(true) : g.setBatPlan(k),
           ),
         ),
+      PickSpin(g),
       PickHead(g, bowling: false),
     ];
     return _PickModal(
@@ -1157,7 +1158,7 @@ class _ReplanPicker extends StatelessWidget {
                   context,
                   StrategyCards(
                     label: 'Keep your plan or change it for the rest of the over',
-                    items: bowlStrategyCards,
+                    items: bowlCardsFor(spin: g.spins(g.bowlerNow)),
                     icons: bowlPlanIcons,
                     effects: bowlPlanEffects,
                     phase: g.curPhase,

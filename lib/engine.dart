@@ -89,13 +89,29 @@ const Map<String, Map<String, double>> _bowlPlan = {
   'slower': {'wicket': 1.2, 'six': .78, 'four': .88, 'dot': 1.08},
   'attacking': {'wicket': 1.55, 'four': 1.05, 'six': 1.05, 'dot': .9},
   'contain': {'four': .7, 'six': .62, 'dot': 1.28, 'wicket': .88},
+  'turn': {'four': .72, 'six': .65, 'wicket': 1.18, 'dot': 1.2, 'wide': 1.25}, // a spinner's, as the yorker
 };
 const Map<String, Map<String, double>> _bowlStr = {
   'yorker': {'powerplay': .4, 'middle': .6, 'death': 1.2},
   'slower': {'powerplay': .5, 'middle': 1, 'death': 1.05},
   'attacking': {'powerplay': 1.1, 'middle': 1, 'death': .8},
   'contain': {'powerplay': .8, 'middle': 1.1, 'death': .8},
+  'turn': {'powerplay': .6, 'middle': 1.1, 'death': .4},
 };
+
+/// A spinner who turns the ball away from the batter: more dots and wickets, fewer boundaries. Divided by these when he
+/// turns it in ([World.edge]). Works in every phase and with every plan. Keep it the same as TURN_AWAY in
+/// functions/src/cc/world.ts.
+const Map<String, double> turnAway = {'dot': 1.28, 'four': .83, 'six': .83, 'wicket': 1.17};
+
+/// What one batter he turns the ball away from is worth to a spinner when bowlers are compared, as a part of his record.
+const double edgeWorth = .055;
+
+/// The second bowling plan is the bowler's own: Big turn for a spinner, Yorkers for pace. [plan] as he bowls it. Keep it
+/// the same as ownPlan in functions/src/cc/world.ts.
+String ownPlan(String plan, {required bool spin}) =>
+    plan == 'yorker' || plan == 'turn' ? (spin ? 'turn' : 'yorker') : plan;
+
 /// Go for it: the batter who takes the risk hits a boundary or gets out, with few dots and singles between. Applied in
 /// full in every phase, unlike [_batPlan]. Keep it the same as GO_FOR_IT in functions/src/cc/world.ts.
 const Map<String, double> _goForIt = {
@@ -342,9 +358,13 @@ class World {
     return (s.sr / _bSr[ph]! + s.avg / _bAvg[ph]!) / 2;
   }
 
-  /// Best first for the phase; equal players keep their order.
-  List<String> bestBowlers(Iterable<String> names, String ph) =>
-      stableSorted(names, (a, b) => bowlRating(b, ph).compareTo(bowlRating(a, ph)));
+  /// Best first for the phase, and against the batters he would bowl to ([facing]): a spinner counts for more when he turns
+  /// the ball away from them, and for less when he turns it in. Equal players keep their order.
+  List<String> bestBowlers(Iterable<String> names, String ph, [Iterable<String> facing = const []]) {
+    double rate(String n) => bowlRating(n, ph) * (1 + edgeWorth * facing.fold(0, (a, b) => a + edge(b, n)));
+    return stableSorted(names, (a, b) => rate(b).compareTo(rate(a)));
+  }
+
   List<String> bestBatters(Iterable<String> names, String ph) =>
       stableSorted(names, (a, b) => batRating(b, ph).compareTo(batRating(a, ph)));
 
@@ -364,6 +384,12 @@ class World {
   Matchup matchup(String batter, String bowler, String ph) {
     final bf = _batFactors(batter, ph), wf = _bowlFactors(bowler, ph);
     return Matchup(clampD(.4, 2.2, bf.sc * wf.sc), clampD(.3, 4.5, bf.wk * wf.wk));
+  }
+
+  /// 1 when [bowler] is a spinner who turns the ball away from [batter], -1 when he turns it in, 0 for pace.
+  int edge(String batter, String bowler) {
+    final from = pmap[bowler]?.turnsFrom ?? '', hand = pmap[batter]?.battingStyle ?? '';
+    return from.isEmpty || hand.isEmpty ? 0 : (hand.startsWith(from) ? 1 : -1);
   }
 
   String bowlerBlurb(String n, String ph) {
@@ -461,6 +487,8 @@ class World {
     void plan(Map<String, double> tbl, double k) => tbl.forEach((key, v) => p[key] = p[key]! * (1 + (v - 1) * k * planK));
 
     mult(_phaseBase[phase]!);
+    final e = edge(batter, bowler);
+    if (e != 0) turnAway.forEach((k, v) => p[k] = p[k]! * (e > 0 ? v : 1 / v));
     if (_batPlan.containsKey(batPlan)) plan(_batPlan[batPlan]!, _batStr[batPlan]![phase]!);
     if (batPlan == 'go') mult(_goForIt);
     if (_bowlPlan.containsKey(bowlPlan)) plan(_bowlPlan[bowlPlan]!, _bowlStr[bowlPlan]![phase]!);

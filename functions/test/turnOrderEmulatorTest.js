@@ -145,12 +145,13 @@ async function newMatch() {
     assert.equal(early.status, "FAILED_PRECONDITION", JSON.stringify(early));
     assert.match(early.error, /Wait until the bowler has been chosen/);
     const first = eligibleBowlers(w, m.game)[0];
+    const own = w.ownPlan("yorker", first); // "turn" for a spinner, whom older apps still send Yorkers
     assert.equal((await call(users[bowl], "ccOver", { matchId: id, plan: "yorker", bowler: "Nobody" })).status,
       "INVALID_ARGUMENT");
     assert.deepEqual(await call(users[bowl], "ccOver", { matchId: id, plan: "yorker", bowler: first }), { waiting: true });
     m = await mt.get();
     assert.deepEqual(m.awaiting, { type: "over", side: bat, bowler: first }, "the batting side sees the bowler");
-    assert.ok(!JSON.stringify(m).includes("yorker"), "the bowling plan is not in the match doc both phones read");
+    assert.ok(!/"(yorker|turn)"/.test(JSON.stringify(m)), "the bowling plan is not in the match doc both phones read");
     assert.deepEqual(await call(users[bowl], "ccOver", { matchId: id, plan: "contain", bowler: first }), { already: true });
     // Phones cannot read the secret doc that holds the plan.
     const peek = await fetch(
@@ -161,7 +162,7 @@ async function newMatch() {
     mt.plans.bowl = "yorker"; // in case a wicket falls in this over
     m = await mt.untilOver();
     const o = m.game.inn.overHistory[0];
-    assert.deepEqual([o.bowler, o.batPlan, o.bowlPlan], [first, "aggressive", "yorker"]);
+    assert.deepEqual([o.bowler, o.batPlan, o.bowlPlan], [first, "aggressive", own]);
     mt.plans.bowl = "attacking";
 
     // A wicket with balls left: new batter and batting plan, then the bowling side sees him and re-plans.

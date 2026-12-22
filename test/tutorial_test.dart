@@ -144,7 +144,9 @@ void main() {
       // the answer makes the most runs, and no other plan does as well with less risk
       final best = q.plans![q.answer]!;
       for (final e in q.plans!.entries) {
-        if (e.key != q.answer) expect(best.runs, greaterThan(e.value.runs));
+        if (e.key == q.answer) continue;
+        expect(best.runs, greaterThanOrEqualTo(e.value.runs));
+        if (best.runs == e.value.runs) expect(best.allOut, lessThan(e.value.allOut - 5));
       }
     });
   }

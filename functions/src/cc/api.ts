@@ -523,7 +523,7 @@ export const ccOver = onCall(OPTS, async (req) => {
       if (!BOWL_PLANS.includes(plan)) throw new HttpsError("invalid-argument", "Bad bowling plan.");
       const el = eligibleBowlers(w, g);
       if (typeof bowlerIn !== "string" || !el.includes(bowlerIn)) throw new HttpsError("invalid-argument", "That bowler is not eligible.");
-      pend.bowl = { bowler: bowlerIn, plan };
+      pend.bowl = { bowler: bowlerIn, plan: w.ownPlan(plan, bowlerIn) };
       if (pend.bat) { // the batting side chose first (a match that began before choices took turns)
         playPendingOver(tx, ref, m, g, pend);
         return { played: true };
@@ -584,8 +584,9 @@ export const ccReplan = onCall(OPTS, async (req) => {
       throw new HttpsError("failed-precondition", "Not your turn to set the bowling plan.");
     }
     await restorePlans(tx, ref, g);
-    changePlan(g.ctx, "bowl", plan);
-    runOver(world(), g);
+    const w = world();
+    changePlan(g.ctx, "bowl", w.ownPlan(plan, g.ctx.bowler));
+    runOver(w, g);
     saveGame(tx, ref, m, g);
   });
   return { ok: true };

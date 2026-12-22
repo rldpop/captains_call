@@ -9,6 +9,7 @@ import 'engine.dart';
 import 'filter_icons.dart';
 import 'match_model.dart';
 import 'play_widgets.dart' show bowlFigures;
+import 'player_plate.dart' show ballKey;
 import 'stat_table.dart';
 import 'theme.dart';
 import 'tv_style.dart';
@@ -148,6 +149,40 @@ class PickWicket extends StatelessWidget {
   }
 }
 
+/// Over the batters to choose from, when a spinner is bowling: which hand finds him easier. Their rows have it in bold.
+class PickSpin extends StatelessWidget {
+  final GameController g;
+  const PickSpin(this.g, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal, n = g.bowlerNow, pl = g.world.pmap[n];
+    if (n == null || pl == null || !pl.spinner) return const SizedBox.shrink();
+    final kind = pl.bowlKind;
+    return _ruled(
+      p,
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Row(children: [
+          SizedBox(
+              width: 20,
+              height: 20,
+              child: Center(child: CustomPaint(size: const Size.square(17), painter: FilterIcon('spin', p.orange, p.panel)))),
+          const SizedBox(width: 9),
+          Flexible(
+            child: tvFit(Text.rich(TextSpan(children: [
+              TextSpan(text: tvShortName(n), style: tvPlayerName(17.5, p.text, 20)),
+              TextSpan(
+                  text: '   ${kind[0].toLowerCase()}${kind.substring(1)}, easier for ${pl.turnsFrom == 'Left' ? 'right' : 'left'}-handers',
+                  style: tvText(13, p.muted, w5, 1.2)),
+            ]))),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 /// The columns of the table: the phase being played and each one to come. At the death there is room for the whole
 /// record too, which is all there is for a player who never played there.
 List<String> _columns(GameController g) {
@@ -202,8 +237,22 @@ class _PickRow extends StatelessWidget {
   final Color tint;
   final List<({String value, String under})> cells;
   final String spoken;
+
+  /// Whom he is good against, after [sub]: "good v T Head". [mark] is the icon after the name.
+  final String good;
+  final String? mark;
+
+  /// The icon is lit: he turns the ball away from both batters in.
+  final bool lit;
+
+  /// Before [sub], in bold.
+  final String lead;
   final VoidCallback? onTap;
   const _PickRow({
+    this.good = '',
+    this.mark,
+    this.lit = false,
+    this.lead = '',
     required this.g,
     required this.name,
     required this.shown,
@@ -251,10 +300,18 @@ class _PickRow extends StatelessWidget {
                             const SizedBox(width: 6),
                             CustomPaint(size: const Size.square(13), painter: FilterIcon('bat', p.lime, p.panel)),
                           ],
+                          if (mark != null) ...[
+                            const SizedBox(width: 7),
+                            CustomPaint(size: const Size.square(14), painter: FilterIcon(mark!, lit ? p.bowlMark : p.muted, selected ? tint : p.panel)),
+                          ],
                         ])),
-                        if (sub.isNotEmpty)
-                          tvFit(Text(sub,
-                              style: tvText(12.5, strongSub ? p.text : p.muted, strongSub ? w7 : w5, 1.25))),
+                        if (sub.isNotEmpty || good.isNotEmpty || lead.isNotEmpty)
+                          tvFit(Text.rich(TextSpan(children: [
+                            if (lead.isNotEmpty) TextSpan(text: sub.isEmpty ? lead : '$lead · ', style: tvText(12.5, p.text, w7, 1.25)),
+                            TextSpan(text: sub, style: tvText(12.5, strongSub ? p.text : p.muted, strongSub ? w7 : w5, 1.25)),
+                            if (good.isNotEmpty)
+                              TextSpan(text: '${sub.isEmpty ? '' : ' · '}$good', style: tvText(12.5, good.startsWith('good') ? p.text : p.muted, w5, 1.25)),
+                          ]))),
                       ],
                     ),
                   ),
@@ -294,7 +351,8 @@ class BowlPick extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pl = g.world.pmap[name], s = g.match!.inn, today = s.bowlStats[name];
-    final style = g.bowlStyleOf(name), how = style.isNotEmpty ? style : (pl?.role ?? '');
+    final kind = pl?.bowlKind ?? '', style = pl != null && pl.spinner ? kind : g.bowlStyleOf(name);
+    final how = style.isNotEmpty ? style : (pl?.role ?? '');
     final bowled = today != null && today.balls > 0;
     final cells = [
       for (final ph in _columns(g))
@@ -309,6 +367,9 @@ class BowlPick extends StatelessWidget {
       shown: ShortNames(s.bowl).of(name),
       sub: bowled ? bowlFigures(today) : how,
       strongSub: bowled,
+      mark: ballKey(g.world, name),
+      good: g.matchText(name),
+      lit: g.suitsBoth(name),
       selected: selected,
       tint: context.pal.bowlFill,
       cells: cells,
@@ -336,9 +397,11 @@ class BatPick extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pl = g.world.pmap[name];
+    final pl = g.world.pmap[name], bowler = g.batterOpts == null ? null : g.bowlerNow;
     final hand = g.batHandOf(name), role = pl?.role ?? '';
     final how = [if (hand.isNotEmpty) hand, if (role.isNotEmpty && (hand.isEmpty || role != 'Batter')) role].join(' · ');
+    final spin = bowler != null && hand.isNotEmpty && (g.world.pmap[bowler]?.spinner ?? false);
+    final suits = spin && g.world.edge(name, bowler) < 0;
     final cells = [
       for (final ph in _columns(g))
         if (pl == null)
@@ -350,8 +413,11 @@ class BatPick extends StatelessWidget {
       g: g,
       name: name,
       shown: ShortNames(g.match!.inn.bat).of(name),
-      sub: note ?? how,
-      strongSub: note != null,
+      lead: suits ? hand : '',
+      sub: !spin
+          ? note ?? how
+          : [if (!suits) hand, if (role != 'Batter') role, if (note != null) note!.toLowerCase()].join(' · '),
+      strongSub: note != null && !spin,
       selected: selected,
       onStrike: onStrike,
       tint: context.pal.batFill,

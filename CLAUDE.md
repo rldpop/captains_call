@@ -235,6 +235,29 @@ offers *Captain's Draft* first, then *Purse* (`quickDraft`, true at launch; `dra
 - *Attack for wickets:* more wickets, slightly more boundaries, fewer dots.
 - *Yorkers:* fewer boundaries, more dots and wickets, more wides.
 - *Contain runs:* fewer boundaries, more dots, fewer wickets.
+- *Big turn* (key `turn`, built 2026-12-22): a spinner's own plan, in the place of Yorkers and with the same effects, but
+  strongest in the middle overs. So there are always three cards, and the second goes with the bowler (`ownPlan` in
+  `lib/engine.dart`, `bowlCardsFor` in `lib/widgets.dart`). A picked Yorkers turns into Big turn when a spinner is chosen, and
+  back. The server does the same to what it is sent, as older app versions send Yorkers for everyone.
+
+**Spin and pace** (built 2026-12-22, picked over a *Good v* column and a list grouped by type)
+
+- One rule: a spinner is good against a batter when the ball turns away from his bat. Off spin and left-arm wrist spin are
+  good v left-handers, leg spin and slow left-arm v right-handers, and pace is the same for both (`turnsFrom` in
+  `lib/models.dart`, `edge` in `lib/engine.dart`). It works by itself, with every plan and in every phase: dots × 1.28, fours
+  and sixes × 0.83, wickets × 1.17 when he turns it away, and divided by those when he turns it in (`turnAway`, and
+  `TURN_AWAY` in `functions/src/cc/world.ts`: keep the two the same, `test/spin_pace_test.dart` checks it). That is about 2 runs
+  an over between away and in, twice the size measured in real T20s; at real size it hardly mattered.
+- **What the screens say:** a small ball marks each bowler's type, a curl for spin and lines for pace (`ballKey`). The heading of
+  the bowler's table has *Off spin · **good v both***, *good v T Head* or *easier for both*. In *Tap to bowl* the ball is lit,
+  with *good v both*, only for a spinner who turns it away from both batters in: lighting it for one batter made players
+  choose worse than the top of the list (measured). On phones under 380 wide the ball alone says it.
+- **The order** of the bowlers counts the match-up (`edgeWorth`, 5.5% for each batter), so the top of the list is right to take.
+  *Bowl now* and *Best now* are never on a spinner who turns it in to both.
+- **Batting:** *Who bats next?* names a spinner who is bowling, *K Yadav wrist spin, easier for right-handers* (`PickSpin`),
+  and the batters who suit have their hand in bold.
+- **Team selection:** with only bowlers listed and the other side known, *Their batters* over *5 right, 3 left* takes the place
+  of *Tap an icon for stats*. The record popup says *good v left-handers* after a spinner's style.
 
 **Bowling limits:** a bowler can bowl at most a fifth of the overs (4 in a 20-over match, 1 in a 5-over
 match) and never two overs in a row. The bowler list only offers bowlers who still leave a legal way to
@@ -255,6 +278,7 @@ each plan works:
 | Attack for wickets | **1.1** | 1.0 | 0.8 |
 | Yorkers | 0.4 | 0.6 | **1.2** |
 | Contain runs | 0.8 | **1.1** | 0.8 |
+| Big turn (spin only) | 0.6 | **1.1** | 0.4 |
 
 *1.0 is the plan's full effect, and bold marks each plan's best phase. Balanced has no effect to scale, and
 Shield tail and Go for it work the same in every phase. The values are `_batStr` and `_bowlStr` in `lib/engine.dart`.*
@@ -271,9 +295,11 @@ with:
 2. **Settling in:** a new batter is more likely to get out and hits fewer boundaries in the first few
    balls. Weaker batters take longer to settle.
 3. **The phase and both captains' plans**, scaled by the table above.
-4. **The ground:** a stadium whose average score is above the overall average gives more boundaries and
+4. **Spin:** a spinner who turns the ball away from the batter bowls more dots and wickets and fewer boundaries, and the
+   reverse when he turns it in.
+5. **The ground:** a stadium whose average score is above the overall average gives more boundaries and
    fewer wickets. A low-scoring ground does the reverse.
-5. **Free hit:** after a no-ball, the next ball can't take a wicket and boundaries are much more likely.
+6. **Free hit:** after a no-ball, the next ball can't take a wicket and boundaries are much more likely.
 
 Wickets split roughly into 62% caught (caught and bowled included), 18% bowled, 11% lbw, 5% run out (not
 credited to the bowler) and 4% stumped. A match ends in a win by runs, a win by wickets (with balls to
@@ -293,9 +319,9 @@ spare) or a tie. There is no Super Over.
   matches from the era tables in `tournament_prices.json`.
 - **XI:** 5 bowlers, 5 batters and one more batter or all-rounder, including a keeper and within the ₹100 Cr
   purse. Some randomness makes it change from match to match.
-- **Bowling:** the eligible bowler with the best economy for the phase, with a little noise. Plans: Attack
-  70% of the time in the powerplay, Contain or Attack evenly in the middle overs, Yorkers 60% of the time
-  at the death. It names the bowler as soon as the previous over ends, and the match screen shows him with his
+- **Bowling:** the eligible bowler with the best economy for the phase, counting whom a spinner turns the ball away from,
+  with a little noise. Plans: Attack 70% of the time in the powerplay; in the middle overs Attack or, as often, Contain
+  (Big turn from a spinner); at the death Yorkers 60% of the time (Contain from a spinner). It names the bowler as soon as the previous over ends, and the match screen shows him with his
   economy and strike rate for the phase. It picks the plan when the over starts.
 - **Batting first:** Aggressive 40% of the time in the powerplay and 60% at the death, Rotate strike 30% of
   the time in the middle overs, Balanced otherwise.
@@ -551,8 +577,9 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   *OUT*, and small section labels (`SmallLabel`). In tests, find
   texts with `said()` and `plate()` from `test/match_finders.dart`.
 - The plan cards (in the panel, and on one row in the popups after a wicket, `StrategyCards`) say in a few words what each plan does, and
-  tag the one that works above full strength in this phase BEST NOW (`planBestIn` in `lib/widgets.dart`, from
-  `planStrength`). In the powerplay no batting plan is above full strength, so none is tagged.
+  tag the one that works best above full strength in this phase BEST NOW, one card at most (`bestOf` in `lib/widgets.dart`, from
+  `planStrength`). In the powerplay no batting plan is above full strength, so none is tagged, nor any of a spinner's at the
+  death.
 - The bowler, openers, next batter and *New batter in* popups are one table each (picked 2026-12-18 over a card for each
   player; `lib/pick_table.dart`): a title bar in your side's colour (*Who bowls over 5?*, *Who bats next?*, *Who opens?*), the
   match in a line, then a 46-high row for each player: the short name over the bowling style or batting hand, and a column for
@@ -562,7 +589,8 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   tinted row. The openers say *On strike*, with the small lime bat, and *Other end*. No avatars here. A tap chooses, press and
   hold opens the record. The three era files have styles; the online set looks them up in the 2023–26 one by name, and a player with none
   shows his role.
-- The lists are sorted best first for the current phase (`bowlRating` and `batRating` in `lib/engine.dart`):
+- The lists are sorted best first for the current phase (`bowlRating` and `batRating` in `lib/engine.dart`; bowlers also by
+  whom they bowl to, see Spin and pace):
   economy and strike rate for bowlers, strike rate and average for batters, each against the pool's and
   counted equally, on the engine's adjusted numbers so thin records don't jump up. The bowler from
   that end, who bowled the over before last, is preselected while he may bowl (over 1's for over 3), and otherwise the top
@@ -658,7 +686,7 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   *Masterstroke*, *Good call*, *Missed trick* or *Big mistake* (`Grade`). Messages use cricket wording and say what
   to do instead (*Rotate strike was too slow for the death overs: 14/1 in 2 overs. Go Aggressive there.*).
   - **Measuring a call:** in runs against what an over of that phase usually brings in this game, with a wicket
-    worth about 7 runs. The engine scores about 16% under the grounds' real averages, so the usual over comes from
+    worth about 7 runs. The engine scores about 18% under the grounds' real averages, so the usual over comes from
     simulated matches (`_runsPerOver`, `_wkPerOver`): measure it again if the engine's scoring changes. A
     Masterstroke or a Big mistake is worth 20 runs or more (10 in a 5-over match).
   - **Plans:** right only when the plan suits the phase and paid off; wrong only when it works at 70% or less there

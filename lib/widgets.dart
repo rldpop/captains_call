@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'controller.dart';
 import 'engine.dart';
+import 'filter_icons.dart';
 import 'flags.dart';
 import 'match_model.dart';
 import 'models.dart';
@@ -278,6 +279,28 @@ const batPlanEffects = <String, String>{
 /// Whether [phase] is the plan's best: it works there above full strength ([planStrength]).
 bool planBestIn(String plan, String phase) => planStrength(plan, phase) >= 1.05;
 
+/// Of the cards shown, the one at its best in [phase]; the bowler's own plan comes before one as strong.
+String? bestOf(Iterable<String> plans, String phase) {
+  String? best;
+  for (final k in plans) {
+    if (!planBestIn(k, phase)) continue;
+    final by = best == null ? 1.0 : planStrength(k, phase) - planStrength(best, phase);
+    if (by > 0 || (by == 0 && k == 'turn')) best = k;
+  }
+  return best;
+}
+
+/// The bowling cards for the bowler: a spinner has Big turn where pace has Yorkers.
+Map<String, List<String>> bowlCardsFor({required bool spin}) => {
+      for (final e in bowlStrategyCards.entries)
+        if (e.key != (spin ? 'yorker' : 'turn')) e.key: e.value,
+    };
+
+/// A plan's icon; a spinner's own plan has the spin ball.
+Widget planIcon(IconData icon, double size, Color color, Color on) => icon == bowlPlanIcons['turn']
+    ? CustomPaint(size: Size.square(size + 2), painter: FilterIcon('spin', color, on))
+    : Icon(icon, size: size, color: color);
+
 /// The tile and the icon of the Go for it card: tinted amber, and solid when it is picked.
 Color riskTile(Pal p, bool on) => on ? p.orange : Color.alphaBlend(p.orange.withValues(alpha: .16), p.panel2);
 Color riskInk(Pal p, bool on) => on ? p.panel : p.orange;
@@ -286,6 +309,7 @@ Color riskInk(Pal p, bool on) => on ? p.panel : p.orange;
 const bowlPlanIcons = <String, IconData>{
   'attacking': Icons.track_changes, // target rings
   'yorker': Icons.filter_center_focus, // a pinpoint spot at the batter's feet
+  'turn': Icons.turn_slight_right, // it goes straight, then turns
   'contain': Icons.lock,
 };
 
@@ -293,12 +317,14 @@ const bowlPlanIcons = <String, IconData>{
 const bowlPlanEffects = <String, String>{
   'attacking': 'Wickets, more 4s',
   'yorker': 'Dots, some wides',
+  'turn': 'Dots, some wides',
   'contain': 'Saves runs',
 };
 
 const bowlStrategyCards = {
   'attacking': ['🎯', 'Attack'],
   'yorker': ['📍', 'Yorkers'],
+  'turn': ['🌀', 'Big turn'],
   'contain': ['🔒', 'Contain'],
 };
 
@@ -392,7 +418,8 @@ class StrategyCards extends StatelessWidget {
                       color: risk ? riskTile(p, on) : on ? (bowling ? p.bowlTile : p.batTile) : quietTile(p),
                       child: Align(
                         alignment: const Alignment(0, .6), // clear of the tag
-                        child: Icon(icons[k], size: 20, color: risk ? riskInk(p, on) : on ? Colors.white : p.text.withValues(alpha: .85)),
+                        child: planIcon(icons[k]!, 20, risk ? riskInk(p, on) : on ? Colors.white : p.text.withValues(alpha: .85),
+                            on ? (bowling ? p.bowlTile : p.batTile) : quietTile(p)),
                       ),
                     ),
                     Padding(
@@ -414,7 +441,7 @@ class StrategyCards extends StatelessWidget {
             ),
           ),
         ),
-        if (planBestIn(k, phase))
+        if (k == bestOf(items.keys, phase))
           Positioned(
             top: slim ? -7 : -8,
             left: 0,
@@ -491,6 +518,7 @@ class _PlayerRecord extends StatelessWidget {
             // a batter's tile is the green of the band, so a line parts them
             foregroundDecoration: const BoxDecoration(border: Border(right: BorderSide(color: Color(0x55FFFFFF)))),
             child: RoleGround(roleKey(world, name),
+                mark: plateIcon(world, name),
                 icon: 30, below: country == null ? null : CountryFlag(country, width: 20)),
           ),
           const SizedBox(width: 12),
@@ -598,7 +626,9 @@ class _PlayerRecord extends StatelessWidget {
 
   Widget _bowling(Pal p, double k, Player pl, PhaseTag? tag) {
     if (pl.bowling.balls <= 0) return Text('No bowling data.', style: tvText(14, p.muted));
-    return _table(p, k, 'Bowling', g.bowlStyleOf(name), tag, ball: true, cols: const ['Eco', 'SR', 'Wkts'], row: (ph) {
+    final from = pl.turnsFrom;
+    final style = from.isEmpty ? g.bowlStyleOf(name) : '${g.bowlStyleOf(name)} · good v ${from.toLowerCase()}-handers';
+    return _table(p, k, 'Bowling', style, tag, ball: true, cols: const ['Eco', 'SR', 'Wkts'], row: (ph) {
       final r = bowlPhaseRow(pl, ph);
       return [_f(r.eco, 2), _f(r.sr, 1), numStr(ph == 'all' ? pl.bowling.wickets : pl.phase(ph).wickets)];
     });

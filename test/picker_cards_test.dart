@@ -86,22 +86,23 @@ void main() {
         ..runs = 21;
       await openBowlers(tester);
       final card = find.byWidgetPredicate((w) => w is BowlPick && w.name == b);
-      Finder on(String t) => find.descendant(of: card, matching: find.textContaining(t));
+      Finder on(String t) => find.descendant(of: card, matching: find.textContaining(t, findRichText: true));
       expect(find.text('Who bowls over 1?'), findsOneWidget);
       // the phases are named once, over the table
       for (final t in ['PP', 'Mid', 'Death']) {
         expect(find.descendant(of: find.byType(PickHead), matching: find.text(t)), findsOneWidget);
         expect(on(t), findsNothing);
       }
-      expect(b, g.world.bestBowlers(g.eligible, 'powerplay').first);
+      expect(b, g.world.bestBowlers(g.eligible, 'powerplay', g.atTheCrease).first);
       expect(g.selBowler, b, reason: 'the best of them is picked for you');
       expect(on('2-21-1'), findsOneWidget, reason: 'he has bowled today');
       final fresh = g.eligible[1];
-      expect(g.bowlStyleOf(fresh), isNotEmpty);
+      final pl = g.world.pmap[fresh]!, how = pl.spinner ? pl.bowlKind : g.bowlStyleOf(fresh);
+      expect(how, isNotEmpty);
       expect(
           find.descendant(
               of: find.byWidgetPredicate((w) => w is BowlPick && w.name == fresh),
-              matching: find.text(g.bowlStyleOf(fresh))),
+              matching: find.textContaining(how, findRichText: true)),
           findsOneWidget);
       if (size.height > 700) {
         final list = find.ancestor(of: card, matching: find.byType(Scrollable)).first;
@@ -158,7 +159,7 @@ void main() {
       expect(find.descendant(of: find.byType(PickWicket), matching: find.text(names.of(partner))), findsOneWidget);
       expect(find.text('at the other end'), findsOneWidget);
       expect(find.text('41* (29)'), findsOneWidget);
-      if (size.height > 700) expect(find.text('Next in order'), findsOneWidget); // further down on the small phone
+      if (size.height > 700) expect(find.textContaining(RegExp('next in order', caseSensitive: false), findRichText: true), findsOneWidget); // further down on the small phone
       final first = tester.widget<BatPick>(find.byType(BatPick).first).name;
       expect(first, g.world.bestBatters(opts, 'middle').first);
       final head = find.byType(PickHead);

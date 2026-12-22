@@ -125,9 +125,27 @@ class Player {
 
   /// Optional head-shot URL ('' when none); cards fall back to an initials avatar.
   final String photo;
-  /// "Left Handed" and "Right-arm fast", say. Only the 2023–26 file has them ('' elsewhere).
+  /// "Left Handed" and "Right-arm fast", say ('' when not known).
   final String battingStyle, bowlingStyle;
   final bool canBowl, keeper;
+
+  /// The hand a spinner turns the ball away from, 'Left' or 'Right', as in [battingStyle]; '' for pace.
+  String get turnsFrom => switch (bowlingStyle) {
+        'Right-arm offbreak' || 'Left-arm wrist spin' => 'Left',
+        'Right-arm legbreak' || 'Slow left-arm orthodox' => 'Right',
+        _ => '',
+      };
+  bool get spinner => turnsFrom.isNotEmpty;
+
+  /// His type in a word or two for the match screen: "Off spin", "Leg spin", "Left-arm spin", "Pace".
+  String get bowlKind => switch (bowlingStyle) {
+        'Right-arm offbreak' => 'Off spin',
+        'Right-arm legbreak' => 'Leg spin',
+        'Slow left-arm orthodox' => 'Left-arm spin',
+        'Left-arm wrist spin' => 'Wrist spin',
+        '' => '',
+        _ => 'Pace',
+      };
   final double matches;
   final Batting batting;
   final Bowling bowling;

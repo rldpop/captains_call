@@ -17,6 +17,7 @@ import 'tournament.dart';
 export 'commentary.dart' show BallNews;
 import 'services/backend.dart';
 import 'stadiums.dart';
+import 'tv_style.dart' show tvShortName;
 import 'team_names.dart';
 
 enum AppPhase { lobby, squad, toss, game }
@@ -32,6 +33,7 @@ const batPlans = {
 const bowlPlans = {
   'attacking': 'Attack for wickets',
   'yorker': 'Yorkers',
+  'turn': 'Big turn',
   'contain': 'Contain runs',
 };
 
@@ -1353,7 +1355,7 @@ class GameController extends ChangeNotifier {
           _callTimeout(_oppKey); // no eligible bowler on our side: let the server choose
           return;
         }
-        _flash(userBowling ? '⏱ Time up — $selBowler bowls ($selBowlPlan).' : '⏱ Time up — batting: ${batPlans[batPlanNow]}.',
+        _flash(userBowling ? '⏱ Time up — $selBowler bowls (${bowlPlans[selBowlPlan]}).' : '⏱ Time up — batting: ${batPlans[batPlanNow]}.',
             'info', 2200);
         playOver();
     }
@@ -2334,7 +2336,7 @@ class GameController extends ChangeNotifier {
       return _canFinish(caps, pool.indexOf(p), r, {});
     }).toList();
     if (safe.isNotEmpty) el = safe;
-    eligible = el = world.bestBowlers(el, curPhase);
+    eligible = el = world.bestBowlers(el, curPhase, atTheCrease);
     // Each over starts with the bowler from that end, who bowled the one before last, for as long as he may bowl, and
     // otherwise with the best for the phase. Your own choice stays when the same over comes in again online.
     final over = '${s.num}|${s.overHistory.length}';
@@ -2343,6 +2345,7 @@ class GameController extends ChangeNotifier {
       selBowler = el.contains(end) ? end : el.firstOrNull;
     }
     _bowlerFor = over;
+    _ownBowlPlan();
     oppBowler = (!isOnline && !userBowling) ? aiChoice(true).bowler : null;
   }
 
@@ -2354,8 +2357,35 @@ class GameController extends ChangeNotifier {
     return m.pending?.bowler ?? midOverBowler ?? (userBowling ? selBowler : oppBowler);
   }
 
+  bool spins(String? n) => world.pmap[n]?.spinner ?? false;
+
+  /// The batters in whom spinner [n] turns the ball away from: he is good against them.
+  List<String> goodV(String n) => [for (final b in atTheCrease) if (world.edge(b, n) > 0) b];
+
+  /// "good v T Head", "good v both", or '' for pace and for a spinner who turns it in to them.
+  String goodVText(String n) {
+    final l = goodV(n);
+    return l.isEmpty ? '' : 'good v ${l.length > 1 ? 'both' : tvShortName(l.first)}';
+  }
+
+  /// He turns the ball away from both batters in: only then is the match-up worth picking him for, and his ball is lit.
+  bool suitsBoth(String n) => goodV(n).length == 2;
+
+  /// As [goodVText], and "easier for both" for a spinner who turns it in to both batters in.
+  String matchText(String n) {
+    final good = goodVText(n);
+    return good.isEmpty && spins(n) && atTheCrease.length == 2 ? 'easier for both' : good;
+  }
+
+  /// The match-up is against him: he turns it in to both.
+  bool poorMatch(String n) => matchText(n) == 'easier for both';
+
+  /// The second card is the bowler's own plan, so it stays picked when a bowler of the other type comes on.
+  void _ownBowlPlan() => selBowlPlan = ownPlan(selBowlPlan, spin: spins(selBowler));
+
   void setBowler(String? v) {
     selBowler = v;
+    _ownBowlPlan();
     _n();
   }
 
@@ -2431,7 +2461,8 @@ class GameController extends ChangeNotifier {
   }
 
   // ---- the system's decisions ----
-  AiChoice aiChoice(bool aiBowling) {
+  /// Its bowler and plan, or its batting plan. The plan is for [bowler] when he is already named.
+  AiChoice aiChoice(bool aiBowling, {String? bowler}) {
     final m = match!;
     final s = m.inn;
     final ph = curPhase;
@@ -2440,18 +2471,21 @@ class GameController extends ChangeNotifier {
       String? best;
       double bestScore = 1e9;
       for (final n in eligible) {
-        final sc = world.aiBowlerEco(n, ph) + rnd.nextDouble() * 1.6;
+        final edge = atTheCrease.fold(0, (a, b) => a + world.edge(b, n));
+        final sc = (world.aiBowlerEco(n, ph) + rnd.nextDouble() * 1.6) * (1 - edgeWorth * edge);
         if (sc < bestScore) {
           bestScore = sc;
           best = n;
         }
       }
+      // a spinner has Big turn in the middle overs, and nothing better than Contain at the death
+      final who = bowler ?? best, spin = spins(who);
       final plan = ph == 'death'
-          ? (r < .6 ? 'yorker' : 'attacking')
+          ? (r < .6 ? (spin ? 'contain' : 'yorker') : 'attacking')
           : ph == 'powerplay'
               ? (r < .7 ? 'attacking' : 'contain')
-              : (r < .5 ? 'contain' : 'attacking');
-      return AiChoice(best, plan);
+              : (r < .5 ? (spin ? 'turn' : 'contain') : 'attacking');
+      return AiChoice(who, plan);
     }
     final left = m.maxOvers * 6 - s.legal;
     final rr = (s.target != null && left > 0) ? (s.target! - s.runs) / (left / 6) : 0.0;
@@ -2500,8 +2534,8 @@ class GameController extends ChangeNotifier {
       batPlan = aiChoice(false).plan;
     } else {
       batPlan = batPlanNow;
-      final c = aiChoice(true);
-      bowler = oppBowler ?? c.bowler; // the bowler it named after the last over
+      final c = aiChoice(true, bowler: oppBowler); // the bowler it named after the last over
+      bowler = c.bowler;
       bowlPlan = c.plan;
     }
     await _startOver(bowler, batPlan, bowlPlan, goer: userBowling ? null : goer);
@@ -2725,11 +2759,11 @@ class GameController extends ChangeNotifier {
   /// The System picks again with its usual logic; autoplay picks for both sides.
   Future<void> _replanAfterWicket(OverCtx ctx, String batter) async {
     if (autoOn) {
-      ctx.changePlan(bat: aiChoice(false).plan, bowl: aiChoice(true).plan);
+      ctx.changePlan(bat: aiChoice(false).plan, bowl: aiChoice(true, bowler: ctx.bowler).plan);
       return;
     }
     if (!userBowling) {
-      ctx.changePlan(bat: goer != null ? 'go' : selBatPlan, bowl: aiChoice(true).plan, goer: goer);
+      ctx.changePlan(bat: goer != null ? 'go' : selBatPlan, bowl: aiChoice(true, bowler: ctx.bowler).plan, goer: goer);
       return;
     }
     ctx.changePlan(bat: aiChoice(false).plan);
@@ -2891,9 +2925,9 @@ class GameController extends ChangeNotifier {
           continue;
         }
         if (mm.inningsOver) break;
-        final bowl = aiChoice(true), bat = aiChoice(false);
         // While the System bowls, it keeps the bowler it has already named.
-        final bowler = userBowling ? bowl.bowler : (oppBowler ?? bowl.bowler);
+        final bowl = aiChoice(true, bowler: userBowling ? null : oppBowler), bat = aiChoice(false);
+        final bowler = bowl.bowler;
         if (bowler == null) {
           if (++fails >= 3) {
             _stopAuto('Autoplay stopped: no eligible bowler available.');

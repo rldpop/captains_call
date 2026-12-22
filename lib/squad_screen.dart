@@ -889,6 +889,13 @@ class CountryFilterButton extends StatelessWidget {
 /// The widths on a plate that its headings share: a figure, the price with its line, and the gap before that.
 const double _figureW = 44, _priceW = 81, _priceGap = 2;
 
+/// The other side's batters by hand, "5 right, 3 left", or null while no one is known.
+String? _hands(GameController g) {
+  final l = [for (final n in g.selected[1]) if (g.world.pmap[n] case final p? when p.role != 'Bowler') p.battingStyle.startsWith('L')];
+  final left = l.where((x) => x).length;
+  return l.isEmpty ? null : '${l.length - left} right, $left left';
+}
+
 /// The headings of the plates' figures and the price sort, over their columns. Before them, the country
 /// filter as a chip that clears it, the specialist filter that is on, or how to see a player's record.
 class _ListHead extends StatelessWidget {
@@ -916,7 +923,13 @@ class _ListHead extends StatelessWidget {
                   ? CountryClear(country, () => g.setCountry('all'))
                   : phase != null
                       ? tvFit(tvLabel(phase, tvTitle(15, p.text, 17)))
-                      : tvFit(Text('Tap an icon for stats', style: small)),
+                      // with bowlers listed, the hands they would bowl to, once the other side is known
+                      : _hands(g) != null && rows.isNotEmpty && rows.every((r) => r.ball)
+                          ? tvFit(Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                              Text('Their batters', style: small),
+                              Text(_hands(g)!, style: tvText(13, p.text, w7, 1.2)),
+                            ]))
+                          : tvFit(Text('Tap an icon for stats', style: small)),
             ),
           ),
           const SizedBox(width: 4),
@@ -1162,7 +1175,7 @@ class _PlayerRow extends StatelessWidget {
                                         if (both)
                                           CustomPaint(
                                               size: const Size.square(12),
-                                              painter: FilterIcon(r.ball ? 'bowl' : 'bat',
+                                              painter: FilterIcon(r.ball ? ballKey(w, name) : 'bat',
                                                   roleInk(p, r.ball ? 'bowl' : 'bat', lit: st.lit), bg)),
                                         figure(r.sr),
                                         figure(r.other),
@@ -1546,7 +1559,7 @@ class _SlotCard extends StatelessWidget {
             height: 27,
             child: Center(
                 child: CustomPaint(
-                    size: const Size.square(17), painter: FilterIcon(role, roleInk(p, role), p.batFill))),
+                    size: const Size.square(17), painter: FilterIcon(plateIcon(g.world, name), roleInk(p, role), p.batFill))),
           ),
           Expanded(child: tvFit(Text(shortName(name), style: tvPlayerName(9, p.text, 11)), Alignment.center)),
         ],

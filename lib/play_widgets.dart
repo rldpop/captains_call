@@ -12,6 +12,7 @@ import 'controller.dart';
 import 'engine.dart';
 import 'filter_icons.dart';
 import 'match_model.dart';
+import 'player_plate.dart' show ballKey;
 import 'settings.dart';
 import 'theme.dart';
 import 'tv_style.dart';
@@ -436,12 +437,18 @@ class PlayersCard extends StatelessWidget {
           largeText(context);
   double _head(BuildContext context) => size.pick(19, 21, 25) * largeText(context);
 
-  Widget _heading(BuildContext context, Color color, String name, List<Widget> Function(TextStyle) figures) {
+  Widget _heading(BuildContext context, Color color, String name, List<Widget> Function(TextStyle) figures, {String good = ''}) {
     final style = tvText(size.text(12), context.pal.text, w5, 1.15);
     return Container(
       height: _head(context),
       color: color,
-      child: ExcludeSemantics(child: _cells(Text(name, style: style), figures(style))),
+      child: ExcludeSemantics(
+          child: _cells(
+              tvFit(Text.rich(TextSpan(children: [
+                TextSpan(text: name),
+                if (good.isNotEmpty) TextSpan(text: '  ·  $good', style: good.startsWith('good') ? style.copyWith(fontWeight: w7) : style),
+              ]), style: style)),
+              figures(style))),
     );
   }
 
@@ -474,8 +481,9 @@ class PlayersCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _heading(context, mine ? p.bowlFill : p.panel2, 'Bowler',
-            (style) => n == null ? const [] : [for (final h in const ['O', 'R', 'W']) Text(h, style: style)]),
+        _heading(context, mine ? p.bowlFill : p.panel2, n == null || !known ? 'Bowler' : g.world.pmap[n]!.bowlKind,
+            (style) => n == null ? const [] : [for (final h in const ['O', 'R', 'W']) Text(h, style: style)],
+            good: n == null ? '' : g.matchText(n)),
         SizedBox(
           height: _row(context, bowler: true),
           child: n == null
@@ -491,11 +499,9 @@ class PlayersCard extends StatelessWidget {
                           const SizedBox(width: 7),
                           Semantics(
                             label: 'bowling',
-                            child: sideIcon(
-                                bowling: true,
-                                color: mine ? p.bowlMark : p.orange,
-                                on: p.panel,
-                                size: hub ? _lerp(20, 23) : size.text(17)),
+                            child: CustomPaint(
+                                size: Size.square(hub ? _lerp(22, 25) : size.text(19)),
+                                painter: FilterIcon(ballKey(g.world, n), mine ? p.bowlMark : p.orange, p.panel)),
                           ),
                         ]),
                         [
@@ -725,7 +731,7 @@ class BowlingTable extends StatefulWidget {
   static List<String> toPick(GameController g, int rows) {
     final s = g.match!.inn, last = s.lastBowler;
     final can = g.eligible.where((n) => n != g.bowlerNow).toList();
-    final rest = g.world.bestBowlers(s.bowl.where(g.world.canBowl), g.curPhase);
+    final rest = g.world.bestBowlers(s.bowl.where(g.world.canBowl), g.curPhase, g.atTheCrease);
     final order = {
       ...can.take(rows - (last == null || last == g.bowlerNow ? 0 : 1)),
       if (last != null) last,
@@ -790,7 +796,7 @@ class _BowlingTableState extends State<BowlingTable> {
         shape: RoundedRectangleBorder(borderRadius: const BorderRadius.all(cardRadius), side: BorderSide(color: p.line)),
         child: LayoutBuilder(builder: (context, c) {
           // three phases on a narrow phone: the columns give the names some room
-          final slim = phases.length == 3 && c.maxWidth < 380;
+          final narrow = c.maxWidth < 380, slim = narrow && phases.length == 3;
           final wide = (figures: slim ? 70.0 : 78.0, eco: slim ? 44.0 : 63.0);
           Widget cell(double width, Widget child) => Container(
               width: width,
@@ -819,7 +825,7 @@ class _BowlingTableState extends State<BowlingTable> {
                 ]),
               ),
               for (final (i, n) in names.indexed)
-                _bowler(context, n, height: row, open: open, first: i == 0, phases: phases, wide: wide, cell: cell),
+                _bowler(context, n, height: row, open: open, first: i == 0, phases: phases, wide: wide, cell: cell, narrow: narrow),
             ],
           );
         }),
@@ -836,6 +842,7 @@ class _BowlingTableState extends State<BowlingTable> {
     required List<String> phases,
     required ({double figures, double eco}) wide,
     required Widget Function(double, Widget) cell,
+    required bool narrow,
   }) {
     final p = context.pal, s = g.match!.inn, cap = g.bowlCap, mine = g.userBowling;
     final b = s.bowlStats[n] ?? BowlStat(), done = BowlingTable._done(s, n), pl = g.world.pmap[n];
@@ -845,7 +852,7 @@ class _BowlingTableState extends State<BowlingTable> {
     // overs-runs-wickets, as on a scorecard; one who hasn't bowled gets the phase to come that suits him best
     final figures = bowled ? bowlFigures(b) : null;
     final when = bowled ? null : bestPhase(g, n, phases);
-    final now = when == phases.first;
+    final now = when == phases.first && !g.poorMatch(n);
     final whenText = when == null ? '' : (now ? (mine ? 'Bowl now' : 'Best now') : phaseShort[when]!);
     // "J Bumrah", as in the tables above; two in one side who share that keep their full names
     final short = tvShortName(n), twice = s.bowl.where((o) => tvShortName(o) == short).length > 1;
@@ -857,13 +864,15 @@ class _BowlingTableState extends State<BowlingTable> {
             : done >= cap
                 ? 'all $cap bowled'
                 : 'not this over'; // the others couldn't finish the innings without him
+    final suits = g.suitsBoth(n) && why.isEmpty;
     final record = pl == null ? null : () => showPlayerInfo(context, g, n);
     final onTap = !mine ? record : (open && can ? () => _choose(n) : null);
     return Semantics(
       button: onTap != null,
       label: [
         n,
-        if (why.isNotEmpty) why,
+        if (pl != null && pl.bowlKind.isNotEmpty) pl.bowlKind,
+        if (why.isNotEmpty) why else if (mine && g.matchText(n).isNotEmpty) g.matchText(n),
         '$done of $cap over${cap == 1 ? '' : 's'} bowled',
         if (bowled)
           '${fmtOvers(b.balls)} overs, ${b.runs} runs, ${b.wickets} wicket${b.wickets == 1 ? '' : 's'} today'
@@ -888,12 +897,19 @@ class _BowlingTableState extends State<BowlingTable> {
               children: [
                 Expanded(
                   child: tvFit(Row(mainAxisSize: MainAxisSize.min, children: [
-                    if (n == g.bowlerNow) ...[
-                      sideIcon(bowling: true, color: mine ? mark : p.orange, on: p.panel, size: 12),
-                      const SizedBox(width: 5),
-                    ],
+                    // spin or pace, lit when he turns it away from both batters in
+                    CustomPaint(
+                        size: Size.square(size.text(15)),
+                        painter: FilterIcon(
+                            ballKey(g.world, n),
+                            mine ? (suits ? mark : p.muted) : (n == g.bowlerNow ? p.orange : p.muted),
+                            p.panel)),
+                    const SizedBox(width: 8),
                     Text(twice ? n : short, style: tvPlayerName(size.text(mine ? 17 : 15.5), p.text, mine ? 20 : 17)),
-                    if (why.isNotEmpty) Text('  $why', style: tvText(size.text(12), p.text, w5)),
+                    if (why.isNotEmpty)
+                      Text('  $why', style: tvText(size.text(12), p.text, w5))
+                    else if (mine && suits && !narrow)
+                      Text('  ${g.goodVText(n)}', style: tvText(size.text(12), p.text, w5)),
                   ])),
                 ),
                 cell(
@@ -1553,7 +1569,7 @@ class PlanCards extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final bowling = g.userBowling;
-    final items = bowling ? bowlStrategyCards : batStrategyCards;
+    final items = bowling ? bowlCardsFor(spin: g.spins(g.bowlerNow)) : batStrategyCards;
     final keys = [for (final k in items.keys) if (k != (g.goOffered() ? 'shield' : 'go')) k];
     Widget card(String k) => _PlanCard(
           name: k == 'rotate' ? 'Rotate' : items[k]![1],
@@ -1566,7 +1582,7 @@ class PlanCards extends StatelessWidget {
           size: size,
           height: height(context, size, bowling: bowling),
           slim: !bowling,
-          best: planBestIn(k, g.curPhase),
+          best: k == bestOf(keys, g.curPhase),
           selected: k == (bowling ? g.selBowlPlan : g.batPlanNow),
           onTap: enabled ? () => bowling ? g.setBowlPlan(k) : (k == 'go' ? g.askGo(true) : g.setBatPlan(k)) : null,
         );
@@ -1624,7 +1640,8 @@ class _PlanCard extends StatelessWidget {
       color: risk ? riskTile(p, selected) : selected ? tile : Color.alphaBlend(p.muted.withValues(alpha: .12), p.panel2),
       child: Align(
         alignment: const Alignment(0, .75), // clear of the BEST NOW tag
-        child: Icon(icon, size: 22, color: risk ? riskInk(p, selected) : selected ? Colors.white : p.text.withValues(alpha: .85)),
+        child: planIcon(icon, 22, risk ? riskInk(p, selected) : selected ? Colors.white : p.text.withValues(alpha: .85),
+            selected ? tile : Color.alphaBlend(p.muted.withValues(alpha: .12), p.panel2)),
       ),
     );
     final words = Column(

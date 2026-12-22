@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 /// The squad screen's filter icons, drawn on a 24-unit square: a bat, a ball, both, a keeping glove, the
@@ -60,6 +62,22 @@ class FilterIcon extends CustomPainter {
         _bat(cv, const Offset(12, 12), 1, .72);
       case 'bowl':
         _ball(cv, const Offset(12, 12), 9.5);
+      case 'spin':
+        // the ball with an arrow curling over it
+        const o = Offset(12, 14.4), r = 10.4;
+        _ball(cv, o, 6.7);
+        const from = math.pi * 1.02, sweep = math.pi * .74;
+        cv.drawArc(Rect.fromCircle(center: o, radius: r), from, sweep, false, line..strokeWidth = 2.5);
+        const end = from + sweep;
+        final out = Offset(math.cos(end), math.sin(end)), on = Offset(-out.dy, out.dx), tip = o + out * r;
+        cv.drawPath(
+            Path()..addPolygon([tip + on * 5.4, tip + out * 4 - on * .8, tip - out * 4 - on * .8], true), f);
+      case 'pace':
+        // the ball with speed lines behind it
+        _ball(cv, const Offset(15.8, 12), 7.7);
+        for (final (x, y, to) in const [(3.6, 5.6, 8.0), (1.2, 12.0, 5.4), (3.6, 18.4, 8.0)]) {
+          cv.drawLine(Offset(x, y), Offset(to, y), line..strokeWidth = 2.4);
+        }
       case 'ar':
         _bat(cv, const Offset(9.6, 12), .95, .5);
         cv.drawCircle(const Offset(18.2, 17.6), 6.2, Paint()..color = bg);

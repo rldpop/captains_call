@@ -66,7 +66,8 @@ function mergePhase(list) {
 function mergePlayer(versions) {
   const latest = versions[versions.length - 1];
   if (versions.length === 1) {
-    const { overseas: _drop, ...rest } = latest;
+    // battingStyle and bowlingStyle stay: spin works by the batter's hand (edge in src/cc/world.ts)
+    const { overseas, bowlingType, battingOrder, weakness, ...rest } = latest; // the game doesn't use the first four
     return rest;
   }
   const phases = {};
@@ -83,6 +84,8 @@ function mergePlayer(versions) {
     bowling: mergeBowling(versions.map((v) => v.bowling)),
     phases,
     country: latest.country ?? "",
+    battingStyle: latest.battingStyle ?? "",
+    bowlingStyle: latest.bowlingStyle ?? "",
   };
 }
 

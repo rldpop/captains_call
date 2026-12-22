@@ -29,6 +29,18 @@ String roleKey(World w, String n) {
   return r == 'All-rounder' ? 'ar' : 'bat';
 }
 
+/// A bowler's ball: with a curl for spin, with speed lines for pace, plain when his style isn't known.
+String ballKey(World w, String n) {
+  final pl = w.pmap[n];
+  return pl == null || pl.bowlingStyle.isEmpty ? 'bowl' : (pl.spinner ? 'spin' : 'pace');
+}
+
+/// The icon of a player's plate: his role's, and for a bowler his kind of ball.
+String plateIcon(World w, String n) {
+  final r = roleKey(w, n);
+  return r == 'bowl' ? ballKey(w, n) : r;
+}
+
 const roleNames = {'wk': 'Wicketkeeper', 'bowl': 'Bowler', 'ar': 'All-rounder', 'bat': 'Batter'};
 
 /// A role's icon on its colour, as on the match screen: green with the bat, teal with the ball, half of each for an
@@ -41,7 +53,8 @@ class RoleGround extends StatelessWidget {
 
   /// Below the icon: the flag.
   final Widget? below;
-  const RoleGround(this.role, {required this.icon, this.lit = true, this.below});
+  final String? mark;
+  const RoleGround(this.role, {required this.icon, this.lit = true, this.below, this.mark});
 
   @override
   Widget build(BuildContext context) {
@@ -60,7 +73,7 @@ class RoleGround extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           // the ball's seam is cut out of it, and an all-rounder's ball is on the teal half
-          CustomPaint(size: Size.square(icon), painter: FilterIcon(role, fg, both ? p.bowlSolid : bg)),
+          CustomPaint(size: Size.square(icon), painter: FilterIcon(mark ?? role, fg, both ? p.bowlSolid : bg)),
           if (below != null) ...[const SizedBox(height: 6), below!],
         ],
       ),
@@ -130,9 +143,10 @@ class RoleTile extends StatelessWidget {
               ? Center(
                   child: CustomPaint(
                       size: Size.square(icon),
-                      painter: FilterIcon(roleKey(w, name), roleInk(p, roleKey(w, name), lit: lit), plainOn!)))
+                      painter: FilterIcon(plateIcon(w, name), roleInk(p, roleKey(w, name), lit: lit), plainOn!)))
               : RoleGround(
                   roleKey(w, name),
+                  mark: plateIcon(w, name),
                   icon: icon,
                   lit: lit,
                   below: c == null ? null : Opacity(opacity: lit ? 1 : .6, child: CountryFlag(c, width: 20)),

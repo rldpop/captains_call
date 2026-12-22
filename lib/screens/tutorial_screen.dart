@@ -174,8 +174,8 @@ final tutorialQuestions = [
     situation: 'Two new batters are in and 12 overs are left. Your bowlers bat next.',
     answer: 'defensive',
     plans: {
-      'aggressive': (runs: 57, allOut: 56),
-      'balanced': (runs: 60, allOut: 46),
+      'aggressive': (runs: 58, allOut: 55),
+      'balanced': (runs: 61, allOut: 45),
       'defensive': (runs: 61, allOut: 36),
     },
     players: {
@@ -233,7 +233,7 @@ final tutorialQuestions = [
     situation: 'Still 6 down, with a bowler at the other end. Now 8 overs are left.',
     answer: 'rotate',
     plans: {
-      'shield': (runs: 36, allOut: 55),
+      'shield': (runs: 35, allOut: 54),
       'rotate': (runs: 37, allOut: 45),
       'aggressive': (runs: 33, allOut: 77),
     },
