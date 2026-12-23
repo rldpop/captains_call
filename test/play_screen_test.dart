@@ -11,6 +11,7 @@ import 'package:captains_call/duck.dart';
 import 'package:captains_call/game_screen.dart';
 import 'package:captains_call/match_model.dart';
 import 'package:captains_call/play_widgets.dart';
+import 'package:captains_call/player_lines.dart';
 import 'package:captains_call/settings.dart';
 import 'package:captains_call/theme.dart';
 import 'package:captains_call/tv_style.dart';
@@ -344,9 +345,10 @@ void main() {
         for (var i = 0; i < 2; i++)
           BallEvent(outcome: 'wide', desc: 'Wd', runs: 1, legal: false, wicket: false, batter: a, freeHit: false, how: ''),
       ];
+      // by another than the one to bowl, so that his wicket is his first
       s.overHistory
         ..clear()
-        ..add(OverRecord(12, 45, 1, s.bowl.last, 'balanced', 'attacking',
+        ..add(OverRecord(12, 45, 1, s.bowl.lastWhere((n) => n != g.oppBowler), 'balanced', 'attacking',
             [ball('four', '4', 4, a), ball('wicket', 'W', 0, s.used.first), ...since]));
       s.fow.last = '59-3 (${s.used[2]}, 7.3 ov)'; // 104 now, off 27 balls
       return g;
@@ -409,7 +411,7 @@ void main() {
           if (out) {
             expect(find.text('OUT'), findsOneWidget);
             // the batter who is out, how the bowler got him, then how he got out
-            final said = '${splitName(g.match!.pending!.bowler).$2} gets his man';
+            final by = g.match!.pending!.bowler, said = wicketLines[by] ?? '${splitName(by).$2} gets his man';
             expect(find.text('${tvShortName(a)}  47 (31)', findRichText: true), findsOneWidget);
             expect(find.text(said), findsOneWidget);
             expect(find.text('c Root b Archer'), findsOneWidget);
@@ -424,17 +426,22 @@ void main() {
             await tester.pump(Duration(milliseconds: g.ballMs));
             expect(find.text('FOUR'), findsOneWidget, reason: 'it stays in its bar, over the news');
             if (what == 'fire') {
-              // with or without his name, by the length of the line
-              expect(find.textContaining(RegExp(r'(TEES OFF|ON FIRE|LETS RIP|CASHES IN)$')), findsOneWidget);
+              // a big hitter's own line, or else with or without his name, by the length of the line
+              expect(
+                  bigHitters.contains(b)
+                      ? find.text(fiftyLines[b]!)
+                      : find.textContaining(RegExp(r'(TEES OFF|ON FIRE|LETS RIP|CASHES IN)$')),
+                  findsOneWidget);
               expect(find.textContaining('${tvShortName(b)}  34 (21)', findRichText: true), findsOneWidget);
               expect(find.text('3 boundaries in a row, 12 runs'), findsOneWidget);
             } else if (what == 'fifty') {
-              expect(find.text('FIFTY UP'), findsOneWidget);
+              final own = fiftyLines[a], words = find.text(own ?? 'FIFTY UP');
+              expect(words, findsOneWidget);
               final player = find.text('${tvShortName(a)}  51 (32)', findRichText: true);
               expect(player, findsOneWidget);
-              expect(tester.getTopLeft(player).dy, greaterThan(tester.getTopLeft(find.text('FIFTY UP')).dy),
+              expect(tester.getTopLeft(player).dy, greaterThan(tester.getTopLeft(words).dy),
                   reason: 'the event first, then the player');
-              expect(find.text('6 fours, 1 six'), findsOneWidget);
+              expect(find.text('${own == null ? '' : 'Fifty up: '}6 fours, 1 six'), findsOneWidget);
             } else {
               expect(find.text('50 PARTNERSHIP'), findsOneWidget);
               expect(find.textContaining('  24 (14)', findRichText: true), findsOneWidget);
@@ -524,7 +531,8 @@ void main() {
           await tester.pump();
           expect(g.cheerBall, isNull, reason: 'a tap ends it');
           expect(painter, findsNothing);
-          expect(find.text(runs == 51 ? 'FIFTY UP' : 'CENTURY'), findsOneWidget, reason: 'the words stay');
+          expect(find.text(runs == 51 ? fiftyLines[e.batter] ?? 'FIFTY UP' : 'CENTURY'), findsOneWidget,
+              reason: 'the words stay');
           await leave(tester, g);
         }
       }

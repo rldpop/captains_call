@@ -225,6 +225,9 @@ class GameController extends ChangeNotifier {
   /// The asking-rate marks already shown, by innings (1 or 2).
   final Map<int, Set<int>> _ratesShown = {};
 
+  /// The batters whose own line (lib/player_lines.dart) has been shown, by innings.
+  final Map<int, Set<String>> _linesShown = {};
+
   /// Call for every ball once its runs are on the score, with the balls of its over so far and its bowler. Its news
   /// shows with it and the over waits for it ([pauseAfter]); a milestone's sound comes a ball gap later, after that of
   /// the shot.
@@ -233,11 +236,12 @@ class GameController extends ChangeNotifier {
     if (autoOn || _skip) return;
     final m = match;
     if (m == null) return;
-    final s = m.inn, shown = _ratesShown.putIfAbsent(s.num, () => {});
+    final s = m.inn, shown = _ratesShown.putIfAbsent(s.num, () => {}), lines = _linesShown.putIfAbsent(s.num, () => {});
     final n = ballNews(e, s, over,
-        bowler: bowler, maxBalls: m.maxOvers * 6, ratesShown: shown, isTail: world.isTail);
+        bowler: bowler, maxBalls: m.maxOvers * 6, ratesShown: shown, linesShown: lines, isTail: world.isTail);
     if (n == null) return;
     if (n.rate > 0) shown.addAll([for (final r in rateMarks) if (r <= n.rate) r]);
+    if (n.own) lines.add(n.player);
     _newsT?.cancel();
     news = n;
     final c = AppSettings.matchScenes ? _cheerFor(n, over, bowler) : null;
@@ -1035,6 +1039,7 @@ class GameController extends ChangeNotifier {
     _seenTimeoutAt = -1;
     _resetNews();
     _ratesShown.clear();
+    _linesShown.clear();
     matchId = id;
     mySide = side;
     _endDraft();
@@ -2304,6 +2309,7 @@ class GameController extends ChangeNotifier {
     final v = world.venues[groundIdx.clamp(0, world.venues.length - 1)];
     _resetNews();
     _ratesShown.clear();
+    _linesShown.clear();
     inningsBreak = null;
     _resultPlayed = false;
     Sounds.instance.preload();

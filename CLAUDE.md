@@ -618,7 +618,7 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   stumps and the shake went 2026-12-18); the next ball or the popup waits 1.5 seconds (`wicketMs`). The phone vibrates lightly. Every effect ends before the next ball (`_flashFor` and `pauseAfter` in
   `lib/controller.dart`). The old full-screen six effect is still in `lib/effects.dart` but is not played.
 - Milestones have no popup (picked 2026-12-18): they show in the panel, under the ball. Under the *FOUR* bar, at the same
-  moment, comes *FIFTY UP*, *CENTURY* or *150 UP* (or the commentary's livelier words) in lime, then the batter with his score and his fours and sixes, or *50 PARTNERSHIP* (100, 150
+  moment, comes *FIFTY UP*, *CENTURY* or *150 UP* (or the commentary's livelier words, or his own line) in lime, then the batter with his score and his fours and sixes, or *50 PARTNERSHIP* (100, 150
   and so on) with what each batter made of it, *V Kohli 29 (17)*, over the stand's runs, balls and extras. The over waits
   1.2 seconds for it (`newsMs`, `BallNews` in `lib/commentary.dart`, `standShares` in `lib/match_model.dart`). If one ball
   brings both, the batter's shows. None in autoplay or after Skip.
@@ -710,6 +710,18 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   the next choice after any wicket, which is `duckMs` less `wicketMs`, the longest scene there: change them together.
   A run out isn't the bowler's: the collapse, or *A mix-up costs them* (*Sharp work in the field*, *Short of his crease*, *One
   run too many*).
+- **Players' own lines** (picked and built 2026-12-23; `lib/player_lines.dart`): 106 players have a comment of their own, mostly
+  the nickname or celebration that fans know, such as *KING ARRIVES* for Kohli and *Boom Boom Bumrah*. In every mode, for both
+  sides, about 3 or 4 a match:
+  - a batter's is the headline at his 50 (`fiftyLines`), over *Fifty up: 5 fours, 1 six*. For 14 big hitters who seldom get
+    there (`bigHitters`) it also comes with three boundaries in a row, whichever is first, and once an innings;
+  - a bowler's is the red comment at his first wicket of the innings (`wicketLines`), before all the others. After that come
+    the usual ones, with *Boom, boom, boom* at Bumrah's third unless he is on a hat-trick.
+
+  A new one says nothing the game doesn't know, and a headline has 16 letters at most (*REMEMBER THE NAME* has 17).
+  Left out on purpose: names the players don't like (*Sir Jadeja*, *the Big Show*, *Mr Cricket*, *King Babar*; Kohli asked for the
+  same, and the user kept his), trademarks (*Captain Cool*, *Gabbar*), and any line for Yuvraj Singh, Gambhir and Abhishek
+  Sharma, who won court orders over their names in 2026.
 - On the team sheets, players show an initials avatar in team colours and a country flag.
 - The scorecard, the innings break, the result and the captain's report have the match screen's look (picked 2026-12-18): a
   title bar, plain cards with thin lines, one large score (`tvScore`), short names (`ShortNames`, with the plain `StatTable`,

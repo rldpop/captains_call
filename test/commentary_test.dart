@@ -1,8 +1,10 @@
 import 'package:captains_call/commentary.dart';
 import 'package:captains_call/match_model.dart';
+import 'package:captains_call/player_lines.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const a = 'V Kohli', b = 'RG Sharma', bow = 'JJ Bumrah';
+// players without a line of their own (lib/player_lines.dart), so that the usual wordings show
+const a = 'C Munro', b = 'DJ Malan', bow = 'A Zampa';
 final bat = [
   a,
   b,
@@ -61,8 +63,9 @@ void _apply(Innings s, BallEvent e) {
   if (e.runs == 6) x.sixes++;
 }
 
-BallNews? newsOf((Innings, List<BallEvent>) p, {int maxBalls = 120, Set<int> shown = const {}}) =>
-    ballNews(p.$2.last, p.$1, p.$2, bowler: bow, maxBalls: maxBalls, ratesShown: shown);
+BallNews? newsOf((Innings, List<BallEvent>) p,
+        {int maxBalls = 120, Set<int> shown = const {}, String bowler = bow, Set<String> lines = const {}}) =>
+    ballNews(p.$2.last, p.$1, p.$2, bowler: bowler, maxBalls: maxBalls, ratesShown: shown, linesShown: lines);
 
 /// Every wording of a moment, first to last, with [news] asked for each in turn. A headline too long for a small phone is
 /// never said, so it would be missing here.
@@ -96,10 +99,10 @@ void main() {
       expect(newsOf(play([ball(4, a), ball(6, a)]))!.title, 'BACK-TO-BACK');
       expect(newsOf(play([ball(4, a), ball(6, a)]))!.player, a);
       final fire = newsOf(play([ball(4, a), ball(4, a), ball(6, a)]))!;
-      expect(fire.title, 'KOHLI TEES OFF');
+      expect(fire.title, 'MUNRO TEES OFF');
       expect(fire.note, '3 boundaries in a row, 14 runs');
       expect(newsOf(play([ball(6, a), ball(6, a), ball(6, a)]))!.note, '3 sixes in a row, 18 runs');
-      expect(newsOf(play([ball(4, a), ball(4, a), ball(4, a), ball(4, a)]))!.title, 'KOHLI TEES OFF');
+      expect(newsOf(play([ball(4, a), ball(4, a), ball(4, a), ball(4, a)]))!.title, 'MUNRO TEES OFF');
       expect(newsOf(play([for (var i = 0; i < 6; i++) ball(6, a)]))!.title, 'SIX SIXES');
     });
 
@@ -208,7 +211,7 @@ void main() {
       final out = ball(0, b, wicket: true, how: 'c Root b Wood');
       var n = newsOf(play([ball(4, a), ball(0, a, wicket: true, how: 'b Wood'), ball(4, b), ball(4, b), out]))!;
       expect(n.title, 'OUT');
-      expect(n.note, 'Bumrah hits straight back', reason: 'the ball before went for four');
+      expect(n.note, 'Zampa hits straight back', reason: 'the ball before went for four');
       expect(wicketCluster(['10-1', '45-2']), isNull);
       expect(wicketCluster(['10-1', '45-2', '50-3', '60-4']), (count: 3, runs: 15));
       expect(wicketCluster(['50-3', '50-4']), (count: 2, runs: 0));
@@ -225,50 +228,50 @@ void main() {
     });
 
     test('two in two balls is on a hat-trick, three is one; a run out is not his', () {
-      final w = [ball(0, a, wicket: true, how: 'b Bumrah'), ball(0, b, wicket: true, how: 'lbw b Bumrah')];
-      expect(newsOf(play(w))!.note, 'Bumrah on a hat-trick');
-      final hat = newsOf(play([...w, ball(0, 'SA Yadav', wicket: true, how: 'c Pant b Bumrah')]))!;
+      final w = [ball(0, a, wicket: true, how: 'b Zampa'), ball(0, b, wicket: true, how: 'lbw b Zampa')];
+      expect(newsOf(play(w))!.note, 'Zampa on a hat-trick');
+      final hat = newsOf(play([...w, ball(0, 'SA Yadav', wicket: true, how: 'c Pant b Zampa')]))!;
       expect(hat.title, 'HAT-TRICK');
       expect(hat.note, isEmpty, reason: 'the batter and how he got out say the rest');
       final ro = newsOf(play([ball(0, a, wicket: true, how: 'run out (Jadeja)'), w.last]))!;
-      expect(ro.note, 'Bumrah sends him back for a duck');
+      expect(ro.note, 'Zampa sends him back for a duck');
     });
 
     test('a hat-trick across his overs, past the other bowler\'s', () {
       final mine = OverRecord(
-          1, 0, 1, bow, '', '', [for (var i = 0; i < 5; i++) ball(0, b), ball(0, a, wicket: true, how: 'b Bumrah')]);
+          1, 0, 1, bow, '', '', [for (var i = 0; i < 5; i++) ball(0, b), ball(0, a, wicket: true, how: 'b Zampa')]);
       final theirs = OverRecord(2, 6, 0, 'X', '', '', [for (var i = 0; i < 6; i++) ball(1, i.isEven ? b : 'SA Yadav')]);
-      final n = newsOf(play([ball(0, b, wicket: true, how: 'b Bumrah')], history: [mine, theirs]))!;
-      expect(n.note, 'Bumrah on a hat-trick');
+      final n = newsOf(play([ball(0, b, wicket: true, how: 'b Zampa')], history: [mine, theirs]))!;
+      expect(n.note, 'Zampa on a hat-trick');
     });
 
     group('how the bowler got his man', () {
-      BallEvent out(String who, [String how = 'c Root b Bumrah']) => ball(0, who, wicket: true, how: how);
+      BallEvent out(String who, [String how = 'c Root b Zampa']) => ball(0, who, wicket: true, how: how);
       String said(List<BallEvent> balls, {List<OverRecord> history = const []}) =>
           newsOf(play(balls, history: history))!.note;
       final mine = OverRecord(1, 10, 0, bow, '', '', [ball(4, a), ball(6, a), ball(0, a), ball(0, b), ball(0, b), ball(0, b)]);
 
       test('answered with the next ball, or revenge for boundaries before', () {
-        expect(said([ball(6, a), out(a)]), 'Bumrah hits straight back');
+        expect(said([ball(6, a), out(a)]), 'Zampa hits straight back');
         linePick = (n, key) => 3;
-        expect(said([ball(6, a), out(a)]), 'Hit for six, Bumrah strikes back');
-        expect(said([ball(4, a), out(a)]), 'Hit for four, Bumrah strikes back');
+        expect(said([ball(6, a), out(a)]), 'Hit for six, Zampa strikes back');
+        expect(said([ball(4, a), out(a)]), 'Hit for four, Zampa strikes back');
         linePick = (n, key) => 0;
-        expect(said([ball(1, a), out(a)], history: [mine]), 'Bumrah gets his revenge');
-        expect(said([ball(1, b), out(b)], history: [mine]), 'Bumrah gets his man', reason: 'he never hit him');
+        expect(said([ball(1, a), out(a)], history: [mine]), 'Zampa gets his revenge');
+        expect(said([ball(1, b), out(b)], history: [mine]), 'Zampa gets his man', reason: 'he never hit him');
         final theirs = OverRecord(1, 10, 0, 'X', '', '', mine.events);
-        expect(said([ball(1, a), out(a)], history: [theirs]), 'Bumrah gets his man', reason: 'he hit another bowler');
-        expect(said([ball(4, a), ball(1, a), out(a)]), 'Bumrah gets his man', reason: 'one boundary is no feud');
+        expect(said([ball(1, a), out(a)], history: [theirs]), 'Zampa gets his man', reason: 'he hit another bowler');
+        expect(said([ball(4, a), ball(1, a), out(a)]), 'Zampa gets his man', reason: 'one boundary is no feud');
       });
 
       test('a big wicket, a duck, dots that paid off, and his third', () {
-        expect(said([for (var i = 0; i < 25; i++) ball(2, a), out(a)]), 'Bumrah gets the big one');
-        expect(said([ball(1, b), out(a)]), 'Bumrah sends him back for a duck');
-        expect(said([ball(1, a), ball(0, a), ball(0, a), out(a)]), "Bumrah's pressure pays off");
+        expect(said([for (var i = 0; i < 25; i++) ball(2, a), out(a)]), 'Zampa gets the big one');
+        expect(said([ball(1, b), out(a)]), 'Zampa sends him back for a duck');
+        expect(said([ball(1, a), ball(0, a), ball(0, a), out(a)]), "Zampa's pressure pays off");
         List<BallEvent> gone(String who) => [ball(3, who), ball(3, who), out(who), for (var i = 0; i < 8; i++) ball(3, 'RR Pant')];
-        expect(said([...gone(a), ...gone(b), ball(3, 'SA Yadav'), out('SA Yadav')]), 'Bumrah strikes again');
+        expect(said([...gone(a), ...gone(b), ball(3, 'SA Yadav'), out('SA Yadav')]), 'Zampa strikes again');
         expect(said([...gone(a), ...gone(b), ...gone('SA Yadav'), ...gone('HH Pandya'), ball(3, 'AR Patel'), out('AR Patel')]),
-            'Bumrah has a five-for');
+            'Zampa has a five-for');
       });
 
       test('a run out is no one\'s', () {
@@ -288,7 +291,7 @@ void main() {
     final n = newsOf(play([ball(6, a), ball(6, a), ball(4, a), ball(1, a), ball(0, b), ball(1, b)]))!;
     expect(n.title, 'BIG OVER');
     expect(n.who, '2 sixes, 1 four');
-    expect(n.note, "18 off Bumrah's over");
+    expect(n.note, "18 off Zampa's over");
     expect(newsOf(play([ball(6, a), ball(6, a), ball(1, a), ball(0, b), ball(0, b), ball(1, b)])), isNull,
         reason: '14 is not big');
   });
@@ -299,10 +302,10 @@ void main() {
       final p = play([
         for (var i = 0; i < 6; i++) ball(0, 'RR Pant')
       ], history: [
-        OverRecord(1, 0, 1, bow, '', '', [ball(0, a, wicket: true, how: 'b Bumrah'), ...rest(b)]),
+        OverRecord(1, 0, 1, bow, '', '', [ball(0, a, wicket: true, how: 'b Zampa'), ...rest(b)]),
         OverRecord(2, 24, 0, 'X', '', '', [for (var i = 0; i < 6; i++) ball(4, b)]),
-        OverRecord(3, 0, 1, bow, '', '', [ball(0, b, wicket: true, how: 'b Bumrah'), ...rest('SA Yadav')]),
-        OverRecord(4, 0, 1, bow, '', '', [ball(0, 'SA Yadav', wicket: true, how: 'b Bumrah'), ...rest('HH Pandya')]),
+        OverRecord(3, 0, 1, bow, '', '', [ball(0, b, wicket: true, how: 'b Zampa'), ...rest('SA Yadav')]),
+        OverRecord(4, 0, 1, bow, '', '', [ball(0, 'SA Yadav', wicket: true, how: 'b Zampa'), ...rest('HH Pandya')]),
       ]);
       p.$1.bowlStats[bow]!
         ..balls = 24
@@ -338,7 +341,7 @@ void main() {
     expect(newsOf(play([d, one, d, one, one, ball(1, a, legal: false)])), isNull, reason: 'a ball is left');
     expect(newsOf(play([d, d, one, d, d, ball(4, a)])), isNull, reason: 'a boundary is his');
     expect(newsOf(play([d, d, d, d, d, d]))!.title, 'MAIDEN OVER');
-    final his = ball(0, b, wicket: true, how: 'b Bumrah'), not = ball(0, b, wicket: true, how: 'run out (Root)');
+    final his = ball(0, b, wicket: true, how: 'b Zampa'), not = ball(0, b, wicket: true, how: 'run out (Root)');
     expect(wordings(() => newsOf(play([his, d, d, d, d, d]))), ['WICKET MAIDEN']);
     expect(newsOf(play([not, d, d, d, d, d]))!.title, 'MAIDEN OVER', reason: 'a run out is not his wicket');
   });
@@ -369,7 +372,7 @@ void main() {
       const ab = 'AB de Villiers';
       all([ball(4, a), ball(6, a)], ['BACK-TO-BACK', 'MORE OF THE SAME', 'TWO IN A ROW', 'AND ANOTHER']);
       all([ball(4, a), ball(4, a), ball(6, a)],
-          ['KOHLI TEES OFF', 'KOHLI ON FIRE', 'KOHLI LETS RIP', 'KOHLI CASHES IN']);
+          ['MUNRO TEES OFF', 'MUNRO ON FIRE', 'MUNRO LETS RIP', 'MUNRO CASHES IN']);
       // a long surname leaves the name to the line under it
       all([ball(4, ab), ball(4, ab), ball(6, ab)], ['TEES OFF', 'ON FIRE', 'LETS RIP', 'CASHES IN']);
       all([for (var i = 0; i < 6; i++) ball(6, a)], ['SIX SIXES', 'SIX OF THE BEST', 'SIX FROM SIX', 'ONE FOR HISTORY']);
@@ -404,38 +407,38 @@ void main() {
     });
 
     test('wickets', () {
-      BallEvent out(String who, [String how = 'c Root b Bumrah']) => ball(0, who, wicket: true, how: how);
+      BallEvent out(String who, [String how = 'c Root b Zampa']) => ball(0, who, wicket: true, how: how);
       BallEvent ran(String who) => out(who, 'run out (Root)');
       List<BallEvent> gone(String who) => [ball(3, who), out(who), for (var i = 0; i < 8; i++) ball(3, 'RR Pant')];
       const c = 'SA Yadav', d = 'HH Pandya';
       all([out(a), out(b), out(c), out(d)], ['4 WICKETS IN 4']);
       all([out(a), out(b)], [
-        'Bumrah on a hat-trick',
-        'Two in two for Bumrah',
-        'Bumrah one away from a hat-trick',
-        'Back-to-back wickets for Bumrah',
+        'Zampa on a hat-trick',
+        'Two in two for Zampa',
+        'Zampa one away from a hat-trick',
+        'Back-to-back wickets for Zampa',
       ]);
       all([ball(6, a), out(a)], [
-        'Bumrah hits straight back',
-        'Bumrah has the last word',
-        'Perfect response from Bumrah',
-        'Hit for six, Bumrah strikes back',
+        'Zampa hits straight back',
+        'Zampa has the last word',
+        'Perfect response from Zampa',
+        'Hit for six, Zampa strikes back',
       ]);
       all([ball(4, a), ball(6, a), ball(1, a), out(a)], [
-        'Bumrah gets his revenge',
-        'Bumrah has the last laugh',
-        'Bumrah wins the battle',
-        'Bumrah gets him in the end',
+        'Zampa gets his revenge',
+        'Zampa has the last laugh',
+        'Zampa wins the battle',
+        'Zampa gets him in the end',
       ]);
       all([...twos(25, a), out(a)], [
-        'Bumrah gets the big one',
-        'Huge wicket for Bumrah',
-        'Bumrah ends a fine knock',
-        'Bumrah removes the set batter',
+        'Zampa gets the big one',
+        'Huge wicket for Zampa',
+        'Zampa ends a fine knock',
+        'Zampa removes the set batter',
       ]);
       all([out(a)], [
-        'Bumrah sends him back for a duck',
-        'Bumrah strikes before he settles',
+        'Zampa sends him back for a duck',
+        'Zampa strikes before he settles',
         'Never got off the mark',
         "Didn't trouble the scorers",
       ]);
@@ -447,22 +450,22 @@ void main() {
       ]);
       expect(newsOf(play([ran(a), ran(b), ran(c)]))!.note, 'Collapse: 3 wickets for no runs');
       all([ball(1, a), ball(0, a), ball(0, a), out(a)], [
-        "Bumrah's pressure pays off",
-        'Bumrah squeezes him out',
+        "Zampa's pressure pays off",
+        'Zampa squeezes him out',
         'Dot, dot, gone',
         'The dots bring a wicket',
       ]);
       all([...gone(a), ...gone(b), ball(3, c), out(c)], [
-        'Bumrah strikes again',
-        'Another one for Bumrah',
-        'Bumrah has three',
-        'Bumrah is on a roll',
+        'Zampa strikes again',
+        'Another one for Zampa',
+        'Zampa has three',
+        'Zampa is on a roll',
       ]);
       all([ball(3, a), out(a)], [
-        'Bumrah gets his man',
-        'Bumrah strikes',
-        'Bumrah gets rid of him',
-        'Bumrah sends him packing',
+        'Zampa gets his man',
+        'Zampa strikes',
+        'Zampa gets rid of him',
+        'Zampa sends him packing',
       ]);
       all([ball(3, a), ran(a)], [
         'A mix-up costs them',
@@ -473,10 +476,77 @@ void main() {
     });
   });
 
+  group('a player\'s own line', () {
+    const kohli = 'V Kohli', miller = 'DA Miller', bumrah = 'JJ Bumrah';
+    List<BallEvent> twos(int n, String who) => [for (var i = 0; i < n; i++) ball(2, who)];
+
+    test('at his 50, whatever the pick, with the word fifty in the note', () {
+      final p = play([...twos(20, kohli), ball(6, kohli), ball(1, kohli), ball(4, kohli)]);
+      expect(wordings(() => newsOf(p)), ['KING ARRIVES']);
+      final n = newsOf(p)!;
+      expect((n.player, n.note, n.mark, n.own), (kohli, 'Fifty up: 1 four, 1 six', 50, true));
+      expect(newsOf(play(twos(25, kohli)))!.note, 'Fifty up', reason: 'no boundaries to count');
+      expect(newsOf(play(twos(50, kohli)))!.title, 'CENTURY', reason: 'a hundred has the usual words');
+      expect(newsOf(play(twos(25, a)))!.own, isFalse);
+    });
+
+    test('a big hitter\'s also at three boundaries in a row, once an innings', () {
+      final three = play([ball(6, miller), ball(4, miller), ball(6, miller)]);
+      final n = newsOf(three)!;
+      expect((n.title, n.player, n.note, n.own), ('KILLER MILLER', miller, '3 boundaries in a row, 16 runs', true));
+      expect(newsOf(three, lines: {miller})!.title, 'MILLER TEES OFF');
+      expect(newsOf(play([ball(6, miller), ball(4, miller)]))!.title, 'BACK-TO-BACK');
+      expect(newsOf(play([for (var i = 0; i < 6; i++) ball(6, miller)]))!.title, 'SIX SIXES');
+      final fifty = play(twos(25, miller));
+      expect(newsOf(fifty)!.title, 'KILLER MILLER', reason: 'at 50 if it has not come before');
+      expect(newsOf(fifty, lines: {miller})!.title, 'FIFTY UP');
+      expect(newsOf(play([ball(6, kohli), ball(4, kohli), ball(6, kohli)]))!.title, 'KOHLI TEES OFF',
+          reason: 'he gets to 50 often enough');
+    });
+
+    BallEvent out(String who, [String how = 'c Root b Bumrah']) => ball(0, who, wicket: true, how: how);
+    String said(List<BallEvent> balls, [String bowler = bumrah]) => newsOf(play(balls), bowler: bowler)!.note;
+    // a few balls between two wickets, so that neither a hat-trick nor a collapse is on
+    List<BallEvent> gone(String who) => [ball(3, who), out(who), for (var i = 0; i < 8; i++) ball(3, 'RR Pant')];
+
+    test('at a bowler\'s first wicket, before any other comment', () {
+      expect(said([ball(3, a), out(a)]), 'Boom Boom Bumrah');
+      expect(said([ball(6, a), out(a)]), 'Boom Boom Bumrah', reason: 'and not that he hits straight back');
+      expect(said([out(a)]), 'Boom Boom Bumrah', reason: 'nor a duck');
+      expect(said([ball(3, a), out(a, 'run out (Root)'), ball(3, b), out(b)]), 'Boom Boom Bumrah',
+          reason: 'a run out is not his');
+      expect(said([ball(3, a), out(a, 'run out (Root)')]), 'A mix-up costs them');
+      expect(newsOf(play([ball(3, a), out(a)]), bowler: bumrah)!.title, 'OUT');
+      expect(said([ball(3, a), out(a)], bow), 'Zampa gets his man', reason: 'he has none');
+    });
+
+    test('then the usual ones, with another at Bumrah\'s third', () {
+      expect(said([...gone(a), ball(3, b), out(b)]), 'Bumrah gets his man');
+      expect(said([...gone(a), ...gone(b), ball(6, 'SA Yadav'), out('SA Yadav')]), 'Boom, boom, boom');
+      expect(said([...gone(a), ...gone(b), ball(3, 'SA Yadav'), out('SA Yadav')], 'T Shamsi'), 'Shamsi strikes again');
+      expect(said([...gone(a), ...gone(b), ...gone('SA Yadav'), ball(3, 'AR Patel'), out('AR Patel')]), 'Bumrah strikes again');
+      expect(said([...gone(a), ball(3, b), out(b), out('SA Yadav')]), 'Bumrah on a hat-trick',
+          reason: 'the next ball matters more');
+      final hat = newsOf(play([out(a), out(b), out('SA Yadav')]), bowler: bumrah)!;
+      expect((hat.title, hat.note), ('HAT-TRICK', ''));
+    });
+
+    test('every one of them comes up', () {
+      for (final MapEntry(key: n, value: line) in fiftyLines.entries) {
+        expect(newsOf(play(twos(25, n)))!.title, line);
+        final fours = newsOf(play([ball(4, n), ball(4, n), ball(4, n)]))!.title;
+        expect(fours == line, bigHitters.contains(n), reason: n);
+      }
+      for (final MapEntry(key: n, value: line) in wicketLines.entries) {
+        expect(said([ball(3, a), out(a)], n), line);
+      }
+    });
+  });
+
   test('a moment keeps its line', () {
     // the real pick goes by the ball, so the panel shows one line however often it is built
     linePick = (n, key) => identityHashCode(key) % n;
-    final p = play([ball(1, a), ball(0, b), ball(1, a), ball(0, a, wicket: true, how: 'b Bumrah')]);
+    final p = play([ball(1, a), ball(0, b), ball(1, a), ball(0, a, wicket: true, how: 'b Zampa')]);
     expect({for (var i = 0; i < 5; i++) newsOf(p)!.note}, hasLength(1));
   });
 }
