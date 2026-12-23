@@ -123,7 +123,7 @@ Play Console → **Create app**:
 | Section | Answer |
 |---|---|
 | Privacy policy | `https://captains-call-83638.web.app/privacy.html` |
-| App access | *All or some functionality is restricted*. Add instructions: "Play vs System needs no login. Tournament, My Club and online play need any Google account; reviewers can sign in with their own." |
+| App access | *All or some functionality is restricted*. Add instructions: "Quick Play needs no login. Daily Challenge, My Club and online play need any Google account; reviewers can sign in with their own." |
 | Ads | **Yes** once ads are turned on (see `ADMOB_GUIDE.md`). *No* is right only while `ads_enabled` is false |
 | Advertising ID | Yes, the app uses it. Purposes: Advertising or marketing; Analytics |
 | Content rating | Fill in the IARC questionnaire: category Game; no violence, sex, drugs, swearing or real-money gambling; users interact online (opponents see team names, no chat); no purchases. Expect *Everyone* / *3+* |

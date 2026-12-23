@@ -15,18 +15,13 @@ import { getFirestore, FieldValue, Transaction } from "firebase-admin/firestore"
 import { istDay } from "./clubRules";
 import { rnd } from "./world";
 import { world } from "./dataset";
+import { OPTS, uidOf } from "./caller";
 import {
   BOARD_SIZE, BoardEntry, Challenge, Inns, MAX_TRIES, TOUR_REV, eraOfDay, TourState, boardEntry, makeChallenges, rollTour, tourRules, xiBlocker,
   scoreBlocker, settle, leave, cleanSummary,
 } from "./tournamentRules";
 
 const db = () => getFirestore();
-const OPTS = { region: "asia-south1" };
-
-const uidOf = (req: CallableRequest): string => {
-  if (!req.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-  return req.auth.uid;
-};
 
 const dayRef = (day: string) => db().doc(`tournaments/${day}`);
 const stateRef = (uid: string) => db().doc(`users/${uid}/tournament/state`);

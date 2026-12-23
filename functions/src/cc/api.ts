@@ -21,18 +21,14 @@ import {
   Game, Side, other, newGame, applyOpeners, eligibleBowlers, remaining, startOver, runOver, bowlingSide,
   sendInBatter, changePlan, atCrease, ballsLeftInOver, plansOf, publicGame, coinFlip, compactFinished,
 } from "./match";
+import { OPTS, uidOf } from "./caller";
 
 // index.ts calls initializeApp(); resolve Firestore lazily so import order never matters.
 const db = () => getFirestore();
-const OPTS = { region: "asia-south1" }; // must match Backend._fn on the client
 
 const WIN_BONUS = 50, TIE_BONUS = 25, LOSS_BONUS = 15;
 
 // ---------------------------------------------------------------- helpers
-const uidOf = (req: CallableRequest): string => {
-  if (!req.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-  return req.auth.uid;
-};
 const text = (v: unknown, what: string, max = 80): string => {
   if (typeof v !== "string" || !v || v.length > max) throw new HttpsError("invalid-argument", `Bad ${what}.`);
   return v;
@@ -60,8 +56,7 @@ const tidyName = (v: unknown): string =>
  * A name sent with the request is ignored, so nobody can play under a name they have not reserved.
  */
 const PLACEHOLDER_NAMES = new Set(["", "captain", "your xi"]);
-async function displayName(req: CallableRequest): Promise<string> {
-  const uid = uidOf(req);
+async function displayName(req: CallableRequest, uid: string): Promise<string> {
   const u = await db().doc(`users/${uid}`).get();
   if (!u.exists) throw new HttpsError("failed-precondition", "Register your profile first.");
   const saved = tidyName(u.data()?.displayName);
@@ -317,7 +312,7 @@ export const ccCreate = onCall(OPTS, async (req) => {
   if (![5, 10, 20].includes(overs)) throw new HttpsError("invalid-argument", "Overs must be 5, 10 or 20.");
   if (!Number.isInteger(ground) || ground < 0 || ground >= world().venues.length) throw new HttpsError("invalid-argument", "Bad stadium.");
   assertUnderLimit(await onlineTodayNow(uid)); // counted when someone joins (ccJoin)
-  const name = await displayName(req);
+  const name = await displayName(req, uid);
   await sweepEndedMatches().catch((e) => console.warn("sweepEndedMatches failed", e));
   const doc = {
     status: "waiting", friend: true, createdAt: FieldValue.serverTimestamp(), roomExpiresMs: Date.now() + ROOM_OPEN_MS,
@@ -342,6 +337,8 @@ export const ccCreate = onCall(OPTS, async (req) => {
 // Quick-match: a waiting match counts as "someone is online" only if its owner pinged recently.
 // The client re-calls ccFindMatch every ~15s while searching, which refreshes `queuedAtMs`.
 const QUEUE_FRESH_MS = 45_000;
+/** A search not refreshed for this long is deleted: the app was closed while it looked for an opponent. */
+export const QUEUE_KEEP_MS = 5 * 60_000;
 
 /**
  * Online play, step 1: find a random online opponent. No code needed.
@@ -360,7 +357,7 @@ export const ccFindMatch = onCall(OPTS, async (req) => {
   const g = req.data?.ground;
   const ground = Number.isInteger(g) && g >= 0 && g < venues ? (g as number) : rndInt(venues);
   const prevId = typeof req.data?.matchId === "string" ? req.data.matchId.trim().toUpperCase() : "";
-  const name = await displayName(req);
+  const name = await displayName(req, uid);
   await sweepEndedMatches().catch((e) => console.warn("sweepEndedMatches failed", e));
 
   return db().runTransaction(async (tx) => {
@@ -378,12 +375,13 @@ export const ccFindMatch = onCall(OPTS, async (req) => {
     assertUnderLimit(mine);
 
     const now = Date.now();
-    const q = await tx.get(
-      db().collection("ccMatches").where("quick", "==", true).where("status", "==", "waiting")
-        .where("config.overs", "==", overs).limit(25));
-    const fresh = q.docs
-      .filter((d) => d.data().players?.A?.uid !== uid && now - Number(d.data().queuedAtMs ?? 0) < QUEUE_FRESH_MS)
-      .sort((a, b) => Number(a.data().queuedAtMs) - Number(b.data().queuedAtMs));
+    // Only a match still waiting has queuedAtMs (it goes when they are paired), so this reads just the players
+    // searching now, longest waiting first, and old records can never fill it up.
+    const q = await tx.get(db().collection("ccMatches").where("queuedAtMs", ">", now - QUEUE_FRESH_MS).orderBy("queuedAtMs").limit(50));
+    const waiting = q.docs.filter((d) => d.data().quick === true && d.data().status === "waiting");
+    const fresh = waiting.filter((d) => d.data().players?.A?.uid !== uid && d.data().config?.overs === overs);
+    // One search a player: this one takes the place of any other they have.
+    const strays = waiting.filter((d) => d.data().players?.A?.uid === uid && d.id !== own?.id);
     // The oldest waiting player who still has a match left today.
     let cand: FirebaseFirestore.QueryDocumentSnapshot | undefined;
     let theirs = 0;
@@ -402,11 +400,12 @@ export const ccFindMatch = onCall(OPTS, async (req) => {
     }
 
     // ---- writes
+    for (const d of strays) tx.delete(d.ref);
     if (cand) {
       tx.update(cand.ref, {
         "players.B": { uid, name }, playerUids: [cand.data().players.A.uid, uid],
         status: "lineup", awaiting: { type: "lineup" },
-        deadlineMs: now + XI_MS + GRACE_MS, seen: { A: now, B: now },
+        deadlineMs: now + XI_MS + GRACE_MS, seen: { A: now, B: now }, queuedAtMs: FieldValue.delete(),
       });
       countMatch(tx, uid, mine);
       countMatch(tx, cand.data().players.A.uid, theirs);
@@ -429,7 +428,7 @@ export const ccFindMatch = onCall(OPTS, async (req) => {
 export const ccJoin = onCall(OPTS, async (req) => {
   const uid = uidOf(req);
   const id = text(req.data?.matchId, "match id", 40).trim().toUpperCase();
-  const name = await displayName(req);
+  const name = await displayName(req, uid);
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(mref(id));
     if (!snap.exists) throw new HttpsError("not-found", "No room has that code. Check it with your friend.");
@@ -828,16 +827,19 @@ function deleteMatch(tx: Transaction, ref: FirebaseFirestore.DocumentReference) 
 export const ENDED_KEEP_MS = 60 * 60_000;
 
 /**
- * Deletes up to [limit] matches that ended more than ENDED_KEEP_MS ago, and friend rooms nobody joined
- * before they closed. Run when a player looks for a match or opens a room, so no scheduled job is needed.
+ * Deletes up to [limit] of each: matches that ended more than ENDED_KEEP_MS ago, friend rooms nobody joined
+ * before they closed, and searches left behind when the app was closed (QUEUE_KEEP_MS).
+ * Run when a player looks for a match or opens a room, so no scheduled job is needed.
  * Returns how many it deleted.
  */
 export async function sweepEndedMatches(now = Date.now(), limit = 20): Promise<number> {
-  const [ended, rooms] = await Promise.all([
+  const [ended, rooms, queue] = await Promise.all([
     db().collection("ccMatches").where("endedAtMs", "<", now - ENDED_KEEP_MS).limit(limit).get(),
     db().collection("ccMatches").where("roomExpiresMs", "<", now).limit(limit).get(),
+    db().collection("ccMatches").where("queuedAtMs", "<", now - QUEUE_KEEP_MS).limit(limit).get(),
   ]);
-  const docs = [...ended.docs, ...rooms.docs.filter((d) => d.data().status === "waiting")];
+  const waiting = [...rooms.docs, ...queue.docs].filter((d) => d.data().status === "waiting");
+  const docs = [...new Map([...ended.docs, ...waiting].map((d) => [d.id, d])).values()];
   if (!docs.length) return 0;
   const b = db().batch();
   for (const d of docs) {

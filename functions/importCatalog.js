@@ -9,7 +9,7 @@
 //
 // Ratings (1-100) are derived from real stats; prices (crore) are assigned by rank so the
 // squad tiers (1 card 12-15 cr, 3 cards 8-12 cr, 11 cards under 8 cr) always have enough players.
-// The Firestore catalog/ now feeds only packs (openPack) and saveTeam; squads do not use it.
+// The Firestore catalog/ is now read only by the backend test screen; squads do not use it.
 
 const fs = require("fs");
 

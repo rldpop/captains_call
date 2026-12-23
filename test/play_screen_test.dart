@@ -425,7 +425,7 @@ void main() {
             expect(find.text('FOUR'), findsOneWidget, reason: 'it stays in its bar, over the news');
             if (what == 'fire') {
               // with or without his name, by the length of the line
-              expect(find.textContaining(RegExp(r'(CUTS LOOSE|TEES OFF|ON FIRE)$')), findsOneWidget);
+              expect(find.textContaining(RegExp(r'(TEES OFF|ON FIRE|LETS RIP|CASHES IN)$')), findsOneWidget);
               expect(find.textContaining('${tvShortName(b)}  34 (21)', findRichText: true), findsOneWidget);
               expect(find.text('3 boundaries in a row, 12 runs'), findsOneWidget);
             } else if (what == 'fifty') {

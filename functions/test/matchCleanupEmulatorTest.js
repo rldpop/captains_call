@@ -86,9 +86,48 @@ const finish = (id, endedAtMs = Date.now()) =>
   await finish(old.id, Date.now() - 2 * 60 * 60_000);
   await finish(recent.id);
   await leave(recent.a, recent.id);
-  await call(await newUser(), "ccFindMatch", { overs: 20, ground: 0 });
+  const looker = await newUser();
+  const look = await call(looker, "ccFindMatch", { overs: 20, ground: 0 });
   assert.equal(await exists(old.id), false, "swept after an hour");
   assert.equal(await exists(recent.id), true, "a match that just ended is kept");
+  await leave(looker, look.matchId);
+
+  // A search left behind when the app was closed is swept, and any number of them can't hide a player who is waiting.
+  const gone = Date.now() - 10 * 60_000, left = [];
+  for (let i = 0; i < 30; i++) {
+    left.push(`0LEFT${i}`); // sorts before every real code
+    await db.doc(`ccMatches/0LEFT${i}`).set({
+      status: "waiting", quick: true, queuedAtMs: gone, config: { overs: 20, ground: 0 },
+      players: { A: { uid: `gone${i}`, name: "Gone" } }, playerUids: [`gone${i}`],
+    });
+  }
+  const w1 = await newUser(), w2 = await newUser();
+  const s1 = await call(w1, "ccFindMatch", { overs: 5, ground: 0 });
+  const s2 = await call(w2, "ccFindMatch", { overs: 5, ground: 0 });
+  assert.equal(s2.matchId, s1.matchId, "paired past the old searches");
+  assert.deepEqual((await Promise.all(left.map(exists))).filter(Boolean), [], "old searches are deleted, 20 at a time");
+  const paired = (await db.doc(`ccMatches/${s1.matchId}`).get()).data();
+  assert.equal(paired.queuedAtMs, undefined, "a paired match is no longer in the queue");
+
+  // One search a player: a new one takes the place of the last, also at the other length. Refreshing keeps it.
+  const w3 = await newUser();
+  const f1 = await call(w3, "ccFindMatch", { overs: 5, ground: 0 });
+  const f2 = await call(w3, "ccFindMatch", { overs: 20, ground: 0 });
+  assert.equal(await exists(f1.matchId), false, "the earlier search is gone");
+  const f3 = await call(w3, "ccFindMatch", { overs: 20, ground: 0, matchId: f2.matchId });
+  assert.deepEqual([f3.matchId, f3.status], [f2.matchId, "waiting"]);
+  const w4 = await newUser();
+  const f4 = await call(w4, "ccFindMatch", { overs: 5, ground: 0 });
+  assert.equal(f4.status, "waiting", "the lengths don't mix");
+  await leave(w4, f4.matchId);
+  await leave(w3, f2.matchId);
+
+  // Too many calls from one player are refused; another player is not affected.
+  const spam = await newUser();
+  let refused = 0;
+  for (let i = 0; i < 80; i++) if ((await call(spam, "tourGet", {})).status === "RESOURCE_EXHAUSTED") refused++;
+  assert.ok(refused > 0, "a flood of calls is refused");
+  assert.ok(!(await call(w4, "tourGet", {})).error);
 
   console.log("MATCH CLEANUP EMULATOR TEST: all checks passed");
 })().catch((e) => { console.error("MATCH CLEANUP EMULATOR TEST FAILED:", e); process.exit(1); });

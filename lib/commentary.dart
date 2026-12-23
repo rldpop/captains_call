@@ -1,6 +1,7 @@
 // What a ball brought besides its runs, for the panel's over strip (_OverStrip in play_widgets.dart): a milestone, a
-// run of boundaries, the chase's equation, a jump in the asking rate, the halfway mark, a big or a tight over, three
-// dots in a row, a fine spell, or how the bowler got his man.
+// run of boundaries, the chase's equation, a jump in the required rate, the halfway mark, a big or a tight over, three
+// dots in a row, a fine spell, or how the bowler got his man. The words are after Cricinfo's live commentary (picked
+// 2026-12-23): a name and a short verb, bare numbers for a chase, and nothing the game doesn't know (a yorker, an edge).
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'match_model.dart';
@@ -12,7 +13,7 @@ import 'tv_style.dart' show splitName;
 class BallNews {
   final BallEvent ball;
 
-  /// "FIFTY UP", "50 PARTNERSHIP", "KOHLI TEES OFF", "FINAL OVER"; after a wicket "OUT", "HAT-TRICK" or "4 IN A ROW".
+  /// "FIFTY UP", "50 PARTNERSHIP", "KOHLI TEES OFF", "FINAL OVER"; after a wicket "OUT", "HAT-TRICK", "4 WICKETS IN 4".
   final String title;
   final String note;
 
@@ -28,7 +29,7 @@ class BallNews {
   /// 50, 100, 150… for a batter's or a partnership's milestone (it picks the sound), else 0.
   final int mark;
 
-  /// The asking-rate mark this news is about, so that it shows once an innings.
+  /// The required-rate mark this news is about, so that it shows once an innings.
   final int rate;
 
   /// A maiden over, for its scene (lib/cheer.dart).
@@ -37,9 +38,9 @@ class BallNews {
       {this.player = '', this.who = '', this.note = '', this.shares = const {}, this.mark = 0, this.rate = 0, this.maiden = false});
 }
 
-/// Which of a moment's four wordings to say, from the ball it is about, so the same moment doesn't always read the
-/// same. The ball's identity keeps the choice the same while it is on screen. Tests set it to `(n, key) => 0`, the
-/// first wording.
+/// Which of a moment's wordings to say (most have four), from the ball it is about, so the same moment doesn't always
+/// read the same. The ball's identity keeps the choice the same while it is on screen. Tests set it to `(n, key) => 0`,
+/// the first wording.
 @visibleForTesting
 int Function(int count, Object key) linePick = (n, key) => identityHashCode(key) % n;
 
@@ -57,13 +58,13 @@ String _head(Object key, List<String> lines) {
   return _say(key, fit.isNotEmpty ? fit : [lines.reduce((a, b) => b.length < a.length ? b : a)]);
 }
 
-/// The asking rates worth a word, when the required rate first goes past them. Past the last it is no way home.
+/// The required rates worth a word, when the chase first goes past them. Past the last it is no way home.
 const rateMarks = [10, 12, 15, 18];
 
 bool _never(String _) => false;
 
 /// The news of [e], the newest ball of [s] (already on its score). [over] has the balls of the over in play so far,
-/// bowled by [bowler]; [maxBalls] is the innings' length. [ratesShown] are the asking-rate marks already shown this
+/// bowled by [bowler]; [maxBalls] is the innings' length. [ratesShown] are the required-rate marks already shown this
 /// innings. [isTail] tells a specialist bowler from a batter, all-rounder or keeper. Null when the ball brings nothing
 /// to say.
 BallNews? ballNews(BallEvent e, Innings s, List<BallEvent> over,
@@ -81,7 +82,7 @@ BallNews? ballNews(BallEvent e, Innings s, List<BallEvent> over,
       _streak(e, s, over, min: 2) ??
       _milestone(e, s, over, standToo: true) ??
       _halfway(e, s, maxBalls) ??
-      _askingRate(e, s, maxBalls, ratesShown) ??
+      _requiredRate(e, s, maxBalls, ratesShown) ??
       _tightOver(e, over, bowler) ??
       _dots(e, over, bowler);
 }
@@ -93,7 +94,7 @@ String _boundaries(BatStat bx) => [
       if (bx.sixes > 0) _count(bx.sixes, 'six', 'sixes'),
     ].join(', ');
 
-String _wicketsLeft(Innings s) => _count(10 - s.wickets, 'wicket left', 'wickets left');
+String _inHand(Innings s) => _count(10 - s.wickets, 'wicket in hand', 'wickets in hand');
 
 String _rate(num runs, int balls) => (runs * 6 / balls).toStringAsFixed(2);
 
@@ -115,9 +116,9 @@ BallNews? _milestone(BallEvent e, Innings s, List<BallEvent> over, {required boo
         _head(
             e,
             switch (mark) {
-              50 => ['FIFTY UP', 'RAISES THE BAT', 'HALF-CENTURY', 'BRINGS UP 50'],
-              100 => ['CENTURY', 'TON UP', 'HUNDRED UP', 'THREE FIGURES'],
-              _ => ['$mark UP', 'MASSIVE $mark', '$mark AND COUNTING', '$mark NOT OUT'],
+              50 => ['FIFTY UP', 'RAISES THE BAT', 'HALF-CENTURY', 'BRINGS UP FIFTY'],
+              100 => ['CENTURY', 'HUNDRED UP', 'GETS HIS HUNDRED', 'WHAT AN INNINGS'],
+              _ => ['$mark UP', '$mark AND COUNTING', 'REACHES $mark', 'DADDY HUNDRED'],
             }),
         player: e.batter,
         note: _boundaries(bx!),
@@ -132,8 +133,8 @@ BallNews? _milestone(BallEvent e, Innings s, List<BallEvent> over, {required boo
       _head(e, [
         '$stand PARTNERSHIP',
         switch (stand) { 50 => 'FIFTY STAND', 100 => 'CENTURY STAND', _ => '$stand STAND UP' },
-        '$stand TOGETHER',
-        'STAND REACHES $stand',
+        '$stand-RUN STAND',
+        'STAND WORTH $stand',
       ]),
       shares: shares,
       note: '$runs runs off $balls balls${extras == 0 ? '' : ', ${_count(extras, 'extra', 'extras')}'}',
@@ -150,9 +151,9 @@ BallNews? _equation(BallEvent e, Innings s, List<BallEvent> over, int maxBalls) 
   if (target == null || s.runs >= target || s.wickets >= 10) return null;
   final left = maxBalls - s.legal, need = target - s.runs;
   if (left <= 0) return null;
-  final wickets = _wicketsLeft(s);
+  final wickets = _inHand(s);
   if (need == 1 && s.runs - e.runs < target - 1) {
-    return BallNews(e, _head(e, ['SCORES LEVEL', 'ALL SQUARE', 'SCORES TIED', 'NOTHING IN IT']),
+    return BallNews(e, _head(e, ['SCORES LEVEL', "THEY'RE LEVEL", 'ONE HIT AWAY', 'ALMOST THERE']),
         who: '1 to win off ${_count(left, 'ball', 'balls')}', note: wickets);
   }
   if (!e.legal || !_inReach(need, left)) return null;
@@ -163,12 +164,12 @@ BallNews? _equation(BallEvent e, Innings s, List<BallEvent> over, int maxBalls) 
   };
   if (left == 1) {
     if (need > 7) return null;
-    return BallNews(e, _head(e, ['LAST BALL', 'ONE BALL TO GO', 'FINAL BALL', 'ONE BALL LEFT']),
+    return BallNews(e, _head(e, ['LAST BALL', 'ONE BALL TO GO', 'DOWN TO ONE BALL', 'LAST-BALL FINISH']),
         who: toWin, note: wickets);
   }
   if (left == 6) {
     if (need >= 20) return null;
-    return BallNews(e, _head(e, ['FINAL OVER', 'LAST OVER', 'SIX BALLS LEFT', 'FINAL SIX BALLS']),
+    return BallNews(e, _head(e, ['FINAL OVER', 'LAST OVER', 'SIX BALLS LEFT', if (need >= 6) 'DOWN TO THE WIRE']),
         who: '$need to win off 6', note: wickets);
   }
   if (left < 6) {
@@ -176,14 +177,22 @@ BallNews? _equation(BallEvent e, Innings s, List<BallEvent> over, int maxBalls) 
     final lastOver = s.legal - _legal(over) == maxBalls - 6;
     if (!lastOver || need + over.fold(0, (a, b) => a + b.runs) >= 20) return null;
     return BallNews(
-        e, _head(e, ['$need OFF $left', '$need NEEDED FROM $left', '$need FROM $left', 'NEED $need OFF $left']),
-        who: toWin, note: wickets);
+        e,
+        _head(e, [
+          '$need OFF $left',
+          '$need NEEDED FROM $left',
+          'NEED $need OFF $left',
+          if (e.runs == 0) 'STILL $need TO GET',
+        ]),
+        who: toWin,
+        note: wickets);
   }
   if ((left == 60 || left == 30 || left == 12) && left < maxBalls) {
     final half = left * 2 == maxBalls;
     return BallNews(
-        e, _head(e, ['$need FROM $left', '$need OFF $left', 'NEED $need OFF $left', '$need NEEDED IN $left']),
-        who: 'Asking rate ${_rate(need, left)}', note: half ? '${s.runs}/${s.wickets} at halfway, $wickets' : wickets);
+        e, _head(e, ['$need FROM $left', '$need OFF $left', 'NEED $need OFF $left', '$need NEEDED OFF $left']),
+        who: 'Required rate ${_rate(need, left)}',
+        note: half ? '${s.runs}/${s.wickets} at halfway, $wickets' : wickets);
   }
   return null;
 }
@@ -207,16 +216,16 @@ BallNews? _streak(BallEvent e, Innings s, List<BallEvent> over, {required int mi
   if (run.length < min || (min == 2 && run.length != 2)) return null;
   final runs = run.fold(0, (a, b) => a + b), sixes = run.every((r) => r == 6);
   if (run.length == 2) {
-    return BallNews(e, _head(e, ['BACK-TO-BACK', 'TWO IN TWO', 'DOUBLE TROUBLE', 'MORE OF THE SAME']),
+    return BallNews(e, _head(e, ['BACK-TO-BACK', 'MORE OF THE SAME', 'TWO IN A ROW', 'AND ANOTHER']),
         player: e.batter, note: '$runs off 2 balls');
   }
   if (run.length >= 6 && run.sublist(run.length - 6).every((r) => r == 6)) {
-    return BallNews(e, _head(e, ['SIX SIXES', 'SIX OF THE BEST', 'SIXES GALORE', 'SIX FROM SIX']),
+    return BallNews(e, _head(e, ['SIX SIXES', 'SIX OF THE BEST', 'SIX FROM SIX', 'ONE FOR HISTORY']),
         player: e.batter, note: '36 off 6 balls');
   }
   final last = splitName(e.batter).$2.toUpperCase();
   // a long surname leaves the name to the line under it, one wording at a time
-  const words = ['CUTS LOOSE', 'TEES OFF', 'ON FIRE', 'ON THE CHARGE'];
+  const words = ['TEES OFF', 'ON FIRE', 'LETS RIP', 'CASHES IN'];
   return BallNews(e, _head(e, [for (final w in words) '$last $w'.length <= _fits ? '$last $w' : w]),
       player: e.batter, note: '${run.length} ${sixes ? 'sixes' : 'boundaries'} in a row, $runs runs');
 }
@@ -226,7 +235,7 @@ BallNews? _fast30(BallEvent e, Innings s) {
   final bx = s.batStats[e.batter];
   if (!e.legal || bx == null || e.runs <= 0) return null;
   if (bx.runs < 30 || bx.runs - e.runs >= 30 || bx.balls >= 15) return null;
-  return BallNews(e, _head(e, ['QUICKFIRE 30', 'BLISTERING 30', 'RAPID 30', '30 IN A HURRY']),
+  return BallNews(e, _head(e, ['QUICKFIRE 30', 'BLISTERING 30', 'RACES TO 30', 'OFF TO A FLYER']),
       player: e.batter, note: _boundaries(bx));
 }
 
@@ -247,20 +256,23 @@ bool _goodSpell(
 BallNews? _spell(
     BallEvent e, Innings s, List<BallEvent> over, String bowler, int maxBalls, bool Function(String) isTail) {
   if (!_goodSpell(e, s, over, bowler, maxBalls, isTail)) return null;
-  return BallNews(e, _head(e, ['SUPERB SPELL', 'WHAT A SPELL', 'SPELL OF THE DAY', 'TAKE A BOW']),
+  return BallNews(e, _head(e, ['SUPERB SPELL', 'WHAT A SPELL', 'TAKE A BOW', 'MASTERCLASS']),
       player: bowler);
 }
 
-/// An over that went for 15 or more, on its last ball.
+/// An over that went for 15 or more, on its last ball, with its boundaries (the strip above has its balls).
 BallNews? _bigOver(BallEvent e, List<BallEvent> over, String bowler) {
   if (!_overEnds(e, over)) return null;
   final runs = over.fold(0, (a, b) => a + b.runs);
   if (runs < 15) return null;
-  final balls = [
-    for (final b in over) switch (b.outcome) { 'wide' => 'Wd', 'noBall' => 'Nb', _ => b.wicket ? 'W' : '${b.runs}' }
-  ];
-  return BallNews(e, _head(e, ['BIG OVER', '$runs OFF THE OVER', 'EXPENSIVE OVER', '$runs IN THE OVER']),
-      who: balls.join(', '), note: bowler.isEmpty ? '$runs off the over' : '$runs off $bowler\'s over');
+  int hit(int n) => over.where((b) => _boundary(b) && b.runs == n).length;
+  final sixes = hit(6), fours = hit(4);
+  return BallNews(e, _head(e, ['BIG OVER', 'EXPENSIVE OVER', 'UNDER THE PUMP', 'OVER TO FORGET']),
+      who: [
+        if (sixes > 0) _count(sixes, 'six', 'sixes'),
+        if (fours > 0) _count(fours, 'four', 'fours'),
+      ].join(', '),
+      note: bowler.isEmpty ? '$runs off the over' : '$runs off ${splitName(bowler).$2}\'s over');
 }
 
 /// An over that went for under 5, on its last ball, unless that was a boundary.
@@ -269,11 +281,23 @@ BallNews? _tightOver(BallEvent e, List<BallEvent> over, String bowler) {
   final runs = over.fold(0, (a, b) => a + b.runs);
   if (runs >= 5) return null;
   if (runs == 0) {
-    return BallNews(e, _head(e, ['MAIDEN OVER', 'NOTHING OFF IT', 'SIX TIGHT BALLS', 'NO WAY THROUGH']),
-        player: bowler, note: 'No runs off the over', maiden: true);
+    // each wording says maiden, as the scene joins the balls into an M, or into a W with a wicket (lib/cheer.dart)
+    final wicket = over.any((b) => b.wicket && !b.how.startsWith('run out'));
+    return BallNews(
+        e,
+        wicket
+            ? 'WICKET MAIDEN'
+            : _head(e, ['MAIDEN OVER', "THAT'S A MAIDEN", 'A RARE MAIDEN', 'BOWLS A MAIDEN']),
+        player: bowler,
+        note: 'No runs off the over',
+        maiden: true);
   }
-  return BallNews(e, _head(e, ['TIGHT OVER', 'KEEPS IT QUIET', 'HARD TO GET AWAY', 'GIVES NOTHING']),
-      player: bowler, note: '${_count(runs, 'run', 'runs')} off the over');
+  // six wordings, as no moment comes up more often: about 8 times a 20-over match
+  return BallNews(
+      e,
+      _head(e, ['TIGHT OVER', 'HARD TO GET AWAY', 'KEEPS IT TIGHT', 'TIDY OVER', 'MISERLY OVER', 'KEEPS THEM QUIET']),
+      player: bowler,
+      note: '${_count(runs, 'run', 'runs')} off the over');
 }
 
 /// The third dot in a row of an over, once for each run of them. A wide, a no-ball or a wicket breaks it.
@@ -281,7 +305,7 @@ BallNews? _dots(BallEvent e, List<BallEvent> over, String bowler) {
   if (bowler.isEmpty) return null;
   final run = over.reversed.takeWhile((b) => b.legal && !b.wicket && b.runs == 0).length;
   if (run != 3) return null;
-  return BallNews(e, _head(e, ['3 DOTS IN A ROW', 'TURNS THE SCREW', 'NOTHING ON OFFER', 'TIES THEM DOWN']),
+  return BallNews(e, _head(e, ['3 DOTS IN A ROW', 'TURNS THE SCREW', 'TIES THEM DOWN', 'DOTS PILING UP']),
       player: bowler);
 }
 
@@ -290,13 +314,13 @@ BallNews? _dots(BallEvent e, List<BallEvent> over, String bowler) {
 BallNews? _halfway(BallEvent e, Innings s, int maxBalls) {
   if (!e.legal || maxBalls.isOdd || s.legal * 2 != maxBalls || s.wickets >= 10) return null;
   final score = '${s.runs}/${s.wickets}', overs = '${s.legal ~/ 6}${s.legal % 6 == 0 ? '' : '.${s.legal % 6}'}';
-  final head = _head(e, ['HALFWAY MARK', 'HALFWAY', 'AT THE HALFWAY', 'MIDWAY POINT']);
+  final head = _head(e, ['HALFWAY MARK', 'HALFWAY', 'HALFWAY STAGE', 'HALFWAY THROUGH']);
   final target = s.target;
   if (target != null) {
     if (s.runs >= target) return null;
     return BallNews(e, head,
         who: 'Need ${target - s.runs} off ${maxBalls - s.legal}',
-        note: '$score after $overs overs, ${_wicketsLeft(s)}');
+        note: '$score after $overs overs, ${_inHand(s)}');
   }
   return BallNews(e, head,
       who: '$score after $overs overs',
@@ -305,7 +329,7 @@ BallNews? _halfway(BallEvent e, Innings s, int maxBalls) {
 
 /// The required rate going past 10, 12 or 15 for the first time in the innings, and past 18 no way home, with at least
 /// two overs left (in the last balls it jumps about too much to mean anything).
-BallNews? _askingRate(BallEvent e, Innings s, int maxBalls, Set<int> shown) {
+BallNews? _requiredRate(BallEvent e, Innings s, int maxBalls, Set<int> shown) {
   final target = s.target;
   if (target == null || s.runs >= target) return null;
   final left = maxBalls - s.legal, need = target - s.runs;
@@ -316,13 +340,13 @@ BallNews? _askingRate(BallEvent e, Innings s, int maxBalls, Set<int> shown) {
       if (before < m && now >= m && !shown.contains(m)) m
   ];
   if (crossed.isEmpty) return null;
-  final mark = crossed.last, rate = 'Asking rate ${now.toStringAsFixed(2)}';
+  final mark = crossed.last, rate = 'Required rate ${now.toStringAsFixed(2)}';
   if (mark == rateMarks.last) {
-    return BallNews(e, _head(e, ['NO WAY HOME', 'TOO MANY TO GET', 'OUT OF REACH', 'ALL BUT OVER']),
+    return BallNews(e, _head(e, ['NO WAY HOME', 'TOO MANY TO GET', 'ALL BUT OVER', 'NEED A MIRACLE']),
         who: 'Need $need off $left', note: '$rate, seems no way home now', rate: mark);
   }
-  return BallNews(e, _head(e, ['RATE UP TO $mark', 'PRESSURE ON', 'ASKING RATE $mark', 'RATE CLIMBING']),
-      who: 'Need $need off $left', note: '$rate, ${_wicketsLeft(s)}', rate: mark);
+  return BallNews(e, _head(e, ['RATE UP TO $mark', 'RATE CLIMBING', '$mark AN OVER NOW', 'PRESSURE BUILDS']),
+      who: 'Need $need off $left', note: '$rate, ${_inHand(s)}', rate: mark);
 }
 
 /// Wickets falling close together: the newest and those before it, each within 20 runs of the one before. Null for a
@@ -359,43 +383,44 @@ bool _boundary(BallEvent b) => b.legal && !b.wicket && (b.runs == 4 || b.runs ==
 
 /// How the bowler got his man (picked 2026-12-22), the line under the batter who is out: the first that fits of a
 /// hat-trick or a bowler on one, a boundary answered with the next ball, revenge on a batter who hit him before, a big
-/// wicket, a duck, a collapse, dots that paid off, a bowler with three or more, and otherwise that he got his man. A run
-/// out isn't the bowler's.
+/// wicket, a duck, a collapse, dots that paid off, a bowler with three or more (five is a five-for), and otherwise that
+/// he got his man. A run out isn't the bowler's.
 BallNews? _wicketNews(BallEvent e, Innings s, List<BallEvent> over, String bowler) {
   final cluster = wicketCluster(s.fow);
   final collapse = cluster == null || cluster.count < 3
       ? null
       : [
-          'Collapse: ${cluster.count} down for ${cluster.runs == 0 ? 'no runs' : _count(cluster.runs, 'run', 'runs')}',
-          'The rot sets in: ${cluster.count} for ${cluster.runs}',
-          '${cluster.count} for ${cluster.runs}, real trouble now',
-          'Batting falls apart: ${cluster.count} for ${cluster.runs}',
+          // for either side, so without "they", which is the other side on this screen
+          'Collapse: ${cluster.count} wickets for '
+              '${cluster.runs == 0 ? 'no runs' : _count(cluster.runs, 'run', 'runs')}',
+          "That's ${cluster.count} gone for ${cluster.runs}",
+          'Wickets tumbling: ${cluster.count} for ${cluster.runs}',
+          'Like a pack of cards: ${cluster.count} for ${cluster.runs}',
         ];
   BallNews out(List<String> lines) => BallNews(e, 'OUT', note: _say(e, lines));
   if (e.how.startsWith('run out')) {
     return out(collapse ??
-        ['A mix-up costs them', 'Caught short of the crease', 'A wicket thrown away', 'Sharp work in the field']);
+        ['A mix-up costs them', 'Sharp work in the field', 'Short of his crease', 'One run too many']);
   }
   if (bowler.isEmpty) return collapse == null ? null : out(collapse);
   final inRow = bowlerWicketsInRow(e, s, over, bowler);
-  if (inRow >= 3) return BallNews(e, inRow == 3 ? 'HAT-TRICK' : '$inRow IN A ROW');
+  if (inRow >= 3) return BallNews(e, inRow == 3 ? 'HAT-TRICK' : '$inRow WICKETS IN $inRow');
   final name = splitName(bowler).$2;
   if (inRow == 2) {
     return out([
       '$name on a hat-trick',
-      'Hat-trick ball next for $name',
       'Two in two for $name',
       '$name one away from a hat-trick',
+      'Back-to-back wickets for $name',
     ]);
   }
   final last = over.length < 2 ? null : over[over.length - 2];
   if (last != null && last.batter == e.batter && _boundary(last)) {
-    final shot = last.runs == 6 ? 'six' : 'four';
     return out([
       '$name hits straight back',
-      '$name answers the $shot',
-      'Instant reply from $name',
-      '${last.runs == 6 ? 'Six' : 'Four'}, then gone: $name responds',
+      '$name has the last word',
+      'Perfect response from $name',
+      'Hit for ${last.runs == 6 ? 'six' : 'four'}, $name strikes back',
     ]);
   }
   final hit = _bowledBy(bowler, s, over).where((b) => b.batter == e.batter && _boundary(b)).length;
@@ -403,25 +428,25 @@ BallNews? _wicketNews(BallEvent e, Innings s, List<BallEvent> over, String bowle
     return out([
       '$name gets his revenge',
       '$name has the last laugh',
-      'Payback for $name',
       '$name wins the battle',
+      '$name gets him in the end',
     ]);
   }
   final runs = s.batStats[e.batter]?.runs;
   if (runs != null && runs >= 50) {
     return out([
       '$name gets the big one',
-      '$name removes the danger man',
-      '$name ends a fine innings',
-      'The wicket $name wanted',
+      'Huge wicket for $name',
+      '$name ends a fine knock',
+      '$name removes the set batter',
     ]);
   }
   if (runs == 0) {
     return out([
       '$name sends him back for a duck',
-      'Gone for nothing to $name',
       '$name strikes before he settles',
-      'No runs, no answer to $name',
+      'Never got off the mark',
+      "Didn't trouble the scorers",
     ]);
   }
   if (collapse != null) return out(collapse);
@@ -433,24 +458,25 @@ BallNews? _wicketNews(BallEvent e, Innings s, List<BallEvent> over, String bowle
     return out([
       "$name's pressure pays off",
       '$name squeezes him out',
-      'The dots do it for $name',
-      '$name tightens, and strikes',
+      'Dot, dot, gone',
+      'The dots bring a wicket',
     ]);
   }
   final took = _bowledBy(bowler, s, over).where((b) => b.wicket && !b.how.startsWith('run out')).length;
+  if (took == 5) return out(['$name has a five-for']);
   if (took >= 3) {
     const words = ['three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
     return out([
       '$name strikes again',
       'Another one for $name',
       '$name has ${words[took - 3]}',
-      'No stopping $name',
+      '$name is on a roll',
     ]);
   }
   return out([
     '$name gets his man',
     '$name strikes',
-    '$name finds a way through',
-    '$name makes the breakthrough',
+    '$name gets rid of him',
+    '$name sends him packing',
   ]);
 }

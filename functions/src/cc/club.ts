@@ -8,18 +8,14 @@
 // The squad does not depend on the Play vs System era: it is the squad the user plays online (api.ts checks
 // lineups against it) and with My Club, and the one the Transfer Market changes. It is allotted the first
 // time (ClubRules.allot). Match rewards are paid into the wallet by saveGame / ccForfeit in api.ts.
-import { onCall, HttpsError, CallableRequest } from "firebase-functions/v2/https";
+import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getFirestore, FieldValue, Transaction } from "firebase-admin/firestore";
 import { ClubRules, SQUAD_REV, Wallet, clubPrices, istDay, rollWallet, matchRewardL } from "./clubRules";
 import { world } from "./dataset";
+import { OPTS, uidOf } from "./caller";
 
 const db = () => getFirestore();
-const OPTS = { region: "asia-south1" };
 
-const uidOf = (req: CallableRequest): string => {
-  if (!req.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-  return req.auth.uid;
-};
 const name = (v: unknown): string => {
   if (typeof v !== "string" || !v || v.length > 80) throw new HttpsError("invalid-argument", "Bad player name.");
   return v;

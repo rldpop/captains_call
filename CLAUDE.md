@@ -423,6 +423,11 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   away when no opponent ever joined. A record a player never left is deleted an hour after the match ended,
   the next time anyone looks for a match (`sweepEndedMatches`). Rewards, points and daily counts live on
   the players' own docs, so nothing is lost.
+  A search left behind when the app was closed goes after 5 minutes (`QUEUE_KEEP_MS`). Only a match still waiting has
+  `queuedAtMs`, and a player has one search at a time.
+- **Call limits:** one player may make 60 calls at once to a function, then 30 a minute (`functions/src/cc/caller.ts`), and
+  each function has at most 10 instances, so a script can't run up the bill. Give every new callable `OPTS` and `uidOf`
+  from there; `functions/test/callLimitTest.js` checks the cap.
 
 ## Presentation
 
@@ -635,57 +640,64 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
 - *Match animations* in Settings (on by default; `matchAnimations`, `AppSettings.matchScenes`) turns off all these scenes: the duck, the milestone
   batter and the five above. The words under the ball stay.
 - Commentary (built 2026-12-21) shows the same way, and the over waits 1.5 seconds for it (`commentMs`). Code:
-  `ballNews` in `lib/commentary.dart`. It speaks as TV commentary (picked 2026-12-21): each moment has four wordings,
-  and one is picked by the ball (`linePick`, so it stays put while shown; tests set it to the first). A headline keeps
-  to 16 characters where it can (`_head`), as longer ones shrink too much on a 360-wide phone; it shrinks alone, not
+  `ballNews` in `lib/commentary.dart`. It speaks as TV commentary (picked 2026-12-21), in words after Cricinfo's live pages
+  (picked 2026-12-23): a name and a short verb, bare numbers for a chase, *required rate* and wickets *in hand*. Never say
+  what the game doesn't know (a yorker, an edge), nor *they* for the batting side, as *They* is the other side on this
+  screen. The user's own phrases stay: *no way home* (not *no way back*), *halfway mark*, *quickfire 30*, *big over*, *gets
+  his man*, *gets his revenge*. Most moments have four wordings, and one is picked by the ball (`linePick`, so it stays put
+  while shown; tests set it to the first). `test/commentary_test.dart` has every one, so change it with them. A headline
+  keeps to 16 characters where it can (`_head`), as longer ones shrink too much on a 360-wide phone; it shrinks alone, not
   the lines under it. A target is never shown when even a six off every ball left can't tie it (`_inReach`). One per
   ball, in this order (the first wording, then the others):
-  - a batter's 50, 100 or 150: *FIFTY UP* (*RAISES THE BAT*, *HALF-CENTURY*, *BRINGS UP 50*), *CENTURY* (*TON UP*,
-    *HUNDRED UP*, *THREE FIGURES*), *150 UP* (*MASSIVE 150*, *150 AND COUNTING*, *150 NOT OUT*);
-  - in a chase: *SCORES LEVEL* (*ALL SQUARE*, *SCORES TIED*, *NOTHING IN IT*) on the ball that levels them; *89 FROM 60*
-    (*89 OFF 60*, *NEED 89 OFF 60*, *89 NEEDED IN 60*) with 60, 30 and 12 balls left (*Asking rate 8.90*; at 60, the
-    score at halfway); *FINAL OVER* (*LAST OVER*, *SIX BALLS LEFT*, *FINAL SIX BALLS*) only with under 20 to get, and
-    then after each of its balls *9 OFF 4* (*9 NEEDED FROM 4*, *9 FROM 4*, *NEED 9 OFF 4*; *9 to win, 8 to tie*); *LAST
-    BALL* (*ONE BALL TO GO*, *FINAL BALL*, *ONE BALL LEFT*) only with 7 or fewer to get (*Six to tie*);
-  - three or more boundaries in a row off the balls a batter faces: *KOHLI CUTS LOOSE* (*TEES OFF*, *ON FIRE*, *ON THE
-    CHARGE*, without the name when it makes the line too long), then the batter; six sixes are *SIX SIXES*
-    (*SIX OF THE BEST*, *SIXES GALORE*, *SIX FROM SIX*). Wides between don't break the run, and it carries over the end
-    of an over;
-  - past 30 in under 15 balls: *QUICKFIRE 30* (*BLISTERING 30*, *RAPID 30*, *30 IN A HURRY*);
+  - a batter's 50, 100 or 150: *FIFTY UP* (*RAISES THE BAT*, *HALF-CENTURY*, *BRINGS UP FIFTY*), *CENTURY* (*HUNDRED UP*,
+    *GETS HIS HUNDRED*, *WHAT AN INNINGS*), *150 UP* (*150 AND COUNTING*, *REACHES 150*, *DADDY HUNDRED*);
+  - in a chase: *SCORES LEVEL* (*THEY'RE LEVEL*, *ONE HIT AWAY*, *ALMOST THERE*) on the ball that levels them; *89 FROM 60*
+    (*89 OFF 60*, *NEED 89 OFF 60*, *89 NEEDED OFF 60*) with 60, 30 and 12 balls left (*Required rate 8.90*; at 60, the
+    score at halfway); *FINAL OVER* (*LAST OVER*, *SIX BALLS LEFT* and, with 6 or more to get, *DOWN TO THE WIRE*) only
+    with under 20 to get, and then after each of its balls *9 OFF 4* (*9 NEEDED FROM 4*, *NEED 9 OFF 4* and, after a dot,
+    *STILL 9 TO GET*; *9 to win, 8 to tie*); *LAST BALL* (*ONE BALL TO GO*, *DOWN TO ONE BALL*, *LAST-BALL FINISH*) only
+    with 7 or fewer to get (*Six to tie*);
+  - three or more boundaries in a row off the balls a batter faces: *KOHLI TEES OFF* (*ON FIRE*, *LETS RIP*, *CASHES IN*,
+    without the name when it makes the line too long), then the batter; six sixes are *SIX SIXES* (*SIX OF THE BEST*, *SIX
+    FROM SIX*, *ONE FOR HISTORY*). Wides between don't break the run, and it carries over the end of an over;
+  - past 30 in under 15 balls: *QUICKFIRE 30* (*BLISTERING 30*, *RACES TO 30*, *OFF TO A FLYER*);
   - a good spell, at the end of a bowler's last allowed over, with 3 or more wickets of batters, all-rounders or keepers
-    (`isTail`; run outs aren't his) and an economy under the innings' run rate: *SUPERB SPELL* (*WHAT A SPELL*, *SPELL OF
-    THE DAY*, *TAKE A BOW*) and his name;
-  - 15 or more off an over, on its last ball: *BIG OVER* (*22 OFF THE OVER*, *EXPENSIVE OVER*, *22 IN THE OVER*) with
-    its balls;
-  - two boundaries in a row: *BACK-TO-BACK* (*TWO IN TWO*, *DOUBLE TROUBLE*, *MORE OF THE SAME*);
-  - a 50 stand: *50 PARTNERSHIP* (*FIFTY STAND*, *50 TOGETHER*, *STAND REACHES 50*);
-  - halfway through the overs: *HALFWAY MARK* (*HALFWAY*, *AT THE HALFWAY*, *MIDWAY POINT*), *82/2 after 10 overs*,
+    (`isTail`; run outs aren't his) and an economy under the innings' run rate: *SUPERB SPELL* (*WHAT A SPELL*, *TAKE A
+    BOW*, *MASTERCLASS*) and his name;
+  - 15 or more off an over, on its last ball: *BIG OVER* (*EXPENSIVE OVER*, *UNDER THE PUMP*, *OVER TO FORGET*), *2 sixes,
+    1 four*, *18 off Bumrah's over* (not its balls, which are in the strip above);
+  - two boundaries in a row: *BACK-TO-BACK* (*MORE OF THE SAME*, *TWO IN A ROW*, *AND ANOTHER*);
+  - a 50 stand: *50 PARTNERSHIP* (*FIFTY STAND*, *50-RUN STAND*, *STAND WORTH 50*);
+  - halfway through the overs: *HALFWAY MARK* (*HALFWAY*, *HALFWAY STAGE*, *HALFWAY THROUGH*), *82/2 after 10 overs*,
     *Run rate 8.20, heading for 164*, or in a chase what is needed (a 20-over chase has *89 FROM 60* there instead);
-  - in a chase with 12 balls or more left, the required rate going past 10, 12 or 15: *RATE UP TO 12* (*PRESSURE ON*,
-    *ASKING RATE 12*, *RATE CLIMBING*), *Need 70 off 35*; past 18 *NO WAY HOME* (*TOO MANY TO GET*, *OUT OF REACH*, *ALL
-    BUT OVER*), *Asking rate 18.20, seems no way home now*; each once an innings;
-  - an over under 5 on its last ball, unless that is a boundary: *TIGHT OVER* (*KEEPS IT QUIET*, *HARD TO GET AWAY*, *GIVES
-    NOTHING*), the bowler, *3 runs off the over*; with no runs *MAIDEN OVER* (*NOTHING OFF IT*, *SIX TIGHT BALLS*, *NO WAY
-    THROUGH*);
-  - the third dot in a row in an over: *3 DOTS IN A ROW* (*TURNS THE SCREW*, *NOTHING ON OFFER*, *TIES THEM DOWN*) and the bowler.
+  - in a chase with 12 balls or more left, the required rate going past 10, 12 or 15: *RATE UP TO 12* (*RATE CLIMBING*,
+    *12 AN OVER NOW*, *PRESSURE BUILDS*), *Need 70 off 35*; past 18 *NO WAY HOME* (*TOO MANY TO GET*, *ALL BUT OVER*, *NEED
+    A MIRACLE*), *Required rate 18.20, seems no way home now*; each once an innings;
+  - an over under 5 on its last ball, unless that is a boundary: *TIGHT OVER* (*HARD TO GET AWAY*, *KEEPS IT TIGHT*, *TIDY
+    OVER*, *MISERLY OVER*, *KEEPS THEM QUIET*: six, as it comes up about 8 times a match), the bowler, *3 runs off the over*;
+    with no runs *MAIDEN OVER* (*THAT'S A MAIDEN*, *A RARE MAIDEN*, *BOWLS A MAIDEN*), or always *WICKET MAIDEN* if he took
+    a wicket in it. Each says *maiden*, as the balls form its M;
+  - the third dot in a row in an over: *3 DOTS IN A ROW* (*TURNS THE SCREW*, *TIES THEM DOWN*, *DOTS PILING UP*) and the bowler.
     A wide, a no-ball or a wicket breaks the run.
   After a wicket the batter who is out comes first, then how the bowler got him (`_wicketNews`, picked 2026-12-22), by surname, the
   first of these that fits:
-  - a hat-trick: *HAT-TRICK* (from four, *4 IN A ROW*) in red over the batter, with no comment. His own wickets on his own legal
-    balls in a row, across his overs; run outs don't count. One short of it: *Bumrah on a hat-trick* (*Hat-trick ball next
-    for…*, *Two in two for…*, *…one away from a hat-trick*);
-  - the batter hit the ball before for four or six: *Bumrah hits straight back* (*…answers the six*, *Instant reply from…*,
-    *Six, then gone: … responds*);
-  - he hit this bowler for 2 or more boundaries this innings: *Bumrah gets his revenge* (*…has the last laugh*, *Payback for…*,
-    *…wins the battle*);
-  - he made 50 or more: *Bumrah gets the big one* (*…removes the danger man*, *…ends a fine innings*, *The wicket … wanted*);
-  - a duck: *Bumrah sends him back for a duck* (*Gone for nothing to…*, *…strikes before he settles*, *No runs, no answer to…*);
-  - 3 or more wickets each within 20 runs of the one before: *Collapse: 3 down for 15 runs* (*The rot sets in: 3 for 15*, *3 for
-    15, real trouble now*, *Batting falls apart: 3 for 15*);
-  - his last 2 balls or more in the over were dots: *Bumrah's pressure pays off* (*…squeezes him out*, *The dots do it for…*,
-    *…tightens, and strikes*);
-  - the bowler's third wicket or more: *Bumrah strikes again* (*Another one for…*, *…has three*, *No stopping…*);
-  - any other: *Bumrah gets his man* (*…strikes*, *…finds a way through*, *…makes the breakthrough*).
+  - a hat-trick: *HAT-TRICK* (from four, *4 WICKETS IN 4*) in red over the batter, with no comment. His own wickets on his own
+    legal balls in a row, across his overs; run outs don't count. One short of it: *Bumrah on a hat-trick* (*Two in two
+    for…*, *…one away from a hat-trick*, *Back-to-back wickets for…*);
+  - the batter hit the ball before for four or six: *Bumrah hits straight back* (*…has the last word*, *Perfect response
+    from…*, *Hit for six, … strikes back*);
+  - he hit this bowler for 2 or more boundaries this innings: *Bumrah gets his revenge* (*…has the last laugh*, *…wins the
+    battle*, *…gets him in the end*);
+  - he made 50 or more: *Bumrah gets the big one* (*Huge wicket for…*, *…ends a fine knock*, *…removes the set batter*);
+  - a duck: *Bumrah sends him back for a duck* (*…strikes before he settles*, *Never got off the mark*, *Didn't trouble the
+    scorers*);
+  - 3 or more wickets each within 20 runs of the one before: *Collapse: 3 wickets for 15 runs* (*That's 3 gone for 15*,
+    *Wickets tumbling: 3 for 15*, *Like a pack of cards: 3 for 15*);
+  - his last 2 balls or more in the over were dots: *Bumrah's pressure pays off* (*…squeezes him out*, *Dot, dot, gone*,
+    *The dots bring a wicket*);
+  - the bowler's third wicket or more: *Bumrah strikes again* (*Another one for…*, *…has three*, *…is on a roll*), and his
+    fifth always *Bumrah has a five-for*;
+  - any other: *Bumrah gets his man* (*…strikes*, *…gets rid of him*, *…sends him packing*).
   A batter, all-rounder or keeper out for 0 has a duck (C, picked and built 2026-12-23; `lib/duck.dart`): under the *OUT* bar the 0 of his score swells
   into an egg, rocks and cracks, and a duck in a green helmet hops out, lands under the words and walks off in tears, dragging
   its bat; then the 0 is back. A bowler (`isTail`) out for 0 has the plain walk instead (A, built 2026-12-23): no egg, the duck
@@ -693,8 +705,8 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   the card ends it (`endDuck`). Both are for any wicket on 0, also a run out, for both sides and online, but not in autoplay,
   after Skip or with animations reduced. The server adds `WICKET_SCENE_MS` to the time of
   the next choice after any wicket, which is `duckMs` less `wicketMs`, the longest scene there: change them together.
-  A run out isn't the bowler's: the collapse, or *A mix-up costs them* (*Caught short of the crease*, *A wicket thrown away*, *Sharp
-  work in the field*).
+  A run out isn't the bowler's: the collapse, or *A mix-up costs them* (*Sharp work in the field*, *Short of his crease*, *One
+  run too many*).
 - On the team sheets, players show an initials avatar in team colours and a country flag.
 - The scorecard, the innings break, the result and the captain's report have the match screen's look (picked 2026-12-18): a
   title bar, plain cards with thin lines, one large score (`tvScore`), short names (`ShortNames`, with the plain `StatTable`,

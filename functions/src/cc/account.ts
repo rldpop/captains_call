@@ -4,19 +4,18 @@
 //   the team name reservation teamNames/{key}, and today's leaderboard line tournaments/{day}/board/{uid}.
 // Earlier days' leaderboards are removed by the daily tournament cleanup. Finished match records
 // (ccMatches) keep only the team name that was shown to the opponent.
-import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { onCall } from "firebase-functions/v2/https";
+import { OPTS, uidOf } from "./caller";
 import * as logger from "firebase-functions/logger";
 import { getFirestore } from "firebase-admin/firestore";
 import { getAuth } from "firebase-admin/auth";
 import { istDay } from "./clubRules";
 
 const db = () => getFirestore();
-const OPTS = { region: "asia-south1" };
 
 /** Request: {}. Returns {deleted: true}. The app signs out afterwards. */
 export const deleteAccount = onCall(OPTS, async (req) => {
-  if (!req.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-  const uid = req.auth.uid;
+  const uid = uidOf(req);
   const userRef = db().doc(`users/${uid}`);
 
   const user = await userRef.get();

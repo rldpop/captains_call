@@ -10,41 +10,41 @@ Be the captain: pick the XI, set the order and make the call every T20 over.
 
 ## Full description (max 4000 characters)
 
+```text
 You don't bat. You don't bowl. You captain.
 
-Captain's Call is a T20 cricket strategy game where every input is a decision. Pick your XI, set the batting
-order, choose who bowls each over and which plan to use, then watch every ball play out from real T20
-international records.
+Captain's Call is a T20 cricket strategy game where every input is a decision. Pick your XI, set the batting order, choose who bowls each over and which plan to use, then watch every ball play out from real T20 international records.
 
 READ THE GAME LIKE A CAPTAIN
-• Every over, choose a bowler and a bowling plan: Attack for wickets, Yorkers or Contain runs.
-• When batting, see the bowler first, then choose Balanced, Aggressive, Rotate strike, Defensive or Shield tail.
+• Every over, choose a bowler and a plan: Attack for wickets, Contain runs, or the bowler's own plan (Yorkers for pace, Big turn for spin).
+• When batting, see the bowler first, then choose Balanced, Aggressive, Rotate strike, Defensive, Shield tail or Go for it (a boundary or out).
 • Plans work differently in the powerplay, the middle overs and at the death.
+• Spin is hardest to play when the ball turns away from the bat, so match your spinners to right- and left-handers.
 • After a wicket, send in the next batter and rethink the plan for the rest of the over.
 
 REAL NUMBERS DECIDE EVERY BALL
-• Each delivery is decided by the batter's and bowler's real T20I strike rates, averages, economies and
-  wicket rates for that phase of the innings.
+• Each delivery is decided by the batter's and bowler's real T20I strike rates, averages, economies and wicket rates for that phase of the innings.
 • Every picker shows the numbers, so you reason out a choice instead of guessing.
 • Grounds matter: high-scoring and bowling-friendly stadiums play differently.
+• After the match, a captain's report shows which of your calls worked and which didn't.
 
 MODES
-• Play vs System: no account needed. Pick an era (2005–15, 2016–22 or 2023–26), build an XI within a
-  ₹100 Cr purse and take on the AI.
-• Daily Tournament: three challenges a day against ever-stronger System XIs. Your purse
-  grows with each one; win all three by big margins to top the daily leaderboard.
-• My Club: own a squad, then buy, sell and swap players in the Transfer Market.
-• Play Online: face real captains in 20-over or 5-over matches. The server rolls every ball and keeps each
-  side's plan hidden, so play is fair.
+• Quick Play: no account needed. Pick an era (2005–15, 2016–22 or 2023–26) and take on the System, the game's AI captain. Pick players in turns in a Captain's Draft, or build your XI within a ₹100 Cr purse.
+• Daily Challenge: three challenges a day with players from that day's era, each against a stronger System XI. You get three tries at each, and your purse grows as you go. Win all three by big margins to climb the daily leaderboard.
+• Play Online: face other players in 20-over or 5-over matches. The server rolls every ball and keeps each side's plan hidden until both have chosen, so play is fair.
+• Play with a friend: create a room and share its code.
+• My Club: own a squad and play it online or against the System. Win 20-over matches online to fill your club purse, and buy, sell and swap players in the Transfer Market.
 
 FEATURES
 • 20-over and 5-over matches
+• Captain's class: seven short lessons to get you started
 • Toss, openers, bowling changes and full scorecards
-• Milestone celebrations, sixes, wickets and free hits
+• Commentary, and small animations for hundreds, hat-tricks and ducks
 • Light and dark themes
-• Play vs System works offline
+• Quick Play works offline
 
-Sign in with Google only for the tournament, your club and online play.
+Sign in with Google only for the Daily Challenge, your club and online play. All money in the game is virtual and has no real-world value.
+```
 
 ## Category
 
@@ -97,7 +97,21 @@ of these screens changes, draw them all again: `flutter test tool/store_screensh
 
    Captain's report after a match: five stars, seven good calls and one mistake, each with a short explanation.
 
-## Release notes for version 1.0.0
+## Release notes for version 1.0.16 (max 500 characters)
 
-First release of Captain's Call: Play vs System, the daily Tournament, My Club with the Transfer Market and
-online matches.
+What changed since 1.0.11, for the closed test.
+
+```text
+• Two more plans: Go for it for a batter, Big turn for a spinner
+• Spin matters: a ball turning away from the bat is harder to hit
+• Captain's class: seven short lessons, in the ☰ menu
+• Daily Challenge: each challenge is harder than the last, with players from the day's era
+• Commentary and small animations for big moments. Settings can turn the animations off
+• A calmer look for the home page, the match and the Transfer Market
+```
+
+## Release notes for the first public release (max 500 characters)
+
+```text
+First release of Captain's Call: Quick Play with the Captain's Draft, the Daily Challenge, online matches against other players or a friend, and My Club with the Transfer Market.
+```
