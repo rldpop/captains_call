@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'ads.dart';
+import 'app_check.dart';
 import 'club.dart';
 import 'controller.dart';
 import 'engine.dart';
@@ -66,6 +67,7 @@ Future<void> main() async {
       GameController(eraWorlds: eraWorlds, onlineWorld: onlineWorld, clubWorld: clubWorld, tourWorlds: tourWorlds);
   try {
     await Firebase.initializeApp();
+    await startAppCheck();
     controller.onlineAvailable = true;
   } catch (_) {
     // No Firebase config on this platform: Play Online stays hidden, vs System still works.

@@ -3,10 +3,17 @@
 import { HttpsError, CallableRequest } from "firebase-functions/v2/https";
 
 /**
+ * On: every function refuses calls that don't carry App Check's proof that they come from the real app
+ * (lib/app_check.dart). Turn it on only when players have an app version with App Check, as older ones lose all online
+ * features. The steps are in PLAY_STORE_GUIDE.md, App Check.
+ */
+export const ENFORCE_APP_CHECK = false;
+
+/**
  * The region must match Backend._fn on the client. maxInstances caps what a flood of calls can cost. It is given to
  * each function here: setGlobalOptions in index.ts comes too late for files imported before it runs.
  */
-export const OPTS = { region: "asia-south1", maxInstances: 10 };
+export const OPTS = { region: "asia-south1", maxInstances: 10, enforceAppCheck: ENFORCE_APP_CHECK };
 
 /** Calls one player may make to one function: this many at once, and then this many a minute. */
 export const CALL_BURST = 60, CALLS_PER_MIN = 30;

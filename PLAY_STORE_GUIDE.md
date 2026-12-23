@@ -191,6 +191,27 @@ Use `store_listing/listing.md` for the text, plus:
 4. Send for review. The first review usually takes from a few days to about a week. Fix any issues in the
    Publishing overview and resubmit.
 
+## App Check (blocks calls that don't come from the app)
+
+The app has App Check from the version after 1.0.16 (`lib/app_check.dart`), but the server doesn't demand it yet.
+Do these in order. Turning it on too early locks players on older versions out of online play, the club and Daily
+Challenge.
+
+1. **Play Console:** Test and release → App integrity → Play Integrity API → **Link Cloud project** →
+   `captains-call-83638`.
+2. **Firebase console:** App Check → Apps → `com.captainscall.game` → **Play Integrity** → add the SHA-256 of the
+   **App signing key** from Play (Step 9.5) → Save.
+3. **Release the new version.** Install it from the Play internal test, as an APK copied to the phone can't pass the
+   check. Open the club and play an online match.
+4. **Debug builds:** run one, find the debug token in the log (search for `DebugAppCheckProvider`), and add it in
+   App Check → Apps → ⋮ → **Manage debug tokens**. Keep it private: it lets anyone past the check.
+5. **Watch App Check → APIs** until nearly all Cloud Firestore requests are *verified*, which means players have updated.
+6. **Turn it on for the functions:** set `ENFORCE_APP_CHECK = true` in `functions/src/cc/caller.ts`, then
+   `firebase deploy --only functions`.
+7. **Turn it on for the database:** App Check → APIs → Cloud Firestore → **Enforce**.
+
+If something goes wrong, undo 6 and 7 the same way. It takes effect within minutes, without an app update.
+
 ## Each update after that
 
 1. Raise the version in `pubspec.yaml` (for example `1.0.1+2`).
@@ -208,5 +229,6 @@ Use `store_listing/listing.md` for the text, plus:
 - [ ] App content: privacy, access, ads, rating, audience, data safety, account deletion
 - [ ] Store listing: text, icon, feature graphic, screenshots
 - [ ] Internal test installed; app signing key SHA-1 added in Firebase; sign-in works from the Play install
+- [ ] App Check set up (steps 1 to 4); enforced once players have the version with it (5 to 7)
 - [ ] Closed test with 12+ testers for 14 days; production access granted
 - [ ] Production release submitted

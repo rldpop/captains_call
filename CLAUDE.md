@@ -428,6 +428,9 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
 - **Call limits:** one player may make 60 calls at once to a function, then 30 a minute (`functions/src/cc/caller.ts`), and
   each function has at most 10 instances, so a script can't run up the bill. Give every new callable `OPTS` and `uidOf`
   from there; `functions/test/callLimitTest.js` checks the cap.
+- **App Check** (`lib/app_check.dart`): proves that calls come from the real app. The server demands it only once
+  `ENFORCE_APP_CHECK` in `caller.ts` is true, which it isn't yet: players need an app version that has it first. Steps:
+  `PLAY_STORE_GUIDE.md`.
 
 ## Presentation
 
