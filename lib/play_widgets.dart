@@ -9,6 +9,7 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'ball_loader.dart';
 import 'confirm_dialog.dart';
 import 'controller.dart';
+import 'duck.dart';
 import 'engine.dart';
 import 'filter_icons.dart';
 import 'match_model.dart';
@@ -1082,7 +1083,7 @@ class _OverStrip extends StatelessWidget {
         children: [
           if (notice != null) Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 0), child: notice),
           Expanded(
-            child: LayoutBuilder(builder: (context, c) {
+            child: DuckStage(g, builder: (context, duck) => LayoutBuilder(builder: (context, c) {
               final lt = largeText(context);
               // the words under the ball: the headline, the player and a line (see [_words])
               final words = (_say(36) + _say(34) + _say(16) * 1.3) * lt;
@@ -1102,13 +1103,13 @@ class _OverStrip extends StatelessWidget {
                         height: words,
                         width: double.infinity,
                         child:
-                            balls.isEmpty ? null : Align(alignment: Alignment.topCenter, child: _what(context, balls)),
+                            balls.isEmpty ? null : Align(alignment: Alignment.topCenter, child: _what(context, balls, duck)),
                       ),
                     ),
                   ],
                 ),
               );
-            }),
+            })),
           ),
         ],
       );
@@ -1370,7 +1371,7 @@ class _OverStrip extends StatelessWidget {
   /// three dots or a tight over its headline and then the player; and a wicket the batter who is out, a comment on the
   /// bowler who got him and how. A bowler never has his figures here, as they are in his table just below. A plain ball
   /// has no words, and a wide or a no-ball says what it brings. News is [GameController.news], from commentary.dart.
-  Widget _what(BuildContext context, List<BallEvent> balls) {
+  Widget _what(BuildContext context, List<BallEvent> balls, [DuckCue? duck]) {
     final p = context.pal, e = balls.last, stats = g.match!.inn.batStats;
     final news = g.news != null && identical(g.news!.ball, e) ? g.news : null;
     String spoken(String n) => switch (stats[n]) { final b? => '$n ${b.runs} off ${b.balls}', _ => n };
@@ -1382,6 +1383,7 @@ class _OverStrip extends StatelessWidget {
         title: headline,
         color: p.red,
         player: e.batter,
+        duck: duck,
         under: comment.isEmpty ? null : _line(comment, tvTitle(_say(22), p.red, _say(26))),
         note: shortHow(e.how, g.match!.inn.bowl),
         label: [headline ?? 'OUT', spoken(e.batter), if (comment.isNotEmpty) comment, e.how].join('. '),
@@ -1432,6 +1434,7 @@ class _OverStrip extends StatelessWidget {
       {String? title,
       required Color color,
       String player = '',
+      DuckCue? duck,
       Widget? under,
       required String note,
       required String label}) {
@@ -1446,7 +1449,7 @@ class _OverStrip extends StatelessWidget {
           children: [
             if (title != null)
               SizedBox(height: _say(36) * lt, child: _line(title, tvTitle(_say(38), color, _say(36)))),
-            if (player.isNotEmpty) SizedBox(height: _say(34) * lt, child: _player(context, player)),
+            if (player.isNotEmpty) SizedBox(height: _say(34) * lt, child: _player(context, player, duck)),
             if (under != null) under,
             _line(note, tvText(_say(16), context.pal.muted, w5, 1.3)),
           ],
@@ -1457,13 +1460,34 @@ class _OverStrip extends StatelessWidget {
   }
 
   /// The player a ball is about: a batter with his score, "V Kohli 74 (48)", or a bowler by his name alone.
-  Widget _player(BuildContext context, String name) {
+  /// With a [duck] on, his 0 makes room for the egg that it turns into.
+  Widget _player(BuildContext context, String name, [DuckCue? duck]) {
     final p = context.pal, s = g.match!.inn, b = s.batStats[name], at = atCrease(s);
     final short = at.contains(name) ? _pairNames(at)[at.indexOf(name)] : tvShortName(name);
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: _wordsWidth),
       child: tvFit(
-        Text.rich(TextSpan(children: [
+        duck != null && b != null
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text('$short\u00A0\u00A0', style: tvTitle(_say(31), p.text, _say(34))),
+                  AnimatedBuilder(
+                    animation: duck.at,
+                    builder: (_, __) => ConstrainedBox(
+                      key: duck.zero,
+                      constraints: BoxConstraints(minWidth: _say(39) * largeText(context) * duck.swell),
+                      child: Text('${b.runs}',
+                          textAlign: TextAlign.center,
+                          style: tvScore(_say(35), p.text.withValues(alpha: duck.figure), _say(34))),
+                    ),
+                  ),
+                  Text('\u00A0(${b.balls})', style: tvText(_say(18), p.muted, w5)),
+                ],
+              )
+            : Text.rich(TextSpan(children: [
           TextSpan(text: short, style: tvTitle(_say(31), p.text, _say(34))),
           if (b != null) ...[
             TextSpan(text: '  ${b.runs}', style: tvScore(_say(35), p.text, _say(34))),

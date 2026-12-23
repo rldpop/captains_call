@@ -6,9 +6,11 @@ import 'dart:ui' as ui;
 
 import 'package:captains_call/commentary.dart' show linePick;
 import 'package:captains_call/controller.dart';
+import 'package:captains_call/duck.dart';
 import 'package:captains_call/game_screen.dart';
 import 'package:captains_call/match_model.dart';
 import 'package:captains_call/play_widgets.dart';
+import 'package:captains_call/settings.dart';
 import 'package:captains_call/theme.dart';
 import 'package:captains_call/tv_style.dart';
 import 'package:captains_call/widgets.dart';
@@ -16,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'club_world.dart';
 import 'match_finders.dart';
@@ -121,7 +124,7 @@ void main() {
   }
 
   Future<void> show(WidgetTester tester, GameController g,
-      {Size size = const Size(360, 740), double top = 28, double bottom = 16}) async {
+      {Size size = const Size(360, 740), double top = 28, double bottom = 16, bool dark = true}) async {
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
     addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
@@ -131,7 +134,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(GameScope(
       controller: g,
-      child: MaterialApp(theme: buildTheme(true), home: const GameScreen()),
+      child: MaterialApp(theme: buildTheme(dark), home: const GameScreen()),
     ));
     await tester.pump();
   }
@@ -459,6 +462,124 @@ void main() {
           await leave(tester, g);
         }
       }
+    });
+  });
+
+  group('out for 0', () {
+    /// The striker is out with [runs] to his name, the fourth ball of an over.
+    BallEvent dismiss(GameController g, int runs) {
+      final s = g.match!.inn, a = s.striker;
+      startOver(g);
+      s.batStats[a]!
+        ..runs = runs
+        ..balls = 2
+        ..fours = 0
+        ..sixes = 0
+        ..out = true;
+      s.wickets++;
+      s.fow.add('104-4 ($a, 12.1 ov)');
+      final e = BallEvent(
+          outcome: 'wicket', desc: 'W', runs: 0, legal: true, wicket: true, batter: a, freeHit: false, how: 'c Root b Archer');
+      g.match!.pending!.events.add(e);
+      return e;
+    }
+
+    final painter = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is DuckPainter);
+
+    testWidgets('a duck hatches from the 0 and walks off, and nothing moves', (tester) async {
+      for (final size in [const Size(360, 664), const Size(360, 740), const Size(412, 936)]) {
+        final g = chase(bat: true);
+        await show(tester, g, size: size);
+        final e = dismiss(g, 0);
+        g.notifyListeners();
+        await tester.pump();
+        final places = tester.getRect(find.byType(PlayPanel));
+        g.showBall(e, g.match!.pending!);
+        g.notifyListeners();
+        await tester.pump();
+        expect(painter, findsOneWidget);
+        expect(find.text('OUT'), findsWidgets);
+        var at = 0;
+        for (final ms in [200, 500, 900, 1150, 1450, 1800, 2200, 2700, 3250]) {
+          await tester.pump(Duration(milliseconds: ms - at));
+          at = ms;
+          expect(tester.takeException(), isNull);
+          expect(tester.getRect(find.byType(PlayPanel)), places);
+          if (_shots.isEmpty) continue;
+          await tester.runAsync(() async {
+            final box = tester.renderObject<RenderRepaintBoundary>(
+                find.ancestor(of: find.byType(GameScreen), matching: find.byType(RepaintBoundary)).first);
+            final bytes = await (await box.toImage(pixelRatio: 1.5)).toByteData(format: ui.ImageByteFormat.png);
+            File('$_shots/duck_${size.width.round()}x${size.height.round()}_$ms.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+          });
+        }
+        await tester.tap(find.byType(DuckStage), warnIfMissed: false);
+        await tester.pump();
+        expect(g.duckBall, isNull, reason: 'a tap ends it');
+        expect(painter, findsNothing);
+        expect(find.text('${tvShortName(e.batter)}  0 (2)', findRichText: true), findsOneWidget);
+        await leave(tester, g);
+      }
+    });
+
+    testWidgets('a bowler’s duck walks past under the words and his 0 stays', (tester) async {
+      for (final (size, dark) in [(const Size(360, 664), true), (const Size(412, 936), true), (const Size(412, 936), false)]) {
+        final g = chase(bat: true, tail: true);
+        final s = g.match!.inn;
+        if (!g.world.isTail(s.striker)) s.swap();
+        expect(g.world.isTail(s.striker), isTrue);
+        await show(tester, g, size: size, dark: dark);
+        final e = dismiss(g, 0);
+        g.notifyListeners();
+        await tester.pump();
+        final places = tester.getRect(find.byType(PlayPanel));
+        g.showBall(e, g.match!.pending!);
+        g.notifyListeners();
+        await tester.pump();
+        expect(g.duckHatches(e), isFalse);
+        expect((tester.widget<CustomPaint>(painter).painter! as DuckPainter).hatches, isFalse);
+        var at = 0;
+        for (final ms in [200, 700, 1400, 2100, 2580]) {
+          await tester.pump(Duration(milliseconds: ms - at));
+          at = ms;
+          expect(tester.takeException(), isNull);
+          expect(tester.getRect(find.byType(PlayPanel)), places);
+          if (_shots.isEmpty) continue;
+          await tester.runAsync(() async {
+            final box = tester.renderObject<RenderRepaintBoundary>(
+                find.ancestor(of: find.byType(GameScreen), matching: find.byType(RepaintBoundary)).first);
+            final bytes = await (await box.toImage(pixelRatio: 1.5)).toByteData(format: ui.ImageByteFormat.png);
+            File('$_shots/walk_${size.width.round()}_${dark}_$ms.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+          });
+        }
+        g.endDuck();
+        await tester.pump();
+        expect(painter, findsNothing);
+        await leave(tester, g);
+      }
+    });
+
+    testWidgets('none for a batter with runs, in autoplay or with animations reduced', (tester) async {
+      Future<void> none(int runs, {bool auto = false}) async {
+        final g = chase(bat: true);
+        await show(tester, g);
+        final e = dismiss(g, runs);
+        g.autoOn = auto;
+        g.showBall(e, g.match!.pending!);
+        g.notifyListeners();
+        await tester.pump();
+        expect(g.duckBall, isNull);
+        expect(painter, findsNothing);
+        g.autoOn = false;
+        await leave(tester, g);
+      }
+
+      await none(1);
+      await none(0, auto: true);
+      SharedPreferences.setMockInitialValues({});
+      await AppSettings.instance.setReducedMotion(true);
+      addTearDown(() => AppSettings.instance.setReducedMotion(false));
+      await none(0);
     });
   });
 

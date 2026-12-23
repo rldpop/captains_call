@@ -666,6 +666,12 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
     *…tightens, and strikes*);
   - the bowler's third wicket or more: *Bumrah strikes again* (*Another one for…*, *…has three*, *No stopping…*);
   - any other: *Bumrah gets his man* (*…strikes*, *…finds a way through*, *…makes the breakthrough*).
+  A batter, all-rounder or keeper out for 0 has a duck (C, picked and built 2026-12-23; `lib/duck.dart`): under the *OUT* bar the 0 of his score swells
+  into an egg, rocks and cracks, and a duck in a green helmet hops out, lands under the words and walks off in tears, dragging
+  its bat; then the 0 is back. A bowler (`isTail`) out for 0 has the plain walk instead (A, built 2026-12-23): no egg, the duck
+  only crosses the card under the words, in 2.6 seconds (`duckWalkMs`, `duckHatches`). For the egg the game waits 3.3 seconds for it (`duckMs`, in place of `wicketMs`), and a tap on that part of
+  the card ends it (`endDuck`). Both are for any wicket on 0, also a run out, for both sides and online, but not in autoplay,
+  after Skip or with animations reduced. The server adds `DUCK_MS` to the time of the next choice, which is `duckMs` less `wicketMs` (for the walk too, where it is a little more than needed): change them together.
   A run out isn't the bowler's: the collapse, or *A mix-up costs them* (*Caught short of the crease*, *A wicket thrown away*, *Sharp
   work in the field*).
 - On the team sheets, players show an initials avatar in team colours and a country flag.

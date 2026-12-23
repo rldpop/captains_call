@@ -189,7 +189,7 @@ void main() {
     await tester.pump(Duration(milliseconds: g.ballMs));
     expect((s.wickets, s.batStats[non]!.out, s.bowlStats[bowler]!.wickets), (2, true, 1));
     expect(s.fow.single, '18-2 ($non, 2.0 ov)');
-    await tester.pump(Duration(milliseconds: g.wicketMs));
+    await tester.pump(const Duration(milliseconds: GameController.duckMs));
     await replay;
     expect(g.match!.inn.runs, 18, reason: 'the server’s state takes over after the replay');
     await leave(tester, g);
@@ -215,7 +215,7 @@ void main() {
     await tester.pump(Duration(milliseconds: g.ballMs));
     await tester.pump(Duration(milliseconds: g.ballMs));
     await tester.pump(Duration(milliseconds: g.ballMs));
-    await tester.pump(Duration(milliseconds: g.wicketMs));
+    await tester.pump(const Duration(milliseconds: GameController.duckMs));
     await replay;
     expect(g.shownBalls, hasLength(4));
     expect((g.match!.inn.runs, g.match!.inn.wickets), (18, 2));
@@ -223,6 +223,32 @@ void main() {
     expect(g.batterOpts, isNotNull, reason: 'the wicket needs your next batter');
     expect(g.turnLeft, GameController.turnSecs, reason: 'your clock runs from here');
     await leave(tester, g);
+  });
+
+  testWidgets('online: a batter out for 0 has his duck before your clock starts, and a tap ends it', (tester) async {
+    for (final tap in [false, true]) {
+      final g = await online(tester, 'A');
+      await g.applyServerDoc(doc(awaiting: {'type': 'over', 'side': 'B'}));
+      final replay = g.applyServerDoc(fourBallsLater());
+      // the four, the wide and the single, then the other batter is out first ball
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(Duration(milliseconds: g.ballMs));
+      }
+      expect(g.duckBall?.batter, xiA[1]);
+      if (tap) {
+        g.endDuck();
+        await tester.pump(const Duration(milliseconds: 400));
+      } else {
+        await tester.pump(Duration(milliseconds: g.wicketMs));
+        expect(g.batterOpts, isNull, reason: 'the duck is still walking');
+        await tester.pump(Duration(milliseconds: GameController.duckMs - g.wicketMs));
+      }
+      await replay;
+      expect(g.duckBall, isNull);
+      expect(g.batterOpts, isNotNull);
+      expect(g.turnLeft, GameController.turnSecs, reason: 'the clock is whole');
+      await leave(tester, g);
+    }
   });
 
   testWidgets('online: rejoining as the second innings starts shows none of the first innings’ balls', (tester) async {

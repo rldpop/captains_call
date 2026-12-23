@@ -351,6 +351,40 @@ class GameController extends ChangeNotifier {
   /// the stand was, before the next-batter picker covers it.
   int get wicketMs => autoOn ? 900 : 1500;
 
+  // ---- out for a duck ----
+  /// How long the duck takes to hatch from a batter's 0 and walk off (lib/duck.dart). The game waits this long after
+  /// the wicket instead of [wicketMs].
+  static const duckMs = 3300;
+
+  /// The same for a bowler out for 0, whose duck only walks past under the words (A, built 2026-12-23).
+  static const duckWalkMs = 2600;
+
+  /// Whether the duck of the wicket [e] hatches from the 0: a batter's, an all-rounder's or a keeper's does, a bowler's not.
+  bool duckHatches(BallEvent e) => !world.isTail(e.batter);
+
+  /// The wicket of a batter out for 0, while its duck plays. None in autoplay, after Skip or with animations reduced.
+  BallEvent? duckBall;
+
+  bool _isDuck(BallEvent e) => e.wicket && (match?.inn.batStats[e.batter]?.runs ?? 1) == 0;
+
+  /// The pause after the wicket [e], with the duck if there is one ([_flashFor] starts it).
+  Future<void> _wicketGap(BallEvent e) async {
+    final duck = identical(duckBall, e);
+    await _ballGap(!duck ? wicketMs : (duckHatches(e) ? duckMs : duckWalkMs));
+    if (identical(duckBall, e)) duckBall = null;
+  }
+
+  /// A tap ends the duck. The game moves on a moment later, so that a double tap can't choose in the popup that comes.
+  void endDuck() {
+    if (duckBall == null) return;
+    duckBall = null;
+    final gap = _gap;
+    Timer(const Duration(milliseconds: 350), () {
+      if (identical(gap, _gap)) _endGap();
+    });
+    _n();
+  }
+
   void _n() => notifyListeners();
   Future<void> _wait(int ms) => Future<void>.delayed(Duration(milliseconds: ms));
 
@@ -386,6 +420,7 @@ class GameController extends ChangeNotifier {
     // whatever the last ball started ends too: its banner and a milestone
     _flashT?.cancel();
     flashText = null;
+    duckBall = null;
     _resetNews();
     _endGap();
     _n();
@@ -1506,7 +1541,7 @@ class GameController extends ChangeNotifier {
       shownBalls = all.take(i + 1).toList();
       _flashFor(e);
       _n();
-      await _ballGap(e.wicket ? wicketMs : pauseAfter);
+      await (e.wicket ? _wicketGap(e) : _ballGap(pauseAfter));
       if (gen != _gen) {
         _animating = false;
         return;
@@ -1566,6 +1601,7 @@ class GameController extends ChangeNotifier {
   /// full-screen effect: the panel shows the ball.
   void _flashFor(BallEvent e) {
     if (_skip) return;
+    duckBall = !autoOn && !AppSettings.calmPhone && _isDuck(e) ? e : null;
     if (e.outcome == 'noBall') {
       _flash('NO BALL! FREE HIT next ball', 'fhf', bannerMs);
       _buzz(e);
@@ -2667,14 +2703,14 @@ class GameController extends ChangeNotifier {
         if (s.wickets >= 10 || s.legal >= m.maxOvers * 6) {
           // all out, or the innings' last ball: no one else comes in
           _n();
-          await _ballGap(autoOn ? d : wicketMs);
+          await (autoOn ? _ballGap(d) : _wicketGap(ev));
           if (gen != _gen) return;
           _finishOver(ctx);
           return;
         }
         m.waitBat = true;
         _n();
-        await _ballGap(wicketMs);
+        await _wicketGap(ev);
         if (gen != _gen) return;
         final opts = s.remaining;
         if (opts.isEmpty) {

@@ -1,3 +1,5 @@
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -74,6 +76,10 @@ class AppSettings extends ChangeNotifier {
   /// setting.
   static bool calm(BuildContext context) =>
       instance._reduced || (MediaQuery.maybeOf(context)?.disableAnimations ?? false);
+
+  /// The same without a context, for the match itself.
+  static bool get calmPhone =>
+      instance._reduced || PlatformDispatcher.instance.accessibilityFeatures.disableAnimations;
 
   Future<void> load() async {
     try {

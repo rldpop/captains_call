@@ -175,13 +175,16 @@ const TOSS_MS = 5_000; // toss winner's bat/bowl call (after the coin has landed
 export const OFFLINE_MS = 60_000; // no ping for this long = lost connection -> forfeit
 const GRACE_MS = 5_000; // network + clock differences
 const BALL_ANIM_MS = 900; // per ball replayed on the phones before the controls come back
+const DUCK_MS = 1_800; // what a batter out for 0 adds to the pause after his wicket (GameController.duckMs - wicketMs)
 const SHEET_MS = 15_000; // both phones show the team sheets before the openers (GameController.sheetSecs)
 const TOSS_REVEAL_MS = 4_500; // GameController.tossRevealMs
 const deadline = (animMs = 0) => Date.now() + DECISION_MS + GRACE_MS + animMs;
 function animMsOf(g: Game): number {
   const balls = g.chunk ? Math.max(0, g.chunk.all.length - g.chunk.start) : 0;
   const newInnings = g.innings === 2 && g.inn.legal === 0 && g.inn.overHistory.length === 0;
-  return balls * BALL_ANIM_MS + (newInnings ? 1_500 : 0);
+  const last = g.chunk?.all[g.chunk.all.length - 1];
+  const duck = balls > 0 && !!last?.wicket && g.lastWicket?.batter === last.batter && g.lastWicket.runs === 0;
+  return balls * BALL_ANIM_MS + (duck ? DUCK_MS : 0) + (newInnings ? 1_500 : 0);
 }
 
 /**
