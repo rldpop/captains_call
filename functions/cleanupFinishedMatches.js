@@ -1,5 +1,5 @@
 // One-off storage cleanup for matches that finished BEFORE the auto-compaction was deployed.
-// New matches are trimmed by the functions themselves (saveGame in src/cc/api.ts, settleMatch in src/index.ts);
+// New matches are trimmed by the functions themselves (saveGame in src/cc/api.ts);
 // this script applies the same trim to the old ones.
 //
 // Usage (from the functions folder, with GOOGLE_APPLICATION_CREDENTIALS set to a service-account key):
@@ -10,7 +10,7 @@
 // What is removed (scores, scorecards, results and awarded points are kept):
 //   ccMatches/{id}  (status finished[/abandoned]): game.inn / game.finished[*].overHistory -> [], game.ctx -> null,
 //                   and the secret/{pending,lineup_A,lineup_B} docs
-//   matches/{id}    (status finished AND settled): the balls/ subcollection and matchSecrets/{id}
+//   matches/{id}    (the old card matches, whose functions are gone; status finished AND settled): the balls/ subcollection and matchSecrets/{id}
 // Safe to re-run: already-trimmed matches are skipped.
 
 const { initializeApp } = require("firebase-admin/app");

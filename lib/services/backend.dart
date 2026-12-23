@@ -207,23 +207,6 @@ class Backend {
   static Future<String> setTeamName(String name) async =>
       (await call('setTeamName', {'name': name.trim()}))['name'] as String;
 
-  // ---------------------------------------------------------------- matches
-
-  /// Last match this app instance created or joined (for "resume").
-  static String? lastMatchId;
-
-  static Future<String> createMatch({String teamId = 'main'}) async {
-    final r = await call('createMatch', {'teamId': teamId});
-    lastMatchId = r['matchId'] as String;
-    return lastMatchId!;
-  }
-
-  static Future<void> joinMatch(String matchId, {String teamId = 'main'}) async {
-    final id = matchId.trim();
-    await call('joinMatch', {'matchId': id, 'teamId': teamId});
-    lastMatchId = id;
-  }
-
   // ------------------------------------------------ server-authoritative matches (ccMatches)
 
   // `teamName`: the name the player entered; empty -> the server uses their Google name.
@@ -282,16 +265,6 @@ class Backend {
   static Future<Map<String, dynamic>> ccForfeit(String id) => call('ccForfeit', {'matchId': id});
 
   static Stream<DocumentSnapshot<Map<String, dynamic>>> ccStream(String id) => _db.doc('ccMatches/$id').snapshots();
-
-  /// Batter sends defend|normal|attack, bowler sends yorker|good|short|full.
-  static Future<Map<String, dynamic>> submitBall(String matchId, int ballNo, String choice) =>
-      call('submitBall', {'matchId': matchId, 'ballNo': ballNo, 'choice': choice});
-
-  static Stream<DocumentSnapshot<Map<String, dynamic>>> matchStream(String id) => _db.doc('matches/$id').snapshots();
-
-  /// Most recent balls first (document ids are zero-padded ball numbers).
-  static Stream<QuerySnapshot<Map<String, dynamic>>> ballsStream(String id) =>
-      _db.collection('matches/$id/balls').orderBy(FieldPath.documentId, descending: true).limit(12).snapshots();
 
   /// Loads profile, default team and all owned cards (the old card squad, used only by the backend test
   /// screen: online play and My Club use the club squad). Null if the user is not registered yet.

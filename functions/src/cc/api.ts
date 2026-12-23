@@ -26,7 +26,7 @@ import {
 const db = () => getFirestore();
 const OPTS = { region: "asia-south1" }; // must match Backend._fn on the client
 
-const WIN_BONUS = 50, TIE_BONUS = 25, LOSS_BONUS = 15; // same as settleMatch in index.ts
+const WIN_BONUS = 50, TIE_BONUS = 25, LOSS_BONUS = 15;
 
 // ---------------------------------------------------------------- helpers
 const uidOf = (req: CallableRequest): string => {
