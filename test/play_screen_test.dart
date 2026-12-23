@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:captains_call/cheer.dart';
 import 'package:captains_call/commentary.dart' show linePick;
 import 'package:captains_call/controller.dart';
 import 'package:captains_call/duck.dart';
@@ -461,6 +462,209 @@ void main() {
           expect(find.bySemanticsLabel(RegExp('^No run')), findsOneWidget);
           await leave(tester, g);
         }
+      }
+    });
+  });
+
+  group('a batter’s milestone', () {
+    /// The striker hits a four that takes him to [runs], the fourth ball of an over.
+    BallEvent reach(GameController g, int runs) {
+      final s = g.match!.inn, a = s.striker;
+      startOver(g);
+      s.batStats[a]!
+        ..runs = runs
+        ..balls = 56
+        ..fours = 9
+        ..sixes = 4;
+      s.runs += 4;
+      s.legal++;
+      final e = ball('four', '4', 4, a);
+      g.match!.pending!.events.add(e);
+      return e;
+    }
+
+    final painter = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is CheerPainter);
+
+    testWidgets('a small batter raises his bat for a 50 and leaps for a 100, and nothing moves', (tester) async {
+      for (final runs in [51, 101]) {
+        for (final (size, dark) in [
+          (const Size(360, 664), true),
+          (const Size(360, 740), true),
+          (const Size(412, 936), true),
+          (const Size(412, 936), false),
+        ]) {
+          final g = chase(bat: true);
+          await show(tester, g, size: size, dark: dark);
+          final e = reach(g, runs);
+          g.notifyListeners();
+          await tester.pump();
+          final places = tester.getRect(find.byType(PlayPanel));
+          g.showBall(e, g.match!.pending!);
+          g.notifyListeners();
+          await tester.pump();
+          expect(painter, findsOneWidget);
+          expect(g.cheer, runs == 101 ? Cheer.hundred : Cheer.fifty);
+          expect(g.pauseAfter, greaterThanOrEqualTo(g.cheer!.ms), reason: 'the over waits for him');
+          var at = 0;
+          for (final ms in runs == 51 ? [150, 450, 1000, 1500, 1790] : [300, 650, 950, 1250, 1500, 1750, 2200, 3000]) {
+            await tester.pump(Duration(milliseconds: ms - at));
+            at = ms;
+            expect(tester.takeException(), isNull);
+            expect(tester.getRect(find.byType(PlayPanel)), places);
+            if (_shots.isEmpty) continue;
+            await tester.runAsync(() async {
+              final box = tester.renderObject<RenderRepaintBoundary>(
+                  find.ancestor(of: find.byType(GameScreen), matching: find.byType(RepaintBoundary)).first);
+              final bytes = await (await box.toImage(pixelRatio: 1.5)).toByteData(format: ui.ImageByteFormat.png);
+              File('$_shots/cheer_${runs}_${size.width.round()}x${size.height.round()}_${dark}_$ms.png')
+                  .writeAsBytesSync(bytes!.buffer.asUint8List());
+            });
+          }
+          await tester.tap(find.byType(CheerStage), warnIfMissed: false);
+          await tester.pump();
+          expect(g.cheerBall, isNull, reason: 'a tap ends it');
+          expect(painter, findsNothing);
+          expect(find.text(runs == 51 ? 'FIFTY UP' : 'CENTURY'), findsOneWidget, reason: 'the words stay');
+          await leave(tester, g);
+        }
+      }
+    });
+
+    testWidgets('none for other runs, in autoplay or with animations reduced', (tester) async {
+      Future<void> none(int runs, {bool auto = false}) async {
+        final g = chase(bat: true);
+        await show(tester, g);
+        final e = reach(g, runs);
+        g.autoOn = auto;
+        g.showBall(e, g.match!.pending!);
+        g.notifyListeners();
+        await tester.pump();
+        expect(g.cheerBall, isNull);
+        expect(painter, findsNothing);
+        g.autoOn = false;
+        await leave(tester, g);
+      }
+
+      await none(48);
+      await none(101, auto: true);
+      SharedPreferences.setMockInitialValues({});
+      await AppSettings.instance.setReducedMotion(true);
+      addTearDown(() => AppSettings.instance.setReducedMotion(false));
+      await none(101);
+      await AppSettings.instance.setReducedMotion(false);
+      await AppSettings.instance.setMatchAnimations(false);
+      addTearDown(() => AppSettings.instance.setMatchAnimations(true));
+      await none(101);
+    });
+  });
+
+  group('the other big moments', () {
+    /// Sets up the fourth ball of an over, or the last one of a maiden, that brings [cheer].
+    BallEvent moment(GameController g, Cheer cheer, {bool wicketMaiden = false}) {
+      final s = g.match!.inn, a = s.striker;
+      startOver(g);
+      final ctx = g.match!.pending!, bowler = ctx.bowler;
+      BallEvent out(String batter) => BallEvent(
+          outcome: 'wicket', desc: 'W', runs: 0, legal: true, wicket: true, batter: batter, freeHit: false, how: 'c Root b Archer');
+      if (cheer == Cheer.maiden) {
+        ctx.events.addAll([
+          for (var i = 0; i < 5; i++) wicketMaiden && i == 2 ? out(s.used.first) : ball('dot', '·', 0, a),
+        ]);
+        s.legal = 75; // past halfway, and not at one of the chase's marks
+        final e = ball('dot', '·', 0, a);
+        ctx.events.add(e);
+        return e;
+      }
+      s.batStats[a]!
+        ..runs = cheer == Cheer.ninety ? 96 : 14
+        ..balls = 61
+        ..out = true;
+      final stats = s.bowlStats.putIfAbsent(bowler, () => BowlStat());
+      stats.wickets = cheer == Cheer.huddle ? 3 : 1;
+      if (cheer == Cheer.hatTrick) ctx.events.addAll([out(s.used[0]), out(s.used[1])]);
+      if (cheer == Cheer.collapse) {
+        s.fow
+          ..removeLast()
+          ..removeLast()
+          ..addAll(['95-2 (${s.used[1]}, 11.1 ov)', '99-3 (${s.used[2]}, 11.5 ov)']);
+      }
+      s.wickets++;
+      s.fow.add('104-4 ($a, 12.1 ov)');
+      final e = out(a);
+      ctx.events.add(e);
+      return e;
+    }
+
+    final painter = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is CheerPainter);
+    final line = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is MaidenLine);
+
+    for (final cheer in [Cheer.hatTrick, Cheer.huddle, Cheer.collapse, Cheer.ninety, Cheer.maiden]) {
+      testWidgets('${cheer.name} plays in the hub, and nothing moves', (tester) async {
+        for (final (size, dark) in [
+          (const Size(360, 664), true),
+          (const Size(360, 740), true),
+          (const Size(412, 936), true),
+          (const Size(412, 936), false),
+        ]) {
+          final g = chase(bat: dark);
+          await show(tester, g, size: size, dark: dark);
+          final e = moment(g, cheer, wicketMaiden: !dark);
+          g.notifyListeners();
+          await tester.pump();
+          final places = tester.getRect(find.byType(PlayPanel));
+          g.showBall(e, g.match!.pending!);
+          g.notifyListeners();
+          await tester.pump();
+          expect(g.cheer, cheer);
+          expect(g.duckBall, isNull, reason: 'one scene a ball');
+          expect(cheer == Cheer.maiden ? line : painter, findsOneWidget);
+          var at = 0;
+          for (final ms in [for (final k in [.1, .25, .4, .55, .7, .85, .98]) (cheer.ms * k).round()]) {
+            await tester.pump(Duration(milliseconds: ms - at));
+            at = ms;
+            expect(tester.takeException(), isNull);
+            expect(tester.getRect(find.byType(PlayPanel)), places);
+            if (_shots.isEmpty) continue;
+            await tester.runAsync(() async {
+              final box = tester.renderObject<RenderRepaintBoundary>(
+                  find.ancestor(of: find.byType(GameScreen), matching: find.byType(RepaintBoundary)).first);
+              final bytes = await (await box.toImage(pixelRatio: 1.5)).toByteData(format: ui.ImageByteFormat.png);
+              File('$_shots/${cheer.name}_${size.width.round()}x${size.height.round()}_${dark}_${(100 * ms / cheer.ms).round()}.png')
+                  .writeAsBytesSync(bytes!.buffer.asUint8List());
+            });
+          }
+          await tester.tap(find.byType(CheerStage), warnIfMissed: false);
+          await tester.pump();
+          expect(g.cheerBall, isNull, reason: 'a tap ends it');
+          expect(painter, findsNothing);
+          expect(line, findsNothing);
+          await leave(tester, g);
+        }
+      });
+    }
+
+    test('no scene after a wicket is longer than the server allows for', () {
+      for (final c in [Cheer.hatTrick, Cheer.huddle, Cheer.collapse, Cheer.ninety]) {
+        expect(c.ms, lessThanOrEqualTo(GameController.duckMs));
+      }
+    });
+
+    testWidgets('none with match animations off, the duck neither', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await AppSettings.instance.setMatchAnimations(false);
+      addTearDown(() => AppSettings.instance.setMatchAnimations(true));
+      for (final runs in [0, 14]) {
+        final g = chase(bat: true);
+        await show(tester, g);
+        final e = moment(g, Cheer.huddle);
+        g.match!.inn.batStats[e.batter]!.runs = runs;
+        if (runs == 0) g.match!.inn.bowlStats.clear();
+        g.showBall(e, g.match!.pending!);
+        g.notifyListeners();
+        await tester.pump();
+        expect([g.cheerBall, g.duckBall], [null, null]);
+        expect(painter, findsNothing);
+        await leave(tester, g);
       }
     });
   });

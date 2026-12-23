@@ -58,9 +58,44 @@ Cricket, Sports, Strategy, Simulation
 
 - App icon 512×512: `app_icon_512.png`
 - Feature graphic 1024×500: `feature_graphic_1024x500.png`
-- Phone screenshots: still needed, 2 to 8, portrait, at least 1080 px on the short side. Take them on a phone
-  or emulator: home, squad picker, a match with a SIX flash, the bowling plan picker, the scorecard, the
-  tournament page.
+- Phone screenshots 1080×1920: the eight in `screenshots/`, described below
+
+## Phone screenshots (upload in this order)
+
+Real screens of the app with the words already on them. Paste the alt text of each (max 140 characters). When one
+of these screens changes, draw them all again: `flutter test tool/store_screenshots.dart`.
+
+1. `1_make_the_call.png`: **Make the call.** Pick the bowler and the plan for every over
+
+   Bowling screen before over 17: the other side needs 46 off 24 balls. Choose a bowler, then Attack, Yorkers or Contain.
+
+2. `2_draft_your_xi.png`: **Draft your XI.** Choose an era and pick players in turns
+
+   Captain's Draft, round 4 of 11: each side's three picks above a list of players with role, flag, strike rate and average.
+
+3. `3_watch_every_ball.png`: **Watch every ball.** Each one plays out from real T20I records
+
+   A four brings up a century: the over's balls in a row, the score 163/2 and a cartoon batter leaping with bat and helmet raised.
+
+4. `4_read_the_game.png`: **Read the game.** Strike rates and averages for every phase
+
+   Choosing the next batter after a wicket: five batting plans, and each player's strike rate and average at the death and overall.
+
+5. `5_win_the_day.png`: **Win the day.** Three challenges a day, each one harder
+
+   Daily Challenge page: challenge 1 won, challenge 2 ready to play, challenge 3 locked, and today's leaderboard by wins and net run rate.
+
+6. `6_take_on_a_rival.png`: **Take on a rival.** Find an opponent online or invite a friend
+
+   Play Online page: club name, squad and purse, 20 or 5 overs, the stadium, and buttons to find an opponent or play with a friend.
+
+7. `7_build_your_club.png`: **Build your club.** Win online, then buy, sell and swap players
+
+   Transfer Market: ₹20.5 Cr to spend, and a list of players with their figures, prices and Buy buttons.
+
+8. `8_see_what_worked.png`: **See what worked.** A captain's report rates the calls you made
+
+   Captain's report after a match: five stars, seven good calls and one mistake, each with a short explanation.
 
 ## Release notes for version 1.0.0
 

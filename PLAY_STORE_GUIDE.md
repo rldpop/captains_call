@@ -161,7 +161,7 @@ Use `store_listing/listing.md` for the text, plus:
 
 - App icon: `store_listing/app_icon_512.png`
 - Feature graphic: `store_listing/feature_graphic_1024x500.png`
-- Phone screenshots: 2 to 8 portrait images, at least 1080 px wide. Take them on a phone in a release build.
+- Phone screenshots: the eight in `store_listing/screenshots/`, in order. The alt text for each is in `listing.md`.
 - Category: Games → Sports. Contact email: your support email. Website: `https://captains-call-83638.web.app`.
 
 ## Step 9. Upload to internal testing first

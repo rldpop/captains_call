@@ -61,6 +61,21 @@ const eras = [
 ];
 const defaultEra = 2;
 
+/// The scenes for a match's big moments, and how long each plays, in ms (lib/cheer.dart; built 2026-12-23). After a wicket the
+/// game waits that long, and no scene there may be longer than [GameController.duckMs], for which the server allows.
+enum Cheer {
+  fifty(1800),
+  hundred(3200),
+  huddle(3200),
+  hatTrick(3000),
+  maiden(1900),
+  collapse(2200),
+  ninety(2600);
+
+  final int ms;
+  const Cheer(this.ms);
+}
+
 class GameController extends ChangeNotifier {
   GameController(
       {required this.eraWorlds, required this.onlineWorld, World? clubWorld, World? tourWorld, List<World>? tourWorlds})
@@ -214,6 +229,7 @@ class GameController extends ChangeNotifier {
   /// shows with it and the over waits for it ([pauseAfter]); a milestone's sound comes a ball gap later, after that of
   /// the shot.
   void _checkNews(BallEvent e, List<BallEvent> over, String bowler) {
+    cheerBall = null;
     if (autoOn || _skip) return;
     final m = match;
     if (m == null) return;
@@ -224,8 +240,11 @@ class GameController extends ChangeNotifier {
     if (n.rate > 0) shown.addAll([for (final r in rateMarks) if (r <= n.rate) r]);
     _newsT?.cancel();
     news = n;
+    final c = AppSettings.matchScenes ? _cheerFor(n, over, bowler) : null;
+    cheer = c;
+    cheerBall = c == null ? null : e;
     if (e.wicket) return; // it has its own pause
-    _holdMs = n.mark > 0 ? newsMs : commentMs;
+    _holdMs = max(n.mark > 0 ? newsMs : commentMs, (c?.ms ?? 0) - ballMs);
     if (n.mark == 0) return;
     _newsT = Timer(Duration(milliseconds: ballMs), () {
       Sounds.instance.play(n.mark >= 100 ? Sfx.century : Sfx.fifty);
@@ -236,6 +255,7 @@ class GameController extends ChangeNotifier {
   void _resetNews() {
     _newsT?.cancel();
     news = null;
+    cheerBall = null;
   }
 
   // ---- toss ----
@@ -362,26 +382,70 @@ class GameController extends ChangeNotifier {
   /// Whether the duck of the wicket [e] hatches from the 0: a batter's, an all-rounder's or a keeper's does, a bowler's not.
   bool duckHatches(BallEvent e) => !world.isTail(e.batter);
 
-  /// The wicket of a batter out for 0, while its duck plays. None in autoplay, after Skip or with animations reduced.
+  /// The wicket of a batter out for 0, while its duck plays. None in autoplay, after Skip or with these animations
+  /// off ([AppSettings.matchScenes]).
   BallEvent? duckBall;
 
   bool _isDuck(BallEvent e) => e.wicket && (match?.inn.batStats[e.batter]?.runs ?? 1) == 0;
 
-  /// The pause after the wicket [e], with the duck if there is one ([_flashFor] starts it).
+  /// The pause after the wicket [e], with its duck or other scene if there is one.
   Future<void> _wicketGap(BallEvent e) async {
-    final duck = identical(duckBall, e);
-    await _ballGap(!duck ? wicketMs : (duckHatches(e) ? duckMs : duckWalkMs));
+    final duck = identical(duckBall, e), scene = identical(cheerBall, e) ? cheer : null;
+    await _ballGap(scene?.ms ?? (!duck ? wicketMs : (duckHatches(e) ? duckMs : duckWalkMs)));
     if (identical(duckBall, e)) duckBall = null;
+    if (identical(cheerBall, e)) cheerBall = null;
   }
 
   /// A tap ends the duck. The game moves on a moment later, so that a double tap can't choose in the popup that comes.
   void endDuck() {
     if (duckBall == null) return;
     duckBall = null;
+    _endGapSoon();
+    _n();
+  }
+
+  void _endGapSoon() {
     final gap = _gap;
     Timer(const Duration(milliseconds: 350), () {
       if (identical(gap, _gap)) _endGap();
     });
+  }
+
+  // ---- the other big moments ----
+  /// The ball that brought a big moment, while its scene [cheer] plays (lib/cheer.dart). None in autoplay, after Skip or with
+  /// these animations off.
+  BallEvent? cheerBall;
+  Cheer? cheer;
+
+  /// The scene for the news of a ball, one at most. After a wicket a hat-trick goes first, then a batter out in the
+  /// nineties, a bowler's third wicket, the duck ([duckBall]) and a collapse, as its third batter goes.
+  Cheer? _cheerFor(BallNews n, List<BallEvent> over, String bowler) {
+    final e = n.ball, s = match!.inn;
+    if (!e.wicket) {
+      if (n.maiden) return Cheer.maiden;
+      if (n.mark == 0 || n.player.isEmpty) return null; // a partnership has none
+      return n.mark % 100 == 0 ? Cheer.hundred : Cheer.fifty;
+    }
+    final his = !e.how.startsWith('run out');
+    if (his && bowlerWicketsInRow(e, s, over, bowler) >= 3) return Cheer.hatTrick;
+    if ((s.batStats[e.batter]?.runs ?? 0) % 100 >= 90) return Cheer.ninety;
+    if (his && s.bowlStats[bowler]?.wickets == 3) return Cheer.huddle;
+    if (_isDuck(e)) return null;
+    return wicketCluster(s.fow)?.count == 3 ? Cheer.collapse : null;
+  }
+
+  /// The pause after a ball that is not a wicket, with the scene if it brought one.
+  Future<void> _runsGap() async {
+    final ball = cheerBall;
+    await _ballGap(pauseAfter);
+    if (identical(cheerBall, ball)) cheerBall = null;
+  }
+
+  /// A tap ends it, and the next ball comes a moment later.
+  void endCheer() {
+    if (cheerBall == null) return;
+    cheerBall = null;
+    _endGapSoon();
     _n();
   }
 
@@ -1541,7 +1605,7 @@ class GameController extends ChangeNotifier {
       shownBalls = all.take(i + 1).toList();
       _flashFor(e);
       _n();
-      await (e.wicket ? _wicketGap(e) : _ballGap(pauseAfter));
+      await (e.wicket ? _wicketGap(e) : _runsGap());
       if (gen != _gen) {
         _animating = false;
         return;
@@ -1601,7 +1665,7 @@ class GameController extends ChangeNotifier {
   /// full-screen effect: the panel shows the ball.
   void _flashFor(BallEvent e) {
     if (_skip) return;
-    duckBall = !autoOn && !AppSettings.calmPhone && _isDuck(e) ? e : null;
+    duckBall = !autoOn && AppSettings.matchScenes && cheerBall == null && _isDuck(e) ? e : null;
     if (e.outcome == 'noBall') {
       _flash('NO BALL! FREE HIT next ball', 'fhf', bannerMs);
       _buzz(e);
@@ -1631,7 +1695,8 @@ class GameController extends ChangeNotifier {
   static const commentMs = 1500;
   int _holdMs = 0; // extra pause after this ball, set when it brings news
 
-  /// The pause after a ball that is not a wicket: one ball gap, plus [newsMs] or [commentMs] if it brings news.
+  /// The pause after a ball that is not a wicket: one ball gap, plus [newsMs] or [commentMs] if it brings news, or
+  /// the time of its scene ([Cheer.ms]) in all if that is longer.
   int get pauseAfter {
     final h = _holdMs;
     _holdMs = 0;
@@ -2735,7 +2800,7 @@ class GameController extends ChangeNotifier {
         continue;
       }
       _n();
-      await _ballGap(pauseAfter);
+      await _runsGap();
       if (gen != _gen) return;
     }
   }

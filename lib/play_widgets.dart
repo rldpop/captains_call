@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show HapticFeedback;
 
 import 'ball_loader.dart';
 import 'confirm_dialog.dart';
+import 'cheer.dart';
 import 'controller.dart';
 import 'duck.dart';
 import 'engine.dart';
@@ -1083,7 +1084,7 @@ class _OverStrip extends StatelessWidget {
         children: [
           if (notice != null) Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 0), child: notice),
           Expanded(
-            child: DuckStage(g, builder: (context, duck) => LayoutBuilder(builder: (context, c) {
+            child: CheerStage(g, builder: (context, cheer) => DuckStage(g, builder: (context, duck) => LayoutBuilder(builder: (context, c) {
               final lt = largeText(context);
               // the words under the ball: the headline, the player and a line (see [_words])
               final words = (_say(36) + _say(34) + _say(16) * 1.3) * lt;
@@ -1096,20 +1097,21 @@ class _OverStrip extends StatelessWidget {
                 child: Column(
                   children: [
                     SizedBox(height: top),
-                    SizedBox(height: big, child: Center(child: _balls(context, balls.isEmpty ? null : big))),
+                    SizedBox(height: big, child: Center(child: _balls(context, balls.isEmpty ? null : big, cheer))),
                     SizedBox(height: gap),
                     Flexible(
                       child: SizedBox(
+                        key: cheer.words,
                         height: words,
                         width: double.infinity,
                         child:
-                            balls.isEmpty ? null : Align(alignment: Alignment.topCenter, child: _what(context, balls, duck)),
+                            balls.isEmpty ? null : Align(alignment: Alignment.topCenter, child: _what(context, balls, duck, cheer)),
                       ),
                     ),
                   ],
                 ),
               );
-            })),
+            }))),
           ),
         ],
       );
@@ -1259,7 +1261,8 @@ class _OverStrip extends StatelessWidget {
   /// it. An over not finished keeps a dashed slot for each ball still to come. [big] is the height of the newest one: a
   /// four, a six or a wicket opens into a bar with its word (C, picked 2026-12-22), and closes to a small ball again when
   /// the next one comes. The word is said only there, never again under the balls.
-  Widget _balls(BuildContext context, double? big) {
+  /// The balls of a maiden over move into an M with [cheer], and back.
+  Widget _balls(BuildContext context, double? big, [CheerCue? cheer]) {
     final shown = g.shownBalls;
     final legal = shown.where((e) => e.legal).length;
     final open = g.midOver || shown.isEmpty ? math.max(0, 6 - legal) : 0;
@@ -1287,16 +1290,36 @@ class _OverStrip extends StatelessWidget {
           }
           if (count > 1) d = math.min(small, (c.maxWidth - wide - gap * (count - 1)) / (count - 1));
         }
+        final maiden = cheer?.cheer == Cheer.maiden && count == 6, wicket = shown.any((e) => e.wicket);
+        // ball [i] on its way from the row to its place in the M
+        Widget moving(int i, Widget ball) => cheer == null
+            ? ball
+            : AnimatedBuilder(
+                animation: cheer.at,
+                child: ball,
+                builder: (_, child) {
+                  final k = maiden ? cheer.gather : 0.0, high = big ?? small, size = i == 5 ? tall : d;
+                  final x = i == 5 ? c.maxWidth - tall / 2 : d / 2 + i * (d + (c.maxWidth - 5 * d - tall) / 5);
+                  final to = (maiden ? maidenSpot(i, high, wicket: wicket) : Offset.zero) + Offset(c.maxWidth / 2 - x, 0);
+                  final scale = k == 0 ? 1.0 : 1 + (high * .27 / size - 1) * k;
+                  return Transform(
+                    alignment: Alignment.center,
+                    transform: Matrix4.translationValues(to.dx * k, to.dy * k, 0)..scaleByDouble(scale, scale, 1, 1),
+                    child: child,
+                  );
+                });
         return FittedBox(
           fit: BoxFit.scaleDown,
           child: ConstrainedBox(
             constraints: BoxConstraints(minWidth: c.maxWidth),
-            child: Row(
+            child: CustomPaint(
+              painter: maiden ? MaidenLine(cheer!, context.pal.lime, wicket: wicket) : null,
+              child: Row(
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 for (final (i, e) in shown.indexed)
-                  TweenAnimationBuilder<double>(
+                  moving(i, TweenAnimationBuilder<double>(
                     key: ValueKey(i),
                     // from a small ball (0) to the big one (1)
                     tween: Tween(begin: 0, end: big != null && i == shown.length - 1 ? 1 : 0),
@@ -1318,7 +1341,7 @@ class _OverStrip extends StatelessWidget {
                         child: ball,
                       );
                     },
-                  ),
+                  )),
                 // while the over runs, the balls to come show their number
                 for (var i = 0; i < open; i++)
                   if (i == 0 && hub && g.match!.inn.freeHit)
@@ -1329,7 +1352,7 @@ class _OverStrip extends StatelessWidget {
                         child: CustomPaint(
                             painter: _DashedRing(context.pal.ballLine, big != null ? '${legal + i + 1}' : null))),
               ],
-            ),
+            )),
           ),
         );
       }),
@@ -1371,7 +1394,7 @@ class _OverStrip extends StatelessWidget {
   /// three dots or a tight over its headline and then the player; and a wicket the batter who is out, a comment on the
   /// bowler who got him and how. A bowler never has his figures here, as they are in his table just below. A plain ball
   /// has no words, and a wide or a no-ball says what it brings. News is [GameController.news], from commentary.dart.
-  Widget _what(BuildContext context, List<BallEvent> balls, [DuckCue? duck]) {
+  Widget _what(BuildContext context, List<BallEvent> balls, [DuckCue? duck, CheerCue? cheer]) {
     final p = context.pal, e = balls.last, stats = g.match!.inn.batStats;
     final news = g.news != null && identical(g.news!.ball, e) ? g.news : null;
     String spoken(String n) => switch (stats[n]) { final b? => '$n ${b.runs} off ${b.balls}', _ => n };
@@ -1384,6 +1407,7 @@ class _OverStrip extends StatelessWidget {
         color: p.red,
         player: e.batter,
         duck: duck,
+        cheer: cheer,
         under: comment.isEmpty ? null : _line(comment, tvTitle(_say(22), p.red, _say(26))),
         note: shortHow(e.how, g.match!.inn.bowl),
         label: [headline ?? 'OUT', spoken(e.batter), if (comment.isNotEmpty) comment, e.how].join('. '),
@@ -1435,6 +1459,7 @@ class _OverStrip extends StatelessWidget {
       required Color color,
       String player = '',
       DuckCue? duck,
+      CheerCue? cheer,
       Widget? under,
       required String note,
       required String label}) {
@@ -1449,7 +1474,7 @@ class _OverStrip extends StatelessWidget {
           children: [
             if (title != null)
               SizedBox(height: _say(36) * lt, child: _line(title, tvTitle(_say(38), color, _say(36)))),
-            if (player.isNotEmpty) SizedBox(height: _say(34) * lt, child: _player(context, player, duck)),
+            if (player.isNotEmpty) SizedBox(height: _say(34) * lt, child: _player(context, player, duck, cheer)),
             if (under != null) under,
             _line(note, tvText(_say(16), context.pal.muted, w5, 1.3)),
           ],
@@ -1460,20 +1485,33 @@ class _OverStrip extends StatelessWidget {
   }
 
   /// The player a ball is about: a batter with his score, "V Kohli 74 (48)", or a bowler by his name alone.
-  /// With a [duck] on, his 0 makes room for the egg that it turns into.
-  Widget _player(BuildContext context, String name, [DuckCue? duck]) {
+  /// With a [duck] on, his 0 makes room for the egg that it turns into; out in the nineties, his score jumps for the balloon.
+  Widget _player(BuildContext context, String name, [DuckCue? duck, CheerCue? cheer]) {
     final p = context.pal, s = g.match!.inn, b = s.batStats[name], at = atCrease(s);
     final short = at.contains(name) ? _pairNames(at)[at.indexOf(name)] : tvShortName(name);
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: _wordsWidth),
       child: tvFit(
-        duck != null && b != null
+        b != null && (duck != null || cheer?.cheer == Cheer.ninety)
             ? Row(
+                key: duck == null ? cheer!.score : null,
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.baseline,
                 textBaseline: TextBaseline.alphabetic,
                 children: [
                   Text('$short\u00A0\u00A0', style: tvTitle(_say(31), p.text, _say(34))),
+                  if (duck == null)
+                    AnimatedBuilder(
+                      animation: cheer!.at,
+                      builder: (_, child) => Transform(
+                        alignment: Alignment.bottomCenter,
+                        transform: Matrix4.translationValues(0, -_say(9) * cheer.jump, 0)
+                          ..scaleByDouble(1 + .08 * cheer.sink, 1 - .22 * cheer.sink, 1, 1),
+                        child: child,
+                      ),
+                      child: Text('${b.runs}', style: tvScore(_say(35), p.text, _say(34))),
+                    )
+                  else
                   AnimatedBuilder(
                     animation: duck.at,
                     builder: (_, __) => ConstrainedBox(

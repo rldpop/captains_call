@@ -614,6 +614,26 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   and so on) with what each batter made of it, *V Kohli 29 (17)*, over the stand's runs, balls and extras. The over waits
   1.2 seconds for it (`newsMs`, `BallNews` in `lib/commentary.dart`, `standShares` in `lib/match_model.dart`). If one ball
   brings both, the batter's shows. None in autoplay or after Skip.
+- A batter's milestone has a small batter under its words (picked and built 2026-12-23; `lib/cheer.dart`). For a 50 or a 150 he
+  stands there and raises his bat, in 1.8 seconds (`Cheer.fifty`), no longer than the news shows at normal speed. For a 100 or a 200 he
+  runs in pulling his helmet off, leaps with helmet and bat up, lands and salutes you, in 3.2 seconds (`Cheer.hundred`), and the over
+  waits for it. The bat keeps one size from every side. He is as large as the room under the words allows. For both sides and
+  online, but not for a partnership, in autoplay, after Skip or with animations reduced; a tap ends it (`endCheer`). The server
+  adds `HUNDRED_MS` to the time of the next choice for each 100 in the balls just played: change it with `Cheer.hundred`.
+- More scenes for big moments (picked and built 2026-12-23), one a ball at most, chosen by `_cheerFor` in `lib/controller.dart`
+  with the times in `enum Cheer`, drawn in `lib/cheer_team.dart`. After a wicket the first of these that fits plays, and the game waits for it:
+  - a hat-trick or more: three balls drop into a top hat and a rabbit comes out (3 seconds);
+  - out from 90 to 99 (or 190 to 199): a balloon marked 100 comes up at the end of the line, his score jumps for it, and it floats away (2.6);
+  - a bowler's third wicket: he runs in with his arms out, four of the team join him in a huddle and they jump (3.2);
+  - out for 0: the duck, below;
+  - the third wicket of a collapse, each within 20 runs of the one before: the last three batters fall as dominoes with their
+    names and runs (2.2).
+
+  Run outs count only for the nineties, the duck and the collapse. A *MAIDEN OVER* moves the six balls of the strip into an M, joined by a
+  line, and back (1.9; a W with a wicket in the over, as scorers draw it): the real balls move, so none shows twice. The rules are
+  those of the milestone batter. No scene after a wicket may be longer than `duckMs`, for which the server allows.
+- *Match animations* in Settings (on by default; `matchAnimations`, `AppSettings.matchScenes`) turns off all these scenes: the duck, the milestone
+  batter and the five above. The words under the ball stay.
 - Commentary (built 2026-12-21) shows the same way, and the over waits 1.5 seconds for it (`commentMs`). Code:
   `ballNews` in `lib/commentary.dart`. It speaks as TV commentary (picked 2026-12-21): each moment has four wordings,
   and one is picked by the ball (`linePick`, so it stays put while shown; tests set it to the first). A headline keeps
@@ -671,7 +691,8 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   its bat; then the 0 is back. A bowler (`isTail`) out for 0 has the plain walk instead (A, built 2026-12-23): no egg, the duck
   only crosses the card under the words, in 2.6 seconds (`duckWalkMs`, `duckHatches`). For the egg the game waits 3.3 seconds for it (`duckMs`, in place of `wicketMs`), and a tap on that part of
   the card ends it (`endDuck`). Both are for any wicket on 0, also a run out, for both sides and online, but not in autoplay,
-  after Skip or with animations reduced. The server adds `DUCK_MS` to the time of the next choice, which is `duckMs` less `wicketMs` (for the walk too, where it is a little more than needed): change them together.
+  after Skip or with animations reduced. The server adds `WICKET_SCENE_MS` to the time of
+  the next choice after any wicket, which is `duckMs` less `wicketMs`, the longest scene there: change them together.
   A run out isn't the bowler's: the collapse, or *A mix-up costs them* (*Caught short of the crease*, *A wicket thrown away*, *Sharp
   work in the field*).
 - On the team sheets, players show an initials avatar in team colours and a country flag.
@@ -725,7 +746,7 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   green with a gold line and icon, or red for a risky action (`lib/confirm_dialog.dart`).
 - Sound effects for sixes, wickets, fifties, hundreds and the result (`lib/sounds.dart`, `assets/sounds/`).
 - Settings (☰ menu, or ⋮ during a match): sound effects, vibration, reduced animations (no confetti,
-  count-up or the strike bar's fade; the phone's own reduce-motion setting does the same) and ball speed
+  count-up or the strike bar's fade; the phone's own reduce-motion setting does the same), match animations, home animations and ball speed
   (normal or fast). Stored on the phone (`lib/settings.dart`).
 
 ## Ads

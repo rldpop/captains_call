@@ -30,8 +30,11 @@ class BallNews {
 
   /// The asking-rate mark this news is about, so that it shows once an innings.
   final int rate;
+
+  /// A maiden over, for its scene (lib/cheer.dart).
+  final bool maiden;
   const BallNews(this.ball, this.title,
-      {this.player = '', this.who = '', this.note = '', this.shares = const {}, this.mark = 0, this.rate = 0});
+      {this.player = '', this.who = '', this.note = '', this.shares = const {}, this.mark = 0, this.rate = 0, this.maiden = false});
 }
 
 /// Which of a moment's four wordings to say, from the ball it is about, so the same moment doesn't always read the
@@ -267,7 +270,7 @@ BallNews? _tightOver(BallEvent e, List<BallEvent> over, String bowler) {
   if (runs >= 5) return null;
   if (runs == 0) {
     return BallNews(e, _head(e, ['MAIDEN OVER', 'NOTHING OFF IT', 'SIX TIGHT BALLS', 'NO WAY THROUGH']),
-        player: bowler, note: 'No runs off the over');
+        player: bowler, note: 'No runs off the over', maiden: true);
   }
   return BallNews(e, _head(e, ['TIGHT OVER', 'KEEPS IT QUIET', 'HARD TO GET AWAY', 'GIVES NOTHING']),
       player: bowler, note: '${_count(runs, 'run', 'runs')} off the over');

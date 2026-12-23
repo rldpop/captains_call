@@ -25,9 +25,9 @@ class AppSettings extends ChangeNotifier {
   }
 
   static const _kSound = 'cc-sound', _kVibrate = 'cc-vibrate', _kReduced = 'cc-reduced-motion', _kSpeed = 'cc-ball-speed';
-  static const _kLaunch = 'cc-home-launch', _kHomeAnim = 'cc-home-animations';
+  static const _kLaunch = 'cc-home-launch', _kHomeAnim = 'cc-home-animations', _kScenes = 'cc-match-animations';
 
-  bool _sound = true, _vibrate = true, _reduced = false, _homeAnim = false;
+  bool _sound = true, _vibrate = true, _reduced = false, _homeAnim = false, _scenes = true;
   BallSpeed _speed = BallSpeed.normal;
 
   /// Sound effects: sixes, wickets, milestones and the result.
@@ -44,6 +44,13 @@ class AppSettings extends ChangeNotifier {
   /// The scenes on the home page's grass (off by default). Off, the grass is empty, and a double tap on it
   /// brings out the batter, an easter egg.
   bool get homeAnimations => _homeAnim;
+
+  /// The small scenes for a match's big moments: the duck for a 0, the batter for a 50 or a 100, the huddle and so on
+  /// (lib/duck.dart, lib/cheer.dart). On by default.
+  bool get matchAnimations => _scenes;
+
+  /// Whether they play: not with animations reduced either.
+  static bool get matchScenes => instance._scenes && !calmPhone;
 
   bool _captain = true;
 
@@ -89,6 +96,7 @@ class AppSettings extends ChangeNotifier {
       _reduced = sp.getBool(_kReduced) ?? false;
       _speed = sp.getString(_kSpeed) == 'fast' ? BallSpeed.fast : BallSpeed.normal;
       _homeAnim = sp.getBool(_kHomeAnim) ?? false;
+      _scenes = sp.getBool(_kScenes) ?? true;
     } catch (_) {}
     notifyListeners();
   }
@@ -97,6 +105,7 @@ class AppSettings extends ChangeNotifier {
   Future<void> setVibrate(bool v) => _set(() => _vibrate = v, (sp) => sp.setBool(_kVibrate, v));
   Future<void> setReducedMotion(bool v) => _set(() => _reduced = v, (sp) => sp.setBool(_kReduced, v));
   Future<void> setHomeAnimations(bool v) => _set(() => _homeAnim = v, (sp) => sp.setBool(_kHomeAnim, v));
+  Future<void> setMatchAnimations(bool v) => _set(() => _scenes = v, (sp) => sp.setBool(_kScenes, v));
   Future<void> setSpeed(BallSpeed v) => _set(() => _speed = v, (sp) => sp.setString(_kSpeed, v.name));
 
   Future<void> _set(void Function() change, Future<bool> Function(SharedPreferences sp) save) async {

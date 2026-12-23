@@ -63,6 +63,18 @@ class SettingsScreen extends StatelessWidget {
                 onChanged: phoneCalm ? null : s.setReducedMotion,
               ),
               SwitchListTile(
+                secondary: Icon(Icons.celebration_outlined, color: p.text),
+                title: Text('Match animations', style: title),
+                subtitle: Text(
+                  s.reducedMotion || phoneCalm
+                      ? 'Off while animations are reduced.'
+                      : 'The duck for a 0, the batter for a fifty or a hundred, the team huddle, the hat-trick and more',
+                  style: sub,
+                ),
+                value: s.matchAnimations && !s.reducedMotion && !phoneCalm,
+                onChanged: s.reducedMotion || phoneCalm ? null : s.setMatchAnimations,
+              ),
+              SwitchListTile(
                 secondary: Icon(Icons.sports_cricket, color: p.text),
                 title: Text('Home animations', style: title),
                 subtitle: Text('Your captain and his field, or a batter, on the grass of the home page', style: sub),

@@ -175,16 +175,31 @@ const TOSS_MS = 5_000; // toss winner's bat/bowl call (after the coin has landed
 export const OFFLINE_MS = 60_000; // no ping for this long = lost connection -> forfeit
 const GRACE_MS = 5_000; // network + clock differences
 const BALL_ANIM_MS = 900; // per ball replayed on the phones before the controls come back
-const DUCK_MS = 1_800; // what a batter out for 0 adds to the pause after his wicket (GameController.duckMs - wicketMs)
+// What a scene after a wicket adds to the pause there at most: the duck for a 0, the huddle and so on (GameController.duckMs -
+// wicketMs). The server doesn't work out which one plays, so every wicket that ends the balls just played gets it.
+const WICKET_SCENE_MS = 1_800;
+const HUNDRED_MS = 1_700; // what a batter's 100 adds at most (Cheer.hundred in lib/controller.dart, less a ball and its news)
 const SHEET_MS = 15_000; // both phones show the team sheets before the openers (GameController.sheetSecs)
 const TOSS_REVEAL_MS = 4_500; // GameController.tossRevealMs
 const deadline = (animMs = 0) => Date.now() + DECISION_MS + GRACE_MS + animMs;
+/** How many batters reached a 100 or a 200 in the balls just played, for which the phones play a celebration. */
+function hundredsIn(g: Game, newInnings: boolean): number {
+  const inn = newInnings ? g.finished[0] : g.inn;
+  let n = 0;
+  const after = new Map(inn.batStats.map((b) => [b.name, b.runs] as [string, number]));
+  for (const e of (g.chunk?.all.slice(g.chunk.start) ?? []).reverse()) {
+    if (!e.legal || e.wicket) continue; // the runs of wides and no-balls aren't the batter's
+    const runs = after.get(e.batter) ?? 0, before = runs - e.runs;
+    if (Math.floor(runs / 100) > Math.floor(before / 100)) n++;
+    after.set(e.batter, before);
+  }
+  return n;
+}
 function animMsOf(g: Game): number {
   const balls = g.chunk ? Math.max(0, g.chunk.all.length - g.chunk.start) : 0;
   const newInnings = g.innings === 2 && g.inn.legal === 0 && g.inn.overHistory.length === 0;
-  const last = g.chunk?.all[g.chunk.all.length - 1];
-  const duck = balls > 0 && !!last?.wicket && g.lastWicket?.batter === last.batter && g.lastWicket.runs === 0;
-  return balls * BALL_ANIM_MS + (duck ? DUCK_MS : 0) + (newInnings ? 1_500 : 0);
+  const wicket = balls > 0 && !!g.chunk?.all[g.chunk.all.length - 1].wicket;
+  return balls * BALL_ANIM_MS + (wicket ? WICKET_SCENE_MS : 0) + hundredsIn(g, newInnings) * HUNDRED_MS + (newInnings ? 1_500 : 0);
 }
 
 /**
