@@ -251,6 +251,24 @@ void main() {
     }
   });
 
+  testWidgets('online: the last man out for 0 has no duck, and the match waits no longer than for any wicket', (tester) async {
+    final g = await online(tester, 'A');
+    await g.applyServerDoc(doc(awaiting: {'type': 'over', 'side': 'B'}, wickets: 9));
+    final replay = g.applyServerDoc(fourBallsLater());
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(Duration(milliseconds: g.ballMs));
+    }
+    expect((g.shownBalls.last.wicket, g.match!.inn.wickets), (true, 10));
+    expect([g.duckBall, g.cheerBall], [null, null]);
+    var over = false;
+    unawaited(replay.then((_) => over = true));
+    await tester.pump(Duration(milliseconds: g.wicketMs - 50));
+    expect(over, isFalse, reason: 'time to read who is out');
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(over, isTrue);
+    await leave(tester, g);
+  });
+
   testWidgets('online: rejoining as the second innings starts shows none of the first innings’ balls', (tester) async {
     final g = await online(tester, 'A');
     final d = fourBallsLater();

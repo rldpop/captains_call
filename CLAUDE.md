@@ -394,6 +394,12 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   their XI as in a random match. The room closes after 10 minutes if no one joins (`roomExpiresMs`, swept by
   `sweepEndedMatches`), or when the host taps Close room. Friend matches (`friend: true`) count toward the
   daily limit and pay no club rewards, so two accounts can't farm money.
+- **The ground first** (C, picked and built 2026-12-23 over a strip only and a full page; `lib/ground_sheet.dart`): once there is an
+  opponent, a sheet slides up over team selection, once a match: the stadium and overs from the server's match (they may be the
+  other player's choice), *Batting pitch*, *18% more fours and sixes, 6% fewer wickets* and the average scores of both innings.
+  The 60 seconds for the XI run on and show in it. After *Pick your XI* a strip in the header keeps the ground in view, and a tap
+  reopens the sheet. The percentages are the engine's `groundFactor`; never say more of a pitch (turn, grass), as spin and pace
+  play the same on every ground.
 - **Team name:** each player saves a team name that no one else can use. Opponents see it.
 - **The server runs the match.** Phones never write match data. Each over, the bowling side sends its bowler
   and plan first. The batting side, which now sees the bowler, sends its plan last, and the server plays the
@@ -623,7 +629,8 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   1.2 seconds for it (`newsMs`, `BallNews` in `lib/commentary.dart`, `standShares` in `lib/match_model.dart`). If one ball
   brings both, the batter's shows. None in autoplay or after Skip.
 - A batter's milestone has a small batter under its words (picked and built 2026-12-23; `lib/cheer.dart`). For a 50 or a 150 he
-  stands there and raises his bat, in 1.8 seconds (`Cheer.fifty`), no longer than the news shows at normal speed. For a 100 or a 200 he
+  stands tall, his legs together and straight (asked for 2026-12-23, over a wide stance with bent knees; `_Pose.close`), and
+  raises his bat, in 1.8 seconds (`Cheer.fifty`), no longer than the news shows at normal speed. For a 100 or a 200 he
   runs in pulling his helmet off, leaps with helmet and bat up, lands and salutes you, in 3.2 seconds (`Cheer.hundred`), and the over
   waits for it. The bat keeps one size from every side. He is as large as the room under the words allows. For both sides and
   online, but not for a partnership, in autoplay, after Skip or with animations reduced; a tap ends it (`endCheer`). The server
@@ -632,16 +639,20 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   with the times in `enum Cheer`, drawn in `lib/cheer_team.dart`. After a wicket the first of these that fits plays, and the game waits for it:
   - a hat-trick or more: three balls drop into a top hat and a rabbit comes out (3 seconds);
   - out from 90 to 99 (or 190 to 199): a balloon marked 100 comes up at the end of the line, his score jumps for it, and it floats away (2.6);
-  - a bowler's third wicket: he runs in with his arms out, four of the team join him in a huddle and they jump (3.2);
   - out for 0: the duck, below;
-  - the third wicket of a collapse, each within 20 runs of the one before: the last three batters fall as dominoes with their
-    names and runs (2.2).
+  - a run out (A, picked and built 2026-12-24 over a keeper taking the bails and a slow-motion close-up; `lib/cheer_field.dart`): the
+    batter dives for the crease, a direct hit takes the stumps, lit red, with his bat just short, and he thumps the ground (2.8);
+  - a bowler's third wicket (C, the same day, over an aeroplane run, a leap and juggling three balls): he slides on his knees
+    with his arms wide and the grass flies (2.6). Only the third, not the fourth or fifth.
 
-  Run outs count only for the nineties, the duck and the collapse. A *MAIDEN OVER* moves the six balls of the strip into an M, joined by a
+  A run out is never a bowler's wicket. A collapse has only its words: its falling dominoes were taken out on 2026-12-23, as was
+  the team huddle that the third wicket had first. The wicket that has a side all out has no scene at
+  all, not even the duck (asked for 2026-12-24; `_mayPlay` in `lib/controller.dart`), and the innings break or the result
+  comes after the usual 1.5 seconds. A *MAIDEN OVER* moves the six balls of the strip into an M, joined by a
   line, and back (1.9; a W with a wicket in the over, as scorers draw it): the real balls move, so none shows twice. The rules are
   those of the milestone batter. No scene after a wicket may be longer than `duckMs`, for which the server allows.
 - *Match animations* in Settings (on by default; `matchAnimations`, `AppSettings.matchScenes`) turns off all these scenes: the duck, the milestone
-  batter and the five above. The words under the ball stay.
+  batter and the others above. The words under the ball stay.
 - Commentary (built 2026-12-21) shows the same way, and the over waits 1.5 seconds for it (`commentMs`). Code:
   `ballNews` in `lib/commentary.dart`. It speaks as TV commentary (picked 2026-12-21), in words after Cricinfo's live pages
   (picked 2026-12-23): a name and a short verb, bare numbers for a chase, *required rate* and wickets *in hand*. Never say
@@ -705,7 +716,7 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   into an egg, rocks and cracks, and a duck in a green helmet hops out, lands under the words and walks off in tears, dragging
   its bat; then the 0 is back. A bowler (`isTail`) out for 0 has the plain walk instead (A, built 2026-12-23): no egg, the duck
   only crosses the card under the words, in 2.6 seconds (`duckWalkMs`, `duckHatches`). For the egg the game waits 3.3 seconds for it (`duckMs`, in place of `wicketMs`), and a tap on that part of
-  the card ends it (`endDuck`). Both are for any wicket on 0, also a run out, for both sides and online, but not in autoplay,
+  the card ends it (`endDuck`). Both are for any wicket on 0, also a run out, for both sides and online, but not for the last man of a side all out, in autoplay,
   after Skip or with animations reduced. The server adds `WICKET_SCENE_MS` to the time of
   the next choice after any wicket, which is `duckMs` less `wicketMs`, the longest scene there: change them together.
   A run out isn't the bowler's: the collapse, or *A mix-up costs them* (*Sharp work in the field*, *Short of his crease*, *One

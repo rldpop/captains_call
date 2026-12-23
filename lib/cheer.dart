@@ -1,15 +1,16 @@
 // The small scenes under the ball for a match's big moments ([Cheer]). A batter's milestone (picked 2026-12-23): for a 50 or a 150 a small batter stands under the words and raises his bat; for
 // a 100 or a 200 he runs in pulling his helmet off, leaps with helmet and bat up, lands and salutes you. It plays in the over
-// hub, under the words of the news, as the duck of lib/duck.dart does for a 0. The others are in lib/cheer_team.dart.
+// hub, under the words of the news, as the duck of lib/duck.dart does for a 0. The others are in lib/cheer_team.dart and
+// lib/cheer_field.dart.
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import 'controller.dart';
 import 'match_model.dart';
-import 'tv_style.dart' show splitName;
 import 'theme.dart';
 
+part 'cheer_field.dart';
 part 'cheer_team.dart';
 
 double _part(double t, double a, double b) => ((t - a) / (b - a)).clamp(0.0, 1.0);
@@ -97,7 +98,6 @@ class _CheerStageState extends State<CheerStage> with SingleTickerProviderStateM
   final _canvas = GlobalKey(), _words = GlobalKey(), _score = GlobalKey();
   BallEvent? _ball;
   Cheer? _cheer;
-  List<(String, String)> _fallen = const [];
   String _missed = '100';
 
   @override
@@ -121,13 +121,6 @@ class _CheerStageState extends State<CheerStage> with SingleTickerProviderStateM
       _at.stop();
     } else {
       final s = widget.g.match!.inn;
-      // the three who are out last, from "76-3 (JE Root, 9.4 ov)"
-      _fallen = [
-        if (_cheer == Cheer.collapse)
-          for (final f in s.fow.skip(math.max(0, s.fow.length - 3)))
-            if (RegExp(r'\((.+), [^,]*\)$').firstMatch(f)?.group(1) case final n?)
-              ('${s.batStats[n]?.runs ?? 0}', splitName(n).$2)
-      ];
       _missed = '${((s.batStats[ball.batter]?.runs ?? 0) ~/ 100 + 1) * 100}';
       _at.duration = Duration(milliseconds: _cheer!.ms);
       _at.forward(from: 0);
@@ -164,9 +157,9 @@ class _CheerStageState extends State<CheerStage> with SingleTickerProviderStateM
                 child: CustomPaint(
                   key: _canvas,
                   painter: CheerPainter(_at, _cheer!, () => _where(_words)?.bottom, () => _where(_score),
-                      fallen: _fallen,
                       missed: _missed,
                       line: Theme.of(context).brightness == Brightness.dark ? p.bg : p.muted,
+                      chalk: p.text,
                       spark: p.lime,
                       dust: p.muted),
                 ),
@@ -191,6 +184,13 @@ class _Pose {
 
   /// Where he is in his stride, how much he bounces and leans, how the bat waves and how wide he shouts.
   final double stride, bob, lean, wave, shout;
+
+  /// Standing tall with his legs together and straight, as for a fifty.
+  final bool close;
+
+  /// Not smiling, as he is out.
+  final bool sad;
+  double get hips => -32 - bob - (close ? 3.5 : 0);
   const _Pose(
       {this.turn = 1,
       this.stand = 1,
@@ -203,7 +203,9 @@ class _Pose {
       this.bob = 0,
       this.lean = 0,
       this.wave = 0,
-      this.shout = 0});
+      this.shout = 0,
+      this.close = false,
+      this.sad = false});
 }
 
 /// The scene [cheer] at [at] of its time. People stand on y = 0, about 80 high in their own units.
@@ -215,12 +217,11 @@ class CheerPainter extends CustomPainter {
   final double? Function() under;
   final Rect? Function() score;
 
-  /// A collapse's last three batters, runs and name; and the hundred that a batter out in the nineties missed.
-  final List<(String, String)> fallen;
+  /// The hundred that a batter out in the nineties missed.
   final String missed;
-  final Color line, spark, dust;
+  final Color line, spark, dust, chalk;
   CheerPainter(this.at, this.cheer, this.under, this.score,
-      {required this.fallen, required this.missed, required this.line, required this.spark, required this.dust})
+      {required this.missed, required this.line, required this.spark, required this.dust, required this.chalk})
       : super(repaint: at);
 
   static const _pad = Color(0xFFFFF9EA), _strap = Color(0xFFCFC4A6), _shoe = Color(0xFFFFFFFF);
@@ -232,10 +233,9 @@ class CheerPainter extends CustomPainter {
   /// How high he reaches with the bat up, and the leap on top of that.
   static const _leap = 22.0;
   double get _tall => switch (cheer) {
-        Cheer.fifty => 110,
+        Cheer.fifty => 114,
         Cheer.hundred => 110 + _leap / 2,
-        Cheer.huddle => 104,
-        Cheer.hatTrick => 74,
+        Cheer.runOut || Cheer.thirdWicket => 84,
         _ => 74,
       };
 
@@ -254,7 +254,9 @@ class CheerPainter extends CustomPainter {
     if (words == null) return;
     // as large as the room under the words allows, but never too small to see: then he is in front of the last line
     final foot = size.height - 5, room = foot - words;
-    final scale = (room / _tall).clamp(.66, 1.45);
+    // (and for the dive, no larger than leaves him room to run in)
+    final widest = cheer == Cheer.runOut ? math.min(1.45, size.width / 290) : 1.45;
+    final scale = (room / _tall).clamp(.66, widest);
     final ground = math.min(foot, words + _tall * scale + 10); // close under the words
     canvas.save();
     canvas.translate(0, ground);
@@ -263,12 +265,12 @@ class CheerPainter extends CustomPainter {
     switch (cheer) {
       case Cheer.hundred:
         _hundred(canvas, t, width);
-      case Cheer.huddle:
-        _huddle(canvas, t, width);
       case Cheer.hatTrick:
         _rabbit(canvas, t, width / 2);
-      case Cheer.collapse:
-        _dominoes(canvas, t, width / 2);
+      case Cheer.runOut:
+        _runOut(canvas, t, width);
+      case Cheer.thirdWicket:
+        _slide(canvas, t, width);
       default:
         // beside the last line where he would cover it
         _fifty(canvas, t, width * (room < _tall * .6 ? .86 : .5));
@@ -279,8 +281,8 @@ class CheerPainter extends CustomPainter {
   void _fifty(Canvas c, double t, double x) {
     final shown = _soft(t, 0, .25) * (1 - _soft(t, 1.55, 1.75)), up = _soft(t, .3, .6) * (1 - _soft(t, 1.35, 1.6));
     _faded(c, shown, () {
-      _shade(c, x, 0);
-      _batter(c, x, _mix(9, 0, _soft(t, 0, .25)), _Pose(bat: up, wave: up * math.sin((t - .6) * 9) * .08));
+      _shade(c, x, 0, wide: 32);
+      _batter(c, x, _mix(9, 0, _soft(t, 0, .25)), _Pose(close: true, bat: up, wave: up * math.sin((t - .6) * 9) * .08));
     });
   }
 
@@ -362,8 +364,8 @@ class CheerPainter extends CustomPainter {
           ..strokeCap = StrokeCap.round);
   }
 
-  void _shade(Canvas c, double x, double up) => c.drawOval(
-      Rect.fromCenter(center: Offset(x, 1), width: 40 - up * .5, height: 6.4 - up * .08),
+  void _shade(Canvas c, double x, double up, {double wide = 40}) => c.drawOval(
+      Rect.fromCenter(center: Offset(x, 1), width: wide - up * .5, height: 6.4 - up * .08),
       Paint()..color = Colors.black.withValues(alpha: .28));
 
   void _sparks(Canvas c, double t, double x) {
@@ -415,38 +417,43 @@ class CheerPainter extends CustomPainter {
   }
 
   /// The leg of [side], -1 for the far one: the foot goes where the stride has it, and the knee bends to fit.
-  void _leg(Canvas c, double side, _Pose o, Color trousers, {bool pads = true}) {
+  void _leg(Canvas c, double side, _Pose o, Color trousers) {
     const thigh = 16.5, onGround = .4, reach = 30.0;
-    final hip = Offset(side * _mix(1, 5, o.turn), -32 - o.bob);
+    final hip = Offset(side * (o.close ? 4.2 : _mix(1, 5, o.turn)), o.hips);
     final u = (o.stride + (side > 0 ? .5 : 0)) % 1;
     var foot = u < onGround
         ? Offset(reach / 2 - reach * u / onGround, -3)
         : Offset(-reach / 2 + reach * _soft(u, onGround, 1),
             -3 - math.sin((u - onGround) / (1 - onGround) * math.pi) * 14);
-    foot = Offset.lerp(foot, Offset(side * 7, -3), o.stand)!;
+    foot = Offset.lerp(foot, Offset(side * (o.close ? 4.8 : 7), -3), o.stand)!;
     foot = Offset.lerp(foot, side > 0 ? const Offset(15, -17) : const Offset(-19, -14), o.tuck)!;
     final way = foot - hip, far = math.min(thigh * 2 - .2, way.distance), angle = way.direction;
-    final bend = math.acos(far / (thigh * 2)) * _mix(1, side * .6 + .2, o.stand);
+    final bend = o.close ? 0.0 : math.acos(far / (thigh * 2)) * _mix(1, side * .6 + .2, o.stand);
     final knee = hip + Offset.fromDirection(angle - bend, thigh), ankle = hip + Offset.fromDirection(angle, far);
     final shin = (ankle - knee).direction - math.pi / 2;
-    _rod(c, hip, knee, trousers, 8);
-    _rod(c, knee, ankle, pads ? _pad : trousers, pads ? 8 : 7, edge: pads);
-    if (pads) {
-      _moved(c, (knee + ankle) / 2, shin, () {
-        for (final y in const [-4.0, 0.0, 4.0]) {
-          _rod(c, Offset(-3, y), Offset(3, y), _strap, 1);
-        }
-      });
-      _moved(c, knee, shin, () => _box(c, const Rect.fromLTWH(-4.6, -4, 9.2, 7), 3, _shoe));
-    }
+    _rod(c, hip, knee, trousers, o.close ? 9.2 : 8);
+    _rod(c, knee, ankle, _pad, 8, edge: true);
+    _moved(c, (knee + ankle) / 2, shin, () {
+      for (final y in const [-4.0, 0.0, 4.0]) {
+        _rod(c, Offset(-3, y), Offset(3, y), _strap, 1);
+      }
+    });
+    _moved(c, knee, shin, () => _box(c, Rect.fromLTRB(o.close ? -4 : -4.6, -4, o.close ? 4 : 4.6, 3), 3, _shoe));
     _moved(c, ankle, shin * .7 * (1 - o.stand),
-        () => _box(c, Rect.fromLTWH(_mix(-3.5, -4.5, o.stand), -1, _mix(12, 9, o.stand), 4.5), 2, _shoe, edge: true));
+        () => _box(
+            c,
+            o.close
+                ? Rect.fromLTWH(side * .7 - 4.5, -1, 9, 5)
+                : Rect.fromLTWH(_mix(-3.5, -4.5, o.stand), -1, _mix(12, 9, o.stand), 4.5),
+            2,
+            _shoe,
+            edge: true));
   }
 
   void _batter(Canvas c, double x, double low, _Pose o) {
     c.save();
     c.translate(x, low - o.up);
-    final hips = -32 - o.bob, top = hips - 20, swing = math.sin(o.stride * 2 * math.pi) * .9 * (1 - o.stand);
+    final hips = o.hips, top = hips - 20, swing = math.sin(o.stride * 2 * math.pi) * .9 * (1 - o.stand);
     void lean(VoidCallback draw) {
       c.save();
       c.translate(0, hips);
@@ -475,7 +482,7 @@ class CheerPainter extends CustomPainter {
     _leg(c, -1, o, _far);
     lean(() {
       drawArm(other);
-      _box(c, Rect.fromLTWH(-w, top - 5, w * 2, 28), 7, _near);
+      if (!o.close) _box(c, Rect.fromLTWH(-w, top - 5, w * 2, 28), 7, _near);
     });
     _leg(c, 1, o, _near);
     lean(() {
@@ -506,8 +513,8 @@ class CheerPainter extends CustomPainter {
       _dot(c, Offset(mouth, y + 4.2), _mix(2, 3.2, turn), 2.6 * o.shout, _mouth);
     } else {
       c.drawArc(
-          Rect.fromCircle(center: Offset(mouth, y + 1.5), radius: 3),
-          .4,
+          Rect.fromCircle(center: Offset(mouth, y + (o.sad ? 7 : 1.5)), radius: 3),
+          o.sad ? math.pi + .4 : .4,
           2.3,
           false,
           Paint()

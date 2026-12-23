@@ -7,6 +7,7 @@ import 'models.dart' show PhaseTag;
 import 'controller.dart';
 import 'engine.dart';
 import 'filter_icons.dart';
+import 'ground_sheet.dart';
 import 'online_widgets.dart';
 import 'player_plate.dart';
 import 'theme.dart';
@@ -44,9 +45,19 @@ class _SquadScreenState extends State<SquadScreen> {
 
   void _setOrder(bool open) => setState(() => _orderOpen = open);
 
+  /// Online: tells the player about the ground before the picking starts, once a match.
+  void _tellGround(GameController g) {
+    if (!g.isOnline || g.groundShown || g.onlineVenue == null || g.locked || g.phase != AppPhase.squad) return;
+    g.groundShown = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !g.locked && !_groundOver(g)) _showGround(context, g);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final g = GameScope.of(context);
+    _tellGround(g);
     final names = g.filteredPool();
     final open = _orderOpen && g.selected[0].isNotEmpty;
     return PopScope(
@@ -303,6 +314,7 @@ class _Header extends StatelessWidget {
                 ],
               ),
             ),
+            if (g.isOnline) GroundStrip(g, onTap: () => _showGround(context, g)),
             if (g.isOnline) Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: _OnlineBar(g)),
             if (tc != null) _TourStrip(g),
           ],
@@ -1652,7 +1664,10 @@ Future<bool> _confirmTourLock(BuildContext context, GameController g) async {
 /// (both XIs locked, the opponent left…), so it is not left over the next screen.
 class _SquadOnly extends StatefulWidget {
   final Widget child;
-  const _SquadOnly({required this.child});
+
+  /// Another reason to remove the sheet.
+  final bool Function(GameController g)? over;
+  const _SquadOnly({required this.child, this.over});
   @override
   State<_SquadOnly> createState() => _SquadOnlyState();
 }
@@ -1662,7 +1677,7 @@ class _SquadOnlyState extends State<_SquadOnly> {
   @override
   Widget build(BuildContext context) {
     final g = GameScope.of(context);
-    if (g.phase != AppPhase.squad && !_closing) {
+    if ((g.phase != AppPhase.squad || (widget.over?.call(g) ?? false)) && !_closing) {
       _closing = true;
       final route = ModalRoute.of(context);
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1673,15 +1688,28 @@ class _SquadOnlyState extends State<_SquadOnly> {
   }
 }
 
-Future<void> _showSheet(BuildContext context, Widget child) => showModalBottomSheet<void>(
+Future<void> _showSheet(BuildContext context, Widget child, {bool Function(GameController g)? over}) =>
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: context.pal.panel,
       clipBehavior: Clip.antiAlias,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (_) => _SquadOnly(child: child),
+      builder: (_) => _SquadOnly(over: over, child: child),
     );
+
+/// The match is off, so there is no ground to tell about.
+bool _groundOver(GameController g) => !g.isOnline || g.onlineVenue == null || g.forfeitNoGame;
+
+Future<void> _showGround(BuildContext context, GameController g) {
+  final picking = !g.locked;
+  return _showSheet(
+    context,
+    ListenableBuilder(listenable: g, builder: (_, __) => GroundSheet(g)),
+    over: (g) => _groundOver(g) || (picking && g.locked), // the clock ran out behind it and the XI went in
+  );
+}
 
 Future<void> _showCountrySheet(BuildContext context) {
   final g = GameScope.of(context);

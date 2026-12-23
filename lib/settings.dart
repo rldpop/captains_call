@@ -45,7 +45,7 @@ class AppSettings extends ChangeNotifier {
   /// brings out the batter, an easter egg.
   bool get homeAnimations => _homeAnim;
 
-  /// The small scenes for a match's big moments: the duck for a 0, the batter for a 50 or a 100, the huddle and so on
+  /// The small scenes for a match's big moments: the duck for a 0, the batter for a 50 or a 100, the hat-trick and so on
   /// (lib/duck.dart, lib/cheer.dart). On by default.
   bool get matchAnimations => _scenes;
 

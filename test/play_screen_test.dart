@@ -5,7 +5,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:captains_call/cheer.dart';
-import 'package:captains_call/commentary.dart' show linePick;
+import 'package:captains_call/commentary.dart' show linePick, wicketCluster;
 import 'package:captains_call/controller.dart';
 import 'package:captains_call/duck.dart';
 import 'package:captains_call/game_screen.dart';
@@ -567,13 +567,15 @@ void main() {
   });
 
   group('the other big moments', () {
-    /// Sets up the fourth ball of an over, or the last one of a maiden, that brings [cheer].
-    BallEvent moment(GameController g, Cheer cheer, {bool wicketMaiden = false}) {
+    /// Sets up the fourth ball of an over, or the last one of a maiden, that brings [cheer]; or, without one, a wicket that
+    /// has no scene.
+    BallEvent moment(GameController g, Cheer? cheer, {bool wicketMaiden = false}) {
       final s = g.match!.inn, a = s.striker;
       startOver(g);
       final ctx = g.match!.pending!, bowler = ctx.bowler;
       BallEvent out(String batter) => BallEvent(
-          outcome: 'wicket', desc: 'W', runs: 0, legal: true, wicket: true, batter: batter, freeHit: false, how: 'c Root b Archer');
+          outcome: 'wicket', desc: 'W', runs: 0, legal: true, wicket: true, batter: batter, freeHit: false,
+          how: cheer == Cheer.runOut ? 'run out (Root)' : 'c Root b Archer');
       if (cheer == Cheer.maiden) {
         ctx.events.addAll([
           for (var i = 0; i < 5; i++) wicketMaiden && i == 2 ? out(s.used.first) : ball('dot', '·', 0, a),
@@ -588,14 +590,8 @@ void main() {
         ..balls = 61
         ..out = true;
       final stats = s.bowlStats.putIfAbsent(bowler, () => BowlStat());
-      stats.wickets = cheer == Cheer.huddle ? 3 : 1;
+      stats.wickets = cheer == Cheer.thirdWicket ? 3 : 1;
       if (cheer == Cheer.hatTrick) ctx.events.addAll([out(s.used[0]), out(s.used[1])]);
-      if (cheer == Cheer.collapse) {
-        s.fow
-          ..removeLast()
-          ..removeLast()
-          ..addAll(['95-2 (${s.used[1]}, 11.1 ov)', '99-3 (${s.used[2]}, 11.5 ov)']);
-      }
       s.wickets++;
       s.fow.add('104-4 ($a, 12.1 ov)');
       final e = out(a);
@@ -606,7 +602,7 @@ void main() {
     final painter = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is CheerPainter);
     final line = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is MaidenLine);
 
-    for (final cheer in [Cheer.hatTrick, Cheer.huddle, Cheer.collapse, Cheer.ninety, Cheer.maiden]) {
+    for (final cheer in [Cheer.hatTrick, Cheer.ninety, Cheer.maiden, Cheer.runOut, Cheer.thirdWicket]) {
       testWidgets('${cheer.name} plays in the hub, and nothing moves', (tester) async {
         for (final (size, dark) in [
           (const Size(360, 664), true),
@@ -652,8 +648,73 @@ void main() {
     }
 
     test('no scene after a wicket is longer than the server allows for', () {
-      for (final c in [Cheer.hatTrick, Cheer.huddle, Cheer.collapse, Cheer.ninety]) {
+      for (final c in [Cheer.hatTrick, Cheer.ninety, Cheer.runOut, Cheer.thirdWicket]) {
         expect(c.ms, lessThanOrEqualTo(GameController.duckMs));
+      }
+    });
+
+    testWidgets('one scene at most: the nineties and the duck go before a run out and a third wicket', (tester) async {
+      for (final (what, runs, scene) in [
+        ('third', 14, Cheer.thirdWicket),
+        ('third', 0, null),
+        ('third', 96, Cheer.ninety),
+        ('fourth', 14, null),
+        ('run out', 14, Cheer.runOut),
+        ('run out', 0, null),
+        ('run out', 96, Cheer.ninety),
+        ('collapse', 14, null),
+      ]) {
+        final g = chase(bat: true);
+        await show(tester, g);
+        final e = moment(g, what == 'run out' ? Cheer.runOut : null), s = g.match!.inn;
+        s.batStats[e.batter]!.runs = runs;
+        s.bowlStats[g.match!.pending!.bowler]!.wickets = switch (what) { 'collapse' => 1, 'fourth' => 4, _ => 3 };
+        if (what == 'collapse') {
+          s.fow
+            ..clear()
+            ..addAll(['16-1 (${s.used[0]}, 2.2 ov)', '95-2 (${s.used[1]}, 11.1 ov)', '99-3 (${s.used[2]}, 11.5 ov)'])
+            ..add('104-4 (${e.batter}, 12.1 ov)');
+          expect(wicketCluster(s.fow)?.count, 3);
+        }
+        g.showBall(e, g.match!.pending!);
+        g.notifyListeners();
+        await tester.pump();
+        expect((what, runs, g.cheerBall == null ? null : g.cheer), (what, runs, scene));
+        expect(painter, scene == null ? findsNothing : findsOneWidget);
+        expect(g.duckBall, runs == 0 ? e : isNull, reason: 'out for 0 has its duck, also as his third');
+        expect(find.text(g.news!.note), findsOneWidget);
+        await leave(tester, g);
+      }
+    });
+
+    testWidgets('none for the wicket that has a side all out, the duck neither', (tester) async {
+      final duck = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is DuckPainter);
+      for (final (cheer, runs) in [
+        (null, 0),
+        (Cheer.ninety, 96),
+        (Cheer.hatTrick, 14),
+        (Cheer.runOut, 14),
+        (Cheer.thirdWicket, 14),
+      ]) {
+        for (final down in [8, 9]) {
+          final g = chase(bat: true);
+          await show(tester, g);
+          final s = g.match!.inn..wickets = down;
+          final e = moment(g, cheer);
+          s.batStats[e.batter]!.runs = runs;
+          g.showBall(e, g.match!.pending!);
+          g.notifyListeners();
+          await tester.pump();
+          final last = down == 9;
+          expect(s.wickets, down + 1);
+          expect(g.cheerBall, last || cheer == null ? isNull : e);
+          expect(g.duckBall, last || cheer != null ? isNull : e);
+          expect(painter, last || cheer == null ? findsNothing : findsOneWidget);
+          expect(duck, last || cheer != null ? findsNothing : findsOneWidget);
+          expect(g.news, isNotNull, reason: 'the words stay');
+          expect(tester.takeException(), isNull);
+          await leave(tester, g);
+        }
       }
     });
 
@@ -661,12 +722,11 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       await AppSettings.instance.setMatchAnimations(false);
       addTearDown(() => AppSettings.instance.setMatchAnimations(true));
-      for (final runs in [0, 14]) {
+      for (final (cheer, runs) in [(null, 0), (Cheer.hatTrick, 14), (Cheer.runOut, 14), (Cheer.thirdWicket, 14)]) {
         final g = chase(bat: true);
         await show(tester, g);
-        final e = moment(g, Cheer.huddle);
+        final e = moment(g, cheer);
         g.match!.inn.batStats[e.batter]!.runs = runs;
-        if (runs == 0) g.match!.inn.bowlStats.clear();
         g.showBall(e, g.match!.pending!);
         g.notifyListeners();
         await tester.pump();

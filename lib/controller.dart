@@ -66,11 +66,11 @@ const defaultEra = 2;
 enum Cheer {
   fifty(1800),
   hundred(3200),
-  huddle(3200),
   hatTrick(3000),
   maiden(1900),
-  collapse(2200),
-  ninety(2600);
+  ninety(2600),
+  runOut(2800),
+  thirdWicket(2600);
 
   final int ms;
   const Cheer(this.ms);
@@ -176,6 +176,12 @@ class GameController extends ChangeNotifier {
   Future<void> _queue = Future<void>.value();
   bool get isOnline => matchId != null;
 
+  /// The stadium and the overs of the online match, from the server once there is an opponent (either may be the other
+  /// player's choice), and whether the sheet about the ground has been shown.
+  Venue? onlineVenue;
+  int onlineOvers = 20;
+  bool groundShown = false;
+
   // ---- lobby ----
   int overs = 20;
   int groundIdx = 0;
@@ -244,7 +250,7 @@ class GameController extends ChangeNotifier {
     if (n.own) lines.add(n.player);
     _newsT?.cancel();
     news = n;
-    final c = AppSettings.matchScenes ? _cheerFor(n, over, bowler) : null;
+    final c = _mayPlay ? _cheerFor(n, over, bowler) : null;
     cheer = c;
     cheerBall = c == null ? null : e;
     if (e.wicket) return; // it has its own pause
@@ -386,9 +392,13 @@ class GameController extends ChangeNotifier {
   /// Whether the duck of the wicket [e] hatches from the 0: a batter's, an all-rounder's or a keeper's does, a bowler's not.
   bool duckHatches(BallEvent e) => !world.isTail(e.batter);
 
-  /// The wicket of a batter out for 0, while its duck plays. None in autoplay, after Skip or with these animations
-  /// off ([AppSettings.matchScenes]).
+  /// The wicket of a batter out for 0, while its duck plays. None in autoplay, after Skip or where no scene may play
+  /// ([_mayPlay]).
   BallEvent? duckBall;
+
+  /// Whether the ball just bowled may have its scene, a duck or a [cheer]: not with these animations off
+  /// ([AppSettings.matchScenes]), and not the wicket that has a side all out (asked for 2026-12-24).
+  bool get _mayPlay => AppSettings.matchScenes && (match?.inn.wickets ?? 10) < 10;
 
   bool _isDuck(BallEvent e) => e.wicket && (match?.inn.batStats[e.batter]?.runs ?? 1) == 0;
 
@@ -416,13 +426,13 @@ class GameController extends ChangeNotifier {
   }
 
   // ---- the other big moments ----
-  /// The ball that brought a big moment, while its scene [cheer] plays (lib/cheer.dart). None in autoplay, after Skip or with
-  /// these animations off.
+  /// The ball that brought a big moment, while its scene [cheer] plays (lib/cheer.dart). None in autoplay, after Skip or where
+  /// no scene may play ([_mayPlay]).
   BallEvent? cheerBall;
   Cheer? cheer;
 
-  /// The scene for the news of a ball, one at most. After a wicket a hat-trick goes first, then a batter out in the
-  /// nineties, a bowler's third wicket, the duck ([duckBall]) and a collapse, as its third batter goes.
+  /// The scene for the news of a ball, one at most. After a wicket a hat-trick goes first, then a batter out in the nineties, then the
+  /// duck of a batter out for 0 ([duckBall]), then a run out and a bowler's third wicket.
   Cheer? _cheerFor(BallNews n, List<BallEvent> over, String bowler) {
     final e = n.ball, s = match!.inn;
     if (!e.wicket) {
@@ -430,12 +440,12 @@ class GameController extends ChangeNotifier {
       if (n.mark == 0 || n.player.isEmpty) return null; // a partnership has none
       return n.mark % 100 == 0 ? Cheer.hundred : Cheer.fifty;
     }
-    final his = !e.how.startsWith('run out');
-    if (his && bowlerWicketsInRow(e, s, over, bowler) >= 3) return Cheer.hatTrick;
-    if ((s.batStats[e.batter]?.runs ?? 0) % 100 >= 90) return Cheer.ninety;
-    if (his && s.bowlStats[bowler]?.wickets == 3) return Cheer.huddle;
-    if (_isDuck(e)) return null;
-    return wicketCluster(s.fow)?.count == 3 ? Cheer.collapse : null;
+    final ranOut = e.how.startsWith('run out'), runs = s.batStats[e.batter]?.runs ?? 0;
+    if (!ranOut && bowlerWicketsInRow(e, s, over, bowler) >= 3) return Cheer.hatTrick;
+    if (runs % 100 >= 90) return Cheer.ninety;
+    if (runs == 0) return null;
+    if (ranOut) return Cheer.runOut;
+    return s.bowlStats[bowler]?.wickets == 3 ? Cheer.thirdWicket : null;
   }
 
   /// The pause after a ball that is not a wicket, with the scene if it brought one.
@@ -1046,6 +1056,8 @@ class GameController extends ChangeNotifier {
     clubMode = false;
     squadPool = pool;
     oppName = '';
+    onlineVenue = null;
+    groundShown = false;
     myServerName = '';
     onlineStatus = 'Opponent found — pick your XI.';
     Sounds.instance.preload();
@@ -1138,6 +1150,7 @@ class GameController extends ChangeNotifier {
     final forfeited = _applyPresence(d, status, other);
     final lk = _mp(d['locked']);
     if (status == 'abandoned') {
+      onlineVenue = null; // its sheet closes
       _dropTeamSheet();
       _stopTurnTimers();
       syncMsg = null;
@@ -1156,11 +1169,16 @@ class GameController extends ChangeNotifier {
     }
     if (status == 'waiting' || status == 'lineup') {
       locked = lk[mySide] == true;
+      final cfg = _mp(d['config']), venues = world.venues;
+      if (status == 'lineup' && cfg.isNotEmpty && venues.isNotEmpty) {
+        onlineVenue = venues[_i(cfg['ground']).clamp(0, venues.length - 1).toInt()];
+        onlineOvers = _i(cfg['overs']);
+      }
       onlineStatus = status == 'waiting'
           ? 'Finding an opponent…'
           : (locked
               ? 'XI locked. Waiting for $oppName…'
-              : (lk[other] == true ? '$oppName has locked their XI.' : 'Playing against $oppName — pick your XI.'));
+              : (lk[other] == true ? '$oppName has locked their XI.' : ''));
       if (!locked && _sentKey.isNotEmpty && _sentKey == 'lineup|${_i(d['deadlineMs'])}') {
         locked = true; // sent, but this update is from before the server had it
         onlineStatus = 'Locking your XI…';
@@ -1670,7 +1688,7 @@ class GameController extends ChangeNotifier {
   /// full-screen effect: the panel shows the ball.
   void _flashFor(BallEvent e) {
     if (_skip) return;
-    duckBall = !autoOn && AppSettings.matchScenes && cheerBall == null && _isDuck(e) ? e : null;
+    duckBall = !autoOn && _mayPlay && cheerBall == null && _isDuck(e) ? e : null;
     if (e.outcome == 'noBall') {
       _flash('NO BALL! FREE HIT next ball', 'fhf', bannerMs);
       _buzz(e);

@@ -170,8 +170,9 @@ const TOSS_MS = 5_000; // toss winner's bat/bowl call (after the coin has landed
 export const OFFLINE_MS = 60_000; // no ping for this long = lost connection -> forfeit
 const GRACE_MS = 5_000; // network + clock differences
 const BALL_ANIM_MS = 900; // per ball replayed on the phones before the controls come back
-// What a scene after a wicket adds to the pause there at most: the duck for a 0, the huddle and so on (GameController.duckMs -
-// wicketMs). The server doesn't work out which one plays, so every wicket that ends the balls just played gets it.
+// What a scene after a wicket adds to the pause there at most: the duck for a 0, the hat-trick and so on
+// (GameController.duckMs - wicketMs). The server doesn't work out which one plays, so every wicket that ends the balls just
+// played gets it.
 const WICKET_SCENE_MS = 1_800;
 const HUNDRED_MS = 1_700; // what a batter's 100 adds at most (Cheer.hundred in lib/controller.dart, less a ball and its news)
 const SHEET_MS = 15_000; // both phones show the team sheets before the openers (GameController.sheetSecs)

@@ -121,6 +121,8 @@ final _topics = [
   const _Topic('🏟️', 'Stadiums', [
     'Each stadium shows its average first-innings score and a tag: Batting (high-scoring), '
         'Bowling (low-scoring) or Balanced. Pick your XI and plans to suit the ground.',
+    'Online, the ground shows before you pick your XI, as the stadium may be your opponent’s choice: '
+        'what the pitch does and its average scores. Tap its name above the players to see it again.',
   ]),
   const _Topic('📊', 'How to win: read the numbers', [
     'New here? Captain’s class, in the ☰ menu, teaches this in 7 short lessons.',

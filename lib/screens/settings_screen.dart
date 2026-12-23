@@ -68,7 +68,7 @@ class SettingsScreen extends StatelessWidget {
                 subtitle: Text(
                   s.reducedMotion || phoneCalm
                       ? 'Off while animations are reduced.'
-                      : 'The duck for a 0, the batter for a fifty or a hundred, the team huddle, the hat-trick and more',
+                      : 'The duck for a 0, the batter for a fifty or a hundred, the dive of a run out and more',
                   style: sub,
                 ),
                 value: s.matchAnimations && !s.reducedMotion && !phoneCalm,
