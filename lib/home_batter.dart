@@ -117,69 +117,68 @@ _Pose _poseAt(_Keys ks, double t) {
   return ks.last.$2;
 }
 
-/// A stroke: its name, the direction it goes (degrees clockwise from straight up the screen), when the bat
-/// meets the ball (as a share of the second the stroke takes), where the delivery pitches, and its poses.
+/// A stroke: its name, when the bat meets the ball (as a share of the second the stroke takes), where the delivery pitches, and its poses.
 class _Shot {
   final String name;
-  final double angle, contact;
+  final double contact;
   final _V bounce;
   final _Keys Function(double a) keys;
-  const _Shot(this.name, this.angle, this.contact, this.bounce, this.keys);
+  const _Shot(this.name, this.contact, this.bounce, this.keys);
 }
 
 const _V Function(double, double, double) _v = _V.new;
 
 final _shots = <String, _Shot>{
-  'Straight drive': _Shot('Straight drive', 0, .56, const _V(.22, 0, 1.9), (a) => _seq([
+  'Straight drive': _Shot('Straight drive', .56, const _V(.22, 0, 1.9), (a) => _seq([
         (.30, (p) => p.copyWith(pel: _v(-.10, .84, .12), sp: _v(.45, .89, .12), ff: _v(.01, .15, .50), fa: 20, g: _v(.26, 1.18, -.12), bat: _v(.30, .80, -.52))),
         (.47, (p) => p.copyWith(pel: _v(-.04, .76, .36), sp: _v(.45, .85, .30), ff: _v(.03 + .3 * _sn(a), .07, .80), fa: 35, g: _v(.32, 1.00, .32), bat: _v(.20, .25, -.95))),
         (.56, (p) => p.copyWith(pel: _v(-.02, .74, .42), sp: _v(.40, .82, .42), hy: 10, sy: 10, bf: _v(-.04, .10, -.18), ba: 10, g: _v(.36, .76, .78), bat: _v(.05, -.98, -.18))),
         (.70, (p) => p.copyWith(pel: _v(0, .76, .46), sp: _v(.32, .86, .40), g: _v(.34 + .3 * _sn(a), 1.05, .98), bat: _v(.9 * _sn(a), .35, _cs(a)))),
         (.86, (p) => p.copyWith(pel: _v(0, .78, .46), sp: _v(.28, .90, .34), hy: 25, sy: 30, bf: _v(-.02, .12, -.14), ba: 30, g: _v(.24, 1.58, .70), bat: _v(-.15, .92, .36))),
       ])),
-  'Cover drive': _Shot('Cover drive', 35, .56, const _V(.62, 0, 1.8), (a) => _seq([
+  'Cover drive': _Shot('Cover drive', .56, const _V(.62, 0, 1.8), (a) => _seq([
         (.30, (p) => p.copyWith(pel: _v(-.08, .84, .10), sp: _v(.47, .88, .10), ff: _v(.15, .15, .46), fa: 30, g: _v(.28, 1.18, -.12), bat: _v(.35, .80, -.48))),
         (.47, (p) => p.copyWith(pel: _v(.05, .76, .32), sp: _v(.55, .80, .25), ff: _v(.42, .07, .72), fa: 45, g: _v(.42, 1.00, .28), bat: _v(.35, .20, -.92))),
         (.56, (p) => p.copyWith(pel: _v(.08, .74, .38), sp: _v(.55, .78, .30), hy: 10, sy: 15, bf: _v(-.04, .10, -.18), ba: 10, g: _v(.62, .78, .68), bat: _v(.12, -.97, -.20))),
         (.70, (p) => p.copyWith(pel: _v(.10, .76, .42), sp: _v(.50, .82, .30), g: _v(.68, 1.00, .80), bat: _v(_sn(a), .30, _cs(a)))),
         (.86, (p) => p.copyWith(pel: _v(.10, .78, .42), sp: _v(.42, .86, .30), hy: 25, sy: 35, bf: _v(-.02, .12, -.14), ba: 30, g: _v(.40, 1.54, .62), bat: _v(-.20, .90, .38))),
       ])),
-  'On drive': _Shot('On drive', -25, .56, const _V(.08, 0, 1.8), (a) => _seq([
+  'On drive': _Shot('On drive', .56, const _V(.08, 0, 1.8), (a) => _seq([
         (.30, (p) => p.copyWith(pel: _v(-.10, .84, .10), sp: _v(.45, .89, .10), ff: _v(-.02, .15, .44), fa: 30, g: _v(.24, 1.16, -.12), bat: _v(.28, .82, -.50))),
         (.47, (p) => p.copyWith(pel: _v(-.08, .76, .30), sp: _v(.40, .86, .30), hy: 20, ff: _v(-.12, .07, .66), fa: 60, g: _v(.24, .98, .24), bat: _v(.15, .20, -.97))),
         (.56, (p) => p.copyWith(pel: _v(-.08, .74, .36), sp: _v(.36, .84, .38), hy: 30, sy: 25, bf: _v(-.04, .10, -.18), ba: 15, g: _v(.22, .78, .62), bat: _v(-.05, -.98, -.16))),
         (.70, (p) => p.copyWith(g: _v(.06, 1.02, .86), bat: _v(_sn(a), .30, _cs(a)), hy: 40, sy: 45)),
         (.86, (p) => p.copyWith(g: _v(.08, 1.58, .58), bat: _v(-.35, .88, .32), hy: 45, sy: 55, bf: _v(-.02, .12, -.12), ba: 45)),
       ])),
-  'Flick': _Shot('Flick', -55, .56, const _V(.02, 0, 1.6), (a) => _seq([
+  'Flick': _Shot('Flick', .56, const _V(.02, 0, 1.6), (a) => _seq([
         (.30, (p) => p.copyWith(pel: _v(-.10, .84, .08), ff: _v(-.05, .13, .42), fa: 30, g: _v(.24, 1.12, -.10), bat: _v(.25, .82, -.52))),
         (.47, (p) => p.copyWith(pel: _v(-.08, .78, .28), sp: _v(.40, .86, .30), ff: _v(-.10, .07, .62), fa: 50, g: _v(.22, .96, .20), bat: _v(.12, .15, -.98))),
         (.56, (p) => p.copyWith(pel: _v(-.08, .76, .34), sp: _v(.38, .85, .36), hy: 25, sy: 20, bf: _v(-.04, .10, -.18), ba: 15, g: _v(.18, .78, .58), bat: _v(-.12, -.98, -.05))),
         (.70, (p) => p.copyWith(g: _v(.02, .92, .66), bat: _v(-.82, -.05, .57), hy: 40, sy: 50)),
         (.86, (p) => p.copyWith(g: _v(-.06, 1.12, .52), bat: _v(-.72, .55, -.42), hy: 50, sy: 65, bf: _v(-.02, .12, -.12), ba: 40)),
       ])),
-  'Leg glance': _Shot('Leg glance', -140, .56, const _V(.02, 0, 1.4), (a) => _seq([
+  'Leg glance': _Shot('Leg glance', .56, const _V(.02, 0, 1.4), (a) => _seq([
         (.30, (p) => p.copyWith(pel: _v(-.10, .84, .08), ff: _v(-.04, .12, .40), fa: 25, g: _v(.24, 1.10, -.08), bat: _v(.22, .84, -.50))),
         (.47, (p) => p.copyWith(pel: _v(-.09, .78, .26), sp: _v(.42, .86, .28), ff: _v(-.06, .07, .58), fa: 40, g: _v(.22, .94, .18), bat: _v(.10, .10, -.99))),
         (.56, (p) => p.copyWith(pel: _v(-.09, .76, .30), sp: _v(.40, .85, .34), hy: 12, sy: 10, g: _v(.18, .80, .50), bat: _v(-.30, -.92, -.25))),
         (.70, (p) => p.copyWith(g: _v(.12, .84, .46), bat: _v(-.55, -.80, -.25))),
         (.86, (p) => p.copyWith(g: _v(.10, .88, .44), bat: _v(-.62, -.74, -.26))),
       ])),
-  'Cut shot': _Shot('Cut shot', 85, .56, const _V(1.0, 0, 3.0), (a) => _seq([
+  'Cut shot': _Shot('Cut shot', .56, const _V(1.0, 0, 3.0), (a) => _seq([
         (.30, (p) => p.copyWith(bf: _v(.30, .10, -.40), ff: _v(.08, .10, .18), pel: _v(.04, .90, -.10), sp: _v(.40, .91, -.05), g: _v(.32, 1.32, -.18), bat: _v(.30, .86, -.42))),
         (.47, (p) => p.copyWith(bf: _v(.36, .07, -.40), ba: 10, ff: _v(.10, .07, .15), pel: _v(.10, .88, -.12), sp: _v(.52, .85, 0), g: _v(.50, 1.30, -.05), bat: _v(.55, .75, -.36))),
         (.56, (p) => p.copyWith(pel: _v(.14, .86, -.12), sp: _v(.58, .81, .02), sy: 15, g: _v(.80, 1.04, -.02), bat: _v(.62, -.40, .67))),
         (.70, (p) => p.copyWith(g: _v(.74, 1.00, .12), bat: _v(.15, -.25, .96), sy: 25)),
         (.86, (p) => p.copyWith(g: _v(.52, 1.15, .22), bat: _v(-.70, .30, .65), ff: _v(.12, .10, .18), sy: 40, hy: 15)),
       ])),
-  'Late cut': _Shot('Late cut', 140, .60, const _V(.9, 0, 2.6), (a) => _seq([
+  'Late cut': _Shot('Late cut', .60, const _V(.9, 0, 2.6), (a) => _seq([
         (.30, (p) => p.copyWith(bf: _v(.30, .10, -.30), ff: _v(.08, .10, .18), pel: _v(.04, .90, -.06), sp: _v(.42, .90, -.02), g: _v(.30, 1.22, -.14), bat: _v(.30, .84, -.45))),
         (.50, (p) => p.copyWith(bf: _v(.38, .07, -.30), ba: 15, ff: _v(.12, .07, .15), pel: _v(.12, .88, -.10), sp: _v(.55, .83, -.06), g: _v(.40, 1.24, -.12), bat: _v(.40, .80, -.45))),
         (.60, (p) => p.copyWith(pel: _v(.16, .86, -.12), sp: _v(.62, .78, -.10), sy: 15, g: _v(.74, .98, -.20), bat: _v(.38, -.80, -.46))),
         (.72, (p) => p.copyWith(g: _v(.76, .95, -.24), bat: _v(.45, -.82, -.36))),
         (.86, (p) => p.copyWith(g: _v(.75, .96, -.22), bat: _v(.48, -.80, -.36))),
       ])),
-  'Pull shot': _Shot('Pull shot', -90, .56, const _V(.2, 0, 3.6), (a) => _seq([
+  'Pull shot': _Shot('Pull shot', .56, const _V(.2, 0, 3.6), (a) => _seq([
         (.28, (p) => p.copyWith(bf: _v(.18, .10, -.38), ff: _v(.02, .10, .12), fa: 20, pel: _v(-.02, .92, -.12), sp: _v(.30, .95, -.05), hy: 10, g: _v(.30, 1.40, -.22), bat: _v(.25, .88, -.40))),
         (.44, (p) => p.copyWith(bf: _v(.22, .07, -.40), ba: 20, ff: _v(-.05, .07, .05), fa: 50, pel: _v(.02, .92, -.16), sp: _v(.18, .98, -.02), hy: 45, sy: 40, g: _v(.42, 1.38, -.10), bat: _v(.72, .45, -.53))),
         (.51, (p) => p.copyWith(sp: _v(.14, .99, .02), hy: 62, sy: 62, ff: _v(-.11, .07, .03), fa: 68, g: _v(.30, 1.28, .14), bat: _v(.60, .20, .77))),

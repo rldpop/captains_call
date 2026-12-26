@@ -14,7 +14,7 @@ is plain Dart; the UI is Flutter widgets.
 
 ## Layout
 
-    assets/player_stats.json   IPL 2024-26 player + venue data (extracted from the HTML)
+    assets/player_stats_*.json T20I player + venue data, a file per era and one for online play
     lib/models.dart            JSON models
     lib/engine.dart            pricing, matchup/outcome model, squad auto-fill, validation
     lib/match_model.dart       innings / over / scorecard state

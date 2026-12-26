@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../ads.dart';
-import '../ball_loader.dart';
 import '../club.dart';
 import '../controller.dart';
 import '../filter_icons.dart';
 import '../flags.dart';
+import '../loading_bars.dart';
 import '../match_awards.dart';
 import '../player_plate.dart' show RoleGround, roleKey, tvCard;
 import '../result_widgets.dart' show splitResultTitle;
@@ -106,6 +106,7 @@ class _TournamentScreenState extends State<TournamentScreen> {
   }
 
   Future<void> _load() async {
+    setState(() => _error = null);
     final err = await _g.loadTournament();
     if (mounted) setState(() => _error = err.isEmpty ? null : err);
   }
@@ -143,27 +144,30 @@ class _TournamentScreenState extends State<TournamentScreen> {
     final left = t == null ? '' : _leftToday(t);
     // beside the title, a narrow phone or large text has room for the time alone
     final wide = MediaQuery.sizeOf(context).width / largeText(context) >= 340;
+    Widget bar(String end) => SetupBar('Daily Challenge',
+        end: end,
+        color: side.solid,
+        ink: side.on,
+        action: (
+          tip: 'How it works',
+          icon: Icons.info_outline_rounded,
+          onTap: () => showTourRules(context),
+        ));
     final list = ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
       children: [
         tvCard(
           p,
-          SetupBar('Daily Challenge',
+          g.clubReady && t == null && g.tourBusy
+              ? SlowLoad(builder: (_, slow) => bar(slow ? slowLoading : ''))
               // once the run is over, the card below says it
-              end: left.isEmpty || t!.out || t.champion ? '' : (wide ? 'Ends in $left' : left),
-              color: side.solid,
-              ink: side.on,
-              action: (
-                tip: 'How it works',
-                icon: Icons.info_outline_rounded,
-                onTap: () => showTourRules(context),
-              )),
+              : bar(left.isEmpty || t!.out || t.champion ? '' : (wide ? 'Ends in $left' : left)),
         ),
         if (!g.clubReady)
           ..._signIn(p, side)
         else if (t == null)
-          ..._loading(p, side)
+          ..._loading(side)
         else
           tvCapText(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _today(g, t, left))),
         if (_error != null)
@@ -175,7 +179,6 @@ class _TournamentScreenState extends State<TournamentScreen> {
       ],
     );
     return GroundScaffold(
-      bottomNavigationBar: g.clubReady ? const AdBanner('tournament') : null,
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
@@ -208,12 +211,13 @@ class _TournamentScreenState extends State<TournamentScreen> {
       ];
 
   /// Nothing from the server yet: on its way, or it failed and can be tried again.
-  List<Widget> _loading(Pal p, PageSide side) => [
-        const SizedBox(height: 48),
+  List<Widget> _loading(PageSide side) => [
         if (_error == null || _g.tourBusy)
-          const Center(child: BallSpinner(size: 40))
-        else
+          tvCapText(_LoadingDay(rows: MediaQuery.sizeOf(context).height > 860 ? 5 : 3))
+        else ...[
+          const SizedBox(height: 48),
           TvButton('Try again', _load, icon: Icons.refresh_rounded, main: true, side: side.edge, height: 50, iconSize: 25),
+        ],
       ];
 
   List<Widget> _today(GameController g, Tournament t, String left) {
@@ -234,6 +238,72 @@ class _TournamentScreenState extends State<TournamentScreen> {
       _BoardHead(t),
       _Board(t, rows: tall ? 5 : 3, onTap: t.board.isEmpty ? null : () => _showTopTen(context, t)),
     ];
+  }
+}
+
+/// The page while the day's challenges are on their way: its cards, at the size they will have, with grey bars in them.
+class _LoadingDay extends StatelessWidget {
+  final int rows;
+  const _LoadingDay({required this.rows});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal, k = largeText(context);
+    final small = tvText(13, p.muted, w5, 1.2);
+    Widget ends(Widget left, Widget right, {double? height, double start = 12}) => SizedBox(
+          height: height,
+          child: Padding(
+            padding: EdgeInsets.only(left: start, right: 12),
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [left, right]),
+          ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 10),
+        tvCard(
+          p,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 11),
+              ends(LoadingBar(190, small, says: true), const SizedBox()),
+              const SizedBox(height: 3),
+              ends(LoadingBar(130, tvTitle(20, p.text, 23)), LoadingBar(64, small)),
+              const SizedBox(height: 10),
+              Container(height: 1, margin: const EdgeInsets.symmetric(horizontal: 12), color: p.line),
+              ends(LoadingBar(120, small), LoadingBar(110, small), height: 42 * k),
+              // the button's place
+              Container(
+                height: 44 * k,
+                margin: const EdgeInsets.fromLTRB(12, 2, 12, 12),
+                decoration: BoxDecoration(
+                    color: p.muted.withValues(alpha: .12), borderRadius: const BorderRadius.all(cardRadius)),
+              ),
+            ],
+          ),
+        ),
+        for (var i = 0; i < 2; i++) ...[
+          const SizedBox(height: 8),
+          tvCard(p, ends(LoadingBar(120, tvTitle(17.5, p.text, 21)), LoadingBar(70, small), height: 46 * k, start: _iconW)),
+        ],
+        const SizedBox(height: 16),
+        Padding(
+          padding: const EdgeInsets.only(left: 2, top: 3, bottom: 5),
+          child: tvLabel('Today’s top 10', tvTitle(15, p.text, 18)),
+        ),
+        tvCard(
+          p,
+          Column(children: [
+            for (var i = 0; i < rows; i++)
+              Container(
+                foregroundDecoration: BoxDecoration(border: i == 0 ? null : Border(top: BorderSide(color: p.line))),
+                child: ends(LoadingBar(130 - i * 14, small), LoadingBar(60, small), height: 36 * k, start: 48),
+              ),
+          ]),
+        ),
+      ],
+    );
   }
 }
 
@@ -359,7 +429,7 @@ class _OpenPlate extends StatelessWidget {
                         tvFit(Text.rich(TextSpan(children: [
                           TextSpan(text: 'Challenge ${c.stage + 1}', style: small.copyWith(color: p.lime)),
                           TextSpan(text: ' · ${eras[t.era.clamp(0, eras.length - 1)].label} era · $where', style: small),
-                        ]))),
+                        ]), maxLines: 1)), // or the card leaves room for a second line
                         const SizedBox(height: 3),
                         tvFit(tvLabel(c.team, tvTitle(20, p.text, 23))),
                       ],
@@ -416,15 +486,89 @@ class _OpenPlate extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
-            child: TvButton('${t.isRetry ? 'Retry' : 'Play'} challenge ${c.stage + 1}', onPlay,
-                icon: Icons.arrow_forward_rounded,
-                main: true,
-                side: PageSide.daily(p).edge,
-                height: 44 * k,
-                iconSize: 22),
+            child: t.isRetry
+                ? RetryButton(t, '', onRetry: onPlay, side: PageSide.daily(p).edge, height: 44 * k, iconSize: 22)
+                : TvButton('Play challenge ${c.stage + 1}', onPlay,
+                    icon: Icons.arrow_forward_rounded,
+                    main: true,
+                    side: PageSide.daily(p).edge,
+                    height: 44 * k,
+                    iconSize: 22),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Retries the challenge [t] is at, on its page and on the result panel. Each retry opens with one rewarded ad, which the
+/// button names before the tap; with ads off, or once this retry's ad has been watched, it starts at once.
+class RetryButton extends StatefulWidget {
+  final Tournament t;
+
+  /// Said after the challenge, or ''.
+  final String more;
+  final VoidCallback? onRetry;
+  final Color? side;
+  final double height, iconSize;
+  const RetryButton(this.t, this.more, {super.key, required this.onRetry, this.side, this.height = 46, this.iconSize = 28});
+
+  @override
+  State<RetryButton> createState() => _RetryButtonState();
+}
+
+class _RetryButtonState extends State<RetryButton> {
+  final _ads = Ads.instance;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ads.addListener(_changed);
+    _ads.prepareRetry(widget.t.retryKey);
+  }
+
+  @override
+  void didUpdateWidget(RetryButton old) {
+    super.didUpdateWidget(old);
+    if (old.t.retryKey != widget.t.retryKey) _ads.prepareRetry(widget.t.retryKey);
+  }
+
+  @override
+  void dispose() {
+    _ads.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    if (!mounted) return;
+    setState(() {});
+    if (_ads.retryNeedsAd(widget.t.retryKey)) _ads.prepareRetry(widget.t.retryKey); // ads have just started
+  }
+
+  Future<void> _tap() async {
+    final key = widget.t.retryKey;
+    // still on this page, and at the same retry (the day may have ended)
+    bool here() => mounted && widget.t.retryKey == key && (ModalRoute.of(context)?.isCurrent ?? true);
+    setState(() => _busy = true);
+    final ok = await _ads.watchForRetry(key, wanted: here);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok && here()) widget.onRetry?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ad = _ads.retryNeedsAd(widget.t.retryKey);
+    final what = '${ad ? 'Watch ad to retry' : 'Retry'} challenge ${widget.t.stage + 1}';
+    return TvButton(
+      _busy ? 'Loading…' : (widget.more.isEmpty ? what : '$what · ${widget.more}'),
+      _busy || widget.onRetry == null ? null : (ad ? _tap : widget.onRetry),
+      icon: ad ? Icons.smart_display_outlined : Icons.refresh_rounded,
+      main: true,
+      side: widget.side,
+      height: widget.height,
+      iconSize: widget.iconSize,
     );
   }
 }
@@ -920,7 +1064,7 @@ class TourRulesSheet extends StatelessWidget {
           Container(height: 1, color: p.line),
           RuleLine('Their XI', [for (final v in tourSystemPurses) '₹${fmtCr(v)} Cr']),
           for (final (i, (title, more)) in rows.indexed)
-            RuleRow(marks[i], title, more),
+            RuleRow(marks[i], title, i == 0 && Ads.instance.config.rewardedOn ? 'A short ad opens each retry' : more),
         ],
       ),
     );

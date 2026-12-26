@@ -42,6 +42,12 @@
       "firebase.json",
       "**/.*"
     ],
+    "rewrites": [
+      {
+        "source": "/play",
+        "destination": "/play.html"
+      }
+    ],
     "cleanUrls": false
   }
 }

@@ -8,7 +8,6 @@
 // wallet.
 import 'match_awards.dart';
 import 'models.dart';
-import 'stadiums.dart';
 
 /// The full purse for each challenge, ₹ Cr (PURSES_L in functions/src/cc/tournamentRules.ts). The server sends
 /// the purse to play with ([Tournament.budget]); this is for showing what losses took off it.
@@ -59,14 +58,6 @@ class TourChallenge {
   int groundIn(List<Venue> venues) {
     final i = venues.indexWhere((v) => v.name.toLowerCase().contains(stadium));
     return i < 0 ? 0 : i;
-  }
-
-  /// The stadium's country and photo, if it is one of the featured grounds.
-  FeaturedStadium? get featured {
-    for (final f in featuredStadiums) {
-      if (f.key == stadium) return f;
-    }
-    return null;
   }
 }
 
@@ -189,10 +180,6 @@ class Tournament {
     return null;
   }
 
-  /// What losses at the current challenge took off its purse, ₹ Cr.
-  double get purseCut =>
-      (tourPurses[stage.clamp(0, tourPurses.length - 1)] - budget).clamp(0, double.infinity).toDouble();
-
   /// Tries used at [stage].
   int triesAt(int stage) => results.where((r) => r.stage == stage).length;
 
@@ -201,4 +188,7 @@ class Tournament {
 
   /// The next challenge was lost before and can be tried again.
   bool get isRetry => canPlay && triesAt(stage) > 0;
+
+  /// This retry and no other, for the ad that opens it.
+  String get retryKey => '$day/$stage/${triesAt(stage)}';
 }

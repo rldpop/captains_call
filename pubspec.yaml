@@ -30,7 +30,6 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/player_stats.json
     - assets/player_stats_till_2014.json
     - assets/player_stats_2015_2022.json
     - assets/player_stats_2023_2026.json
@@ -38,7 +37,6 @@ flutter:
     - assets/club_catalog.json
     - assets/tournament_prices.json
     - assets/sounds/
-    - assets/icon/app_icon_256.png
     - assets/fonts/OFL.txt
   fonts: # Inter, SIL Open Font License 1.1 (assets/fonts/OFL.txt), from Google Fonts
     - family: Inter

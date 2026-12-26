@@ -385,8 +385,8 @@ BallNews? _requiredRate(BallEvent e, Innings s, int maxBalls, Set<int> shown) {
   return k == n ? null : (count: n - k + 1, runs: at(n) - at(k));
 }
 
-/// How many wickets in a row [bowler] has taken with his own legal balls, [e] the newest (run outs aren't his).
-int bowlerWicketsInRow(BallEvent e, Innings s, List<BallEvent> over, String bowler) {
+/// How many wickets in a row [bowler] has taken with his own legal balls, up to the newest (run outs aren't his).
+int bowlerWicketsInRow(Innings s, List<BallEvent> over, String bowler) {
   var n = 0;
   for (final b in _bowledBy(bowler, s, over).reversed) {
     if (!b.legal) continue;
@@ -427,7 +427,7 @@ BallNews? _wicketNews(BallEvent e, Innings s, List<BallEvent> over, String bowle
         ['A mix-up costs them', 'Sharp work in the field', 'Short of his crease', 'One run too many']);
   }
   if (bowler.isEmpty) return collapse == null ? null : out(collapse);
-  final inRow = bowlerWicketsInRow(e, s, over, bowler);
+  final inRow = bowlerWicketsInRow(s, over, bowler);
   if (inRow >= 3) return BallNews(e, inRow == 3 ? 'HAT-TRICK' : '$inRow WICKETS IN $inRow');
   final mine = _bowledBy(bowler, s, over);
   final took = mine.where((b) => b.wicket && !b.how.startsWith('run out')).length;

@@ -145,7 +145,7 @@ void main() {
       s.batStats[partner]!
         ..runs = 41
         ..balls = 29;
-      m.lastWicket = LastWicket(1, out, 'c Santner b Rashid', 34, 21, '112/3');
+      m.lastWicket = LastWicket(1, out, 'c Santner b Rashid', 34, 21);
       g.planAfterWicket = true;
       g.batterOpts = opts;
       g.notifyListeners();
@@ -237,7 +237,7 @@ void main() {
         ..wickets = 1
         ..legal = 80;
       s.batStats[s.striker]!.out = true;
-      m.lastWicket = LastWicket(1, s.striker, 'c Nazmul Hossain Shanto b Mustafizur Rahman', 34, 21, '112/3');
+      m.lastWicket = LastWicket(1, s.striker, 'c Nazmul Hossain Shanto b Mustafizur Rahman', 34, 21);
       g
         ..turnLeft = 4
         ..planAfterWicket = true

@@ -12,8 +12,7 @@ one bail, centred on the C's centre. Each platform gets it the way it masks icon
   Android 7-   ic_launcher.png: a rounded square with transparent corners
   Play Store   assets/icon/play_store_512.png and store_listing/app_icon_512.png: full-bleed 32-bit
                squares, which Play masks itself
-  In the app   assets/icon/app_icon_1024.png and app_icon_256.png: rounded squares (the lobby shows
-               the 256)
+  Kept here    assets/icon/app_icon_1024.png and app_icon_256.png: rounded squares, not bundled
 
 The pictures on the system launch screens come from lib/splash_intro.dart, which says how to draw them again.
 

@@ -119,8 +119,7 @@ void main() {
         bowlPlan: 'attacking',
         phase: g.curPhase,
         runsBefore: s.runs,
-        wkBefore: s.wickets,
-        overIdx: 12)
+        wkBefore: s.wickets)
       ..legalThis = 3;
     g.shownBalls = g.shownBalls.take(3).toList();
   }

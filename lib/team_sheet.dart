@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'controller.dart';
 import 'online_widgets.dart';
-import 'squad_screen.dart' show PlayerPhoto;
+import 'squad_screen.dart' show PlayerAvatar;
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -158,7 +158,7 @@ class _PlayerRow extends StatelessWidget {
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.muted)),
             ),
             const SizedBox(width: 6),
-            PlayerPhoto(g, name, size: 32, ringWidth: 0, shadow: false),
+            PlayerAvatar(g, name, size: 32),
             const SizedBox(width: 9),
             Expanded(
               child: Column(

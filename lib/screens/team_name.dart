@@ -112,8 +112,7 @@ class TeamName extends ChangeNotifier {
 /// The team name box with its Save button and the last save's result.
 class TeamNameField extends StatelessWidget {
   final TeamName name;
-  final bool enabled;
-  const TeamNameField(this.name, {super.key, this.enabled = true});
+  const TeamNameField(this.name, {super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -134,7 +133,7 @@ class TeamNameField extends StatelessWidget {
                 Expanded(
                   child: TextField(
                     controller: name.text,
-                    enabled: enabled && !name.saving,
+                    enabled: !name.saving,
                     maxLength: 24,
                     textInputAction: TextInputAction.done,
                     onSubmitted: (_) => name.save(g),
@@ -156,7 +155,7 @@ class TeamNameField extends StatelessWidget {
                 const SizedBox(width: 8),
                 PBtn(
                   name.saving ? 'Saving…' : (name.isSaved ? 'Saved ✓' : 'Save'),
-                  !enabled || name.saving || name.isSaved ? null : () => name.save(g),
+                  name.saving || name.isSaved ? null : () => name.save(g),
                   secondary: true,
                 ),
               ],

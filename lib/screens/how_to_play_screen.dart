@@ -40,7 +40,7 @@ final _topics = [
         'the System’s XI costs up to ₹100 Cr, ₹130 Cr, then ₹150 Cr, so each challenge is harder. '
         'Each challenge opens only when you win the one before, and every captain meets the same System XIs. '
         'You get 3 tries at each challenge: a loss, a tie or leaving a match uses one and takes '
-        '₹2 Cr off that challenge’s purse, and the third ends your run for the day. Players who play all three make the day’s '
+        '₹2 Cr off that challenge’s purse, and the third ends your run for the day. A retry may open with a short ad. Players who play all three make the day’s '
         'top-10 leaderboard, ranked by wins, then average net run rate. Tournament money never reaches your club, '
         'and everything starts again at midnight, India time.',
     'Play Online: sign in with Google and play a random opponent with your club squad. '

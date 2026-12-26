@@ -97,7 +97,7 @@ void main() {
   test('a boundary or out, far more than Aggressive, and better batters get better odds', () {
     final w = worlds.last.pmap.containsKey('SE Rutherford') ? worlds.last : worlds.firstWhere((x) => x.pmap.containsKey('SE Rutherford'));
     ({double boundary, double out}) odds(String n) =>
-        w.goForItOdds(fx: null, pitch: '', batterBalls: 30, batter: n, bowler: null, phase: 'middle');
+        w.goForItOdds(fx: null, batterBalls: 30, batter: n, bowler: null, phase: 'middle');
     final riz = odds('Mohammad Rizwan');
     expect(riz.boundary, closeTo(.37, .01));
     expect(riz.out, closeTo(.22, .01));
@@ -107,7 +107,7 @@ void main() {
     const n = 40000;
     for (var i = 0; i < n; i++) {
       final r = w.chooseOutcome(
-          fx: null, pitch: '', maxOvers: 20, batterBalls: 30, batter: 'Mohammad Rizwan', bowler: '', batPlan: 'go',
+          fx: null, batterBalls: 30, batter: 'Mohammad Rizwan', bowler: '', batPlan: 'go',
           bowlPlan: '', phase: 'middle', ballNo: 1, non: null, freeHit: false);
       if (r == 'four' || r == 'six') hit++;
       if (r == 'wicket') out++;
@@ -191,7 +191,7 @@ void main() {
 
   test('only he takes the risk', () {
     final ctx = OverCtx(
-        bowler: 'x', batPlan: 'go', bowlPlan: 'yorker', phase: 'middle', runsBefore: 0, wkBefore: 0, overIdx: 12, goer: 'a');
+        bowler: 'x', batPlan: 'go', bowlPlan: 'yorker', phase: 'middle', runsBefore: 0, wkBefore: 0, goer: 'a');
     expect((ctx.planFor('a'), ctx.planFor('b')), ('go', 'balanced'));
     ctx.changePlan(bat: 'defensive');
     expect((ctx.planFor('a'), ctx.planFor('b')), ('defensive', 'defensive'));

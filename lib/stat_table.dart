@@ -34,6 +34,20 @@ class ShortNames {
 
   /// [text] with every player's name in it shortened: "c V Kohli b J Bumrah".
   String within(String text) => _short.isEmpty ? text : text.replaceAllMapped(_any, (m) => _short[m[0]]!);
+
+  /// As [within], in pieces, with each name in [strong] and its initial kept on the line of the surname.
+  List<TextSpan> spans(String text, TextStyle strong) {
+    if (_short.isEmpty) return [TextSpan(text: text)];
+    final out = <TextSpan>[];
+    text.splitMapJoin(_any, onMatch: (m) {
+      out.add(TextSpan(text: _short[m[0]]!.replaceFirst(' ', '\u00A0'), style: strong));
+      return '';
+    }, onNonMatch: (s) {
+      if (s.isNotEmpty) out.add(TextSpan(text: s));
+      return '';
+    });
+    return out;
+  }
 }
 
 /// One line of a [StatTable]: a name, with a smaller line under it when [sub] is given, then its figures.

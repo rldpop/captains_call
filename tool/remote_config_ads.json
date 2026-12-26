@@ -16,7 +16,7 @@
     },
     "ads_banner_screens": {
       "defaultValue": {
-        "value": "result,tournament,online,market"
+        "value": "result,online,market"
       },
       "description": "Pages with a banner, separated by commas.",
       "valueType": "STRING"
@@ -25,7 +25,7 @@
       "defaultValue": {
         "value": "true"
       },
-      "description": "Full-screen ads on leaving a finished match.",
+      "description": "Full-screen ads on leaving a finished online or My Club match.",
       "valueType": "BOOLEAN"
     },
     "ads_interstitial_every_matches": {
@@ -41,6 +41,13 @@
       },
       "description": "Least time between two full-screen ads (60 or more).",
       "valueType": "NUMBER"
+    },
+    "ads_rewarded_enabled": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "description": "Rewarded ad that opens each Daily Challenge retry. Off: retries are free.",
+      "valueType": "BOOLEAN"
     },
     "ads_max_content_rating": {
       "defaultValue": {
@@ -63,6 +70,13 @@
       "description": "AdMob interstitial unit id, Android.",
       "valueType": "STRING"
     },
+    "ads_rewarded_id_android": {
+      "defaultValue": {
+        "value": ""
+      },
+      "description": "AdMob rewarded unit id, Android.",
+      "valueType": "STRING"
+    },
     "ads_banner_id_ios": {
       "defaultValue": {
         "value": ""
@@ -75,6 +89,13 @@
         "value": ""
       },
       "description": "AdMob interstitial unit id, iOS.",
+      "valueType": "STRING"
+    },
+    "ads_rewarded_id_ios": {
+      "defaultValue": {
+        "value": ""
+      },
+      "description": "AdMob rewarded unit id, iOS.",
       "valueType": "STRING"
     }
   }

@@ -33,9 +33,16 @@ Future<void> main() async {
   });
   final splashTime = Future<void>.delayed(SplashScreen.minTime);
   await WidgetsBinding.instance.endOfFrame;
-  Future<Dataset> parse(String asset) async =>
-      Dataset.fromJson(jsonDecode(await rootBundle.loadString(asset)) as Map<String, dynamic>);
-  final eraData = await Future.wait([for (final e in eras) parse(e.asset)]);
+  final firebase = _startFirebase(); // while the data loads
+  Future<Map<String, dynamic>> read(String asset) async =>
+      jsonDecode(await rootBundle.loadString(asset)) as Map<String, dynamic>;
+  final [...eraJson, onlineJson, clubJson, tourJson] = await Future.wait([
+    for (final e in eras) read(e.asset),
+    read('assets/player_stats_online.json'),
+    read('assets/club_catalog.json'),
+    read('assets/tournament_prices.json'),
+  ]);
+  final eraData = eraJson.map(Dataset.fromJson).toList();
   // vs System offers the same featured stadiums in every era, with stats across all eras.
   final featured = combinedFeaturedVenues([for (final d in eraData) d.venues]);
   final eraWorlds = [
@@ -45,16 +52,14 @@ Future<void> main() async {
   // vs System uses the eras one at a time. The user's squad (My Club) is made of these online players, so it
   // is the same whatever the era: online and in the Transfer Market they cost their card prices
   // (functions/buildClubCatalog.js), and My Club matches are played on the vs System stadiums.
-  final online = await parse('assets/player_stats_online.json');
-  final prices =
-      clubPricesFromJson(jsonDecode(await rootBundle.loadString('assets/club_catalog.json')) as Map<String, dynamic>);
+  final online = Dataset.fromJson(onlineJson);
+  final prices = clubPricesFromJson(clubJson);
   final onlineWorld = World(online, prices: prices);
   final clubWorld =
       World(featured.isEmpty ? online : Dataset(online.players, featured, online.leaguePar), prices: prices);
   // Daily Challenge uses one era a day (the server says which), each on its own stats, priced the way vs System
   // prices an era (functions/buildTournamentPrices.js), so its ₹110–130 Cr purses go as far as Quick Play's.
-  final tourPrices = tourEraPricesFromJson(
-      jsonDecode(await rootBundle.loadString('assets/tournament_prices.json')) as Map<String, dynamic>);
+  final tourPrices = tourEraPricesFromJson(tourJson);
   final tourWorlds = [
     for (final (i, d) in eraData.indexed)
       World(featured.isEmpty ? d : Dataset(d.players, featured, d.leaguePar), prices: tourPrices.elementAtOrNull(i)),
@@ -65,16 +70,21 @@ Future<void> main() async {
   Sounds.instance.preload(); // in the background, so the first six isn't silent
   final controller =
       GameController(eraWorlds: eraWorlds, onlineWorld: onlineWorld, clubWorld: clubWorld, tourWorlds: tourWorlds);
-  try {
-    await Firebase.initializeApp();
-    await startAppCheck();
-    controller.onlineAvailable = true;
-  } catch (_) {
-    // No Firebase config on this platform: Play Online stays hidden, vs System still works.
-  }
+  controller.onlineAvailable = await firebase;
   await splashTime;
   runApp(CaptainsCallApp(controller: controller, themeCtl: theme));
   if (controller.onlineAvailable) Ads.instance.start(); // in the background; ads are set in Remote Config
+}
+
+/// False with no Firebase config on this platform: Play Online stays hidden, vs System still works.
+Future<bool> _startFirebase() async {
+  try {
+    await Firebase.initializeApp();
+    await startAppCheck();
+    return true;
+  } catch (_) {
+    return false;
+  }
 }
 
 class CaptainsCallApp extends StatelessWidget {

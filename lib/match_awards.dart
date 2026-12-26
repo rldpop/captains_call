@@ -7,9 +7,11 @@ import 'match_model.dart';
 ///
 /// Player of the match: impact points, measured against how easy runs were in this match. With the match
 /// run rate R (all runs over all overs, both innings):
-///   batting  = runs + (runs − balls × R/6) + 5 for a fifty (10 for a hundred)
-///   bowling  = 25 per wicket of a batter, all-rounder or keeper, 10 per wicket of a bowler, plus for economy
-///              10 × (R − economy) after at least 2 overs, or (balls × R/6 − runs conceded) after fewer
+///   batting  = runs + (runs − balls × R/6) × 1, 1.5 past 20 balls or 2 past 30 + 5 for a fifty (10 for a hundred)
+///              + 10 for seeing a chase home: not out in a win batting second, 30 or more, quicker than R
+///   bowling  = 25 per wicket of a batter, all-rounder or keeper, 10 per wicket of a bowler, 5 more for
+///              each who came in at 1, 2 or 3, plus for economy
+///              (R − economy) × 5 from 2 overs, 7.5 from 3 or 10 from 4 (nothing under 2 overs)
 /// An all-rounder adds both. The award goes to the winning side's best, unless a loser has at least 1.5
 /// times as many points; after a tie both sides are considered.
 class MatchAwards {
@@ -29,8 +31,19 @@ class MatchAwards {
     final int? winner = b.runs > a.runs ? secondIdx : (b.runs < a.runs ? firstIdx : null);
     final balls = a.legal + b.legal;
     final rate = balls == 0 ? 0.0 : (a.runs + b.runs) / (balls / 6);
-    return MatchAwards(_potm(m, rate, winner, isTail ?? (_) => false), _moments(m, winner), winner);
+    final tail = isTail ?? (_) => false;
+    return MatchAwards(_potm(m, rate, winner, tail), _moments(m, rate, winner, tail), winner);
   }
+
+  /// How much a batter's scoring rate counts, for or against him: more the longer he batted.
+  static double rateWeight(int balls) => balls > 30 ? 2 : (balls > 20 ? 1.5 : 1);
+
+  /// The points for each run an over under the match rate (or lost for each over it), by the balls he bowled.
+  static double economyWeight(int balls) => balls >= 24 ? 10 : (balls >= 18 ? 7.5 : (balls >= 12 ? 5 : 0));
+
+  /// A batter's impact points against [perBall], the match's runs a ball.
+  static double _batPts(BatStat st, double perBall) =>
+      st.runs + (st.runs - st.balls * perBall) * rateWeight(st.balls) + (st.runs >= 100 ? 10 : (st.runs >= 50 ? 5 : 0));
 
   static Potm? _potm(MatchState m, double rate, int? winner, bool Function(String) isTail) {
     final perBall = rate / 6;
@@ -44,14 +57,22 @@ class MatchAwards {
         final st = e.value;
         if (st.balls == 0 && st.runs == 0) continue;
         final c = cand(batTeam, e.key)..bat = st;
-        c.batPts = st.runs + (st.runs - st.balls * perBall) + (st.runs >= 100 ? 10 : (st.runs >= 50 ? 5 : 0));
+        c.batPts = _batPts(st, perBall);
+        // he saw a chase home
+        if (i == 1 && winner == batTeam && !st.out && st.runs >= 30 && st.runs > st.balls * perBall) {
+          c
+            ..batPts += 10
+            ..sawHome = true;
+        }
       }
-      // a batter's wicket is worth more than a tail-ender's; run outs aren't the bowler's
+      // a batter's wicket is worth more than a tail-ender's, and one of the first three in (as they came in, not as
+      // on the team sheet) more still; run outs aren't the bowler's
+      final top = s.used.take(3).toSet();
       final wktPts = <String, double>{};
       for (final o in s.overHistory) {
         for (final ev in o.events) {
           if (ev.wicket && !ev.how.startsWith('run out')) {
-            wktPts[o.bowler] = (wktPts[o.bowler] ?? 0) + (isTail(ev.batter) ? 10 : 25);
+            wktPts[o.bowler] = (wktPts[o.bowler] ?? 0) + (isTail(ev.batter) ? 10 : 25) + (top.contains(ev.batter) ? 5 : 0);
           }
         }
       }
@@ -59,8 +80,7 @@ class MatchAwards {
         final st = e.value;
         if (st.balls == 0) continue;
         final c = cand(1 - batTeam, e.key)..bowl = st;
-        // economy: 10 points for each run an over under the match rate, once he has bowled 2 overs
-        final eco = st.balls >= 12 ? 10 * (rate - st.runs / (st.balls / 6)) : st.balls * perBall - st.runs;
+        final eco = economyWeight(st.balls) * (rate - st.runs / (st.balls / 6));
         c.bowlPts = (wktPts[e.key] ?? 0) + eco;
       }
     }
@@ -77,7 +97,7 @@ class MatchAwards {
     return win..rate = rate;
   }
 
-  static List<KeyMoment> _moments(MatchState m, int? winner) {
+  static List<KeyMoment> _moments(MatchState m, double rate, int? winner, bool Function(String) isTail) {
     final out = <KeyMoment>[];
     final a = m.finished[0], b = m.finished[1];
 
@@ -113,10 +133,10 @@ class MatchAwards {
           tag: 'Ov ${big.over} · ${_inns(bigInn)}'));
     }
 
-    // 2) the turning wicket: the end of the losing side's biggest stand, else their top scorer's dismissal
+    // 2) the turning wicket of the losing side (the chasing side after a tie)
     final lostIdx = winner == null ? 1 : (winner == m.firstBat ? 1 : 0); // innings index of the losing side
     final lost = m.finished[lostIdx];
-    final w = _turningWicket(lost, lostIdx);
+    final w = _turningWicket(lost, lostIdx, rate / 6, m.maxOvers * 6, isTail);
     if (w != null) out.add(w);
 
     // 3) the finish: the winning hit in a chase, the best spell when defending
@@ -148,41 +168,43 @@ class MatchAwards {
     return out;
   }
 
-  static KeyMoment? _turningWicket(Innings s, int innIdx) {
+  /// The wicket that ended the side's biggest stand, if the batter out was a real loss: not a bowler, with more than 25
+  /// runs, scored faster than the match's [perBall]. Otherwise the wicket of their batter with the most impact points.
+  /// A wicket on the last ball of the overs ([maxBalls]) changes nothing, so it never counts.
+  static KeyMoment? _turningWicket(
+      Innings s, int innIdx, double perBall, int maxBalls, bool Function(String) isTail) {
     var stand = 0, score = 0, legal = 0;
-    String? bestBatter, bestHow;
-    var bestStand = -1, bestScore = 0, bestLegal = 0;
+    final wickets = <({BallEvent e, int stand, int score, int legal})>[];
     for (final o in s.overHistory) {
       for (final e in o.events) {
         stand += e.runs;
         score += e.runs;
         if (e.legal) legal++;
         if (e.wicket) {
-          if (stand > bestStand) {
-            bestStand = stand;
-            bestBatter = e.batter;
-            bestHow = e.how;
-            bestScore = score;
-            bestLegal = legal;
-          }
+          wickets.add((e: e, stand: stand, score: score, legal: legal));
           stand = 0;
         }
       }
     }
-    if (bestBatter == null) return null;
-    if (bestStand < 20) {
-      // no real stand: the top scorer's dismissal, if he was out
-      final top = s.batStats.entries.where((e) => e.value.out).fold<MapEntry<String, BatStat>?>(
-          null, (x, e) => x == null || e.value.runs > x.value.runs ? e : x);
-      if (top == null) return null;
-      return KeyMoment('☝️', 'Turning wicket', '${top.key} ${top.value.how} for ${top.value.runs}.', tag: _inns(innIdx));
+    if (wickets.isEmpty) return null;
+    BatStat bat(String n) => s.batStats[n] ?? BatStat();
+    bool counts(({BallEvent e, int stand, int score, int legal}) w) => w.legal < maxBalls && !isTail(w.e.batter);
+
+    final big = wickets.reduce((x, y) => y.stand > x.stand ? y : x);
+    final st = bat(big.e.batter);
+    final ended = big.stand >= 20 && counts(big) && st.runs > 25 && st.runs > st.balls * perBall;
+    var w = big;
+    if (!ended) {
+      final others = wickets.where(counts);
+      if (others.isEmpty) return null;
+      w = others.reduce((x, y) => _batPts(bat(y.e.batter), perBall) > _batPts(bat(x.e.batter), perBall) ? y : x);
     }
-    final runs = s.batStats[bestBatter]?.runs ?? 0;
-    final when = s.target != null
-        ? 'with ${math.max(0, s.target! - bestScore)} still needed'
-        : 'at $bestScore in over ${(bestLegal + 5) ~/ 6}';
-    return KeyMoment('☝️', 'Turning wicket', '$bestBatter $bestHow for $runs ended a $bestStand-run stand, $when.',
-        tag: 'Ov ${(bestLegal + 5) ~/ 6} · ${_inns(innIdx)}');
+    final b = bat(w.e.batter), over = (w.legal + 5) ~/ 6;
+    final when =
+        s.target != null ? 'with ${math.max(0, s.target! - w.score)} still needed' : 'at ${w.score} in over $over';
+    return KeyMoment('☝️', 'Turning wicket',
+        '${w.e.batter} ${w.e.how} for ${b.runs} (${b.balls})${ended ? ' ended a ${w.stand}-run stand' : ''}, $when.',
+        tag: 'Ov $over · ${_inns(innIdx)}');
   }
 
   static String _inns(int i) => i == 0 ? '1st inns' : '2nd inns';
@@ -200,28 +222,41 @@ class Potm {
   BowlStat? bowl;
   double batPts = 0, bowlPts = 0, rate = 0;
   bool losingCause = false;
+
+  /// Not out in a chase won, for the bonus: [reason] says so.
+  bool sawHome = false;
   Potm(this.name, this.team);
 
   double get points => batPts + bowlPts;
 
-  /// "72 (41) & 1/24"
-  String get figures => [
-        if (bat != null) '${bat!.runs}${bat!.out ? '' : '*'} (${bat!.balls})',
-        if (bowl != null && (bowl!.wickets > 0 || bat == null)) '${bowl!.wickets}/${bowl!.runs}',
-      ].join(' & ');
+  /// "72 (41) & 1/24" or "3/16 & 12* (6)": the half worth more points, then the other only if it was worth 5 points
+  /// (and, with the bat, 5 runs).
+  String get figures {
+    final l = [
+      if (bat != null && (_mainlyBat || (batPts >= 5 && bat!.runs >= 5)))
+        '${bat!.runs}${bat!.out ? '' : '*'} (${bat!.balls})',
+      if (bowl != null && (!_mainlyBat || bowlPts >= 5)) '${bowl!.wickets}/${bowl!.runs}',
+    ];
+    return (_mainlyBat ? l : l.reversed).join(' & ');
+  }
 
-  /// Why: the bigger half of the points, set against the match's run rate.
+  bool get _mainlyBat => bowl == null || (bat != null && batPts >= bowlPts);
+
+  /// Why: the bigger half of the points first, set against the match's run rate.
   String get reason {
     final r = rate.toStringAsFixed(1);
+    final made = '${sawHome ? 'Unbeaten in the chase with ' : ''}${bat?.runs} runs';
     String why;
     final both = bat != null && bat!.balls > 0 && bowl != null && bowl!.balls > 0 && batPts >= 15 && bowlPts >= 15;
     if (both) {
       final sr = (bat!.runs * 100 / bat!.balls).round();
-      why = '${bat!.runs} runs at a strike rate of $sr and ${bowl!.wickets}/${bowl!.runs} with the ball, '
+      final ball = '${bowl!.wickets}/${bowl!.runs} with the ball';
+      final runs = '$made at a strike rate of $sr';
+      why = '${_mainlyBat ? '$runs and $ball' : '$ball and ${sawHome ? runs.replaceFirst('U', 'u') : runs}'}, '
           'against a match rate of $r an over';
     } else if (batPts >= bowlPts && bat != null && bat!.balls > 0) {
       final sr = (bat!.runs * 100 / bat!.balls).round();
-      why = '${bat!.runs} runs at a strike rate of $sr, against a match rate of $r an over';
+      why = '$made at a strike rate of $sr, against a match rate of $r an over';
     } else if (bowl != null && bowl!.balls > 0) {
       final eco = (bowl!.runs / (bowl!.balls / 6)).toStringAsFixed(1);
       why = '${bowl!.wickets} wicket${bowl!.wickets == 1 ? '' : 's'} at an economy of $eco, against a match rate of $r';

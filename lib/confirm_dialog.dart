@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'theme.dart';
 
-/// Every yes/no and OK popup in the app: a coloured title band with an icon over the message and the
+/// Every yes/no popup in the app: a coloured title band with an icon over the message and the
 /// buttons. The band is the app bars' green with a gold line, or red when the action is a risky one.
 
 /// The band of a risky action, also on the match's Go for it popup.
@@ -33,31 +33,18 @@ Future<bool> confirmDialog(
   return r == true;
 }
 
-/// Shows a message with a single [ok] button.
-Future<void> alertDialog(
-  BuildContext context, {
-  required IconData icon,
-  required String title,
-  String? message,
-  String ok = 'OK',
-}) =>
-    showDialog<void>(
-      context: context,
-      builder: (_) => _BandDialog(icon: icon, title: title, message: message, confirm: ok),
-    );
-
 class _BandDialog extends StatelessWidget {
   final IconData icon;
-  final String title, confirm;
-  final String? message, cancel;
+  final String title, confirm, cancel;
+  final String? message;
   final bool destructive;
   const _BandDialog({
     required this.icon,
     required this.title,
     required this.confirm,
+    required this.cancel,
+    required this.destructive,
     this.message,
-    this.cancel,
-    this.destructive = false,
   });
 
   @override
@@ -106,10 +93,8 @@ class _BandDialog extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.all(18),
               child: Row(children: [
-                if (cancel != null) ...[
-                  Expanded(child: _button(context, cancel!, false, p.panel2, p.text, side: BorderSide(color: p.line))),
-                  const SizedBox(width: 10),
-                ],
+                Expanded(child: _button(context, cancel, false, p.panel2, p.text, side: BorderSide(color: p.line))),
+                const SizedBox(width: 10),
                 Expanded(
                   child: destructive
                       ? _button(context, confirm, true, p.red,

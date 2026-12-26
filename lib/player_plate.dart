@@ -186,11 +186,10 @@ List<({bool ball, String sr, String other})> recordRows(World w, String name) {
 
 /// The first name over the surname in large type.
 class NameLines extends StatelessWidget {
-  final World world;
   final String name;
   final double size;
   final Color? ink;
-  const NameLines(this.world, this.name, {this.size = 20, this.ink});
+  const NameLines(this.name, {this.size = 20, this.ink});
   @override
   Widget build(BuildContext context) {
     final p = context.pal;

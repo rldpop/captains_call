@@ -17,7 +17,10 @@ class CaptainReport {
 
   /// The match length: a short match gives less room to gain or lose runs.
   final int overs;
-  const CaptainReport(this.all, {this.overs = 20});
+
+  /// Both elevens, so that the page can pick the players out of the words.
+  final List<String> names;
+  const CaptainReport(this.all, {this.overs = 20, this.names = const []});
 
   static const _minImpact = 5.0;
   static const _wkRuns = 7.0;
@@ -66,7 +69,8 @@ class CaptainReport {
       }
     }
     r.out.sort((a, b) => b.impact.compareTo(a.impact));
-    return CaptainReport(_onePerPlayer(r.out.where((v) => v.impact >= _minImpact)), overs: m.maxOvers);
+    return CaptainReport(_onePerPlayer(r.out.where((v) => v.always || v.impact >= _minImpact)),
+        overs: m.maxOvers, names: [...m.xi[0], ...m.xi[1]]);
   }
 
   /// Keeps each player to one right call and one wrong call: the biggest. A later call of the same kind is
@@ -121,7 +125,11 @@ class Verdict {
 
   /// Worth [CaptainReport.bigRuns] or more.
   final bool big;
-  const Verdict(this.good, this.cat, this.text, this.tag, this.impact, {this.players = const {}, this.big = false});
+
+  /// Shown however few runs it was worth.
+  final bool always;
+  const Verdict(this.good, this.cat, this.text, this.tag, this.impact,
+      {this.players = const {}, this.big = false, this.always = false});
 
   Grade get grade => big ? (good ? Grade.masterstroke : Grade.mistake) : (good ? Grade.good : Grade.missed);
 }
@@ -169,6 +177,21 @@ class _Inn {
   /// The batters in the order they came in, then the ones who never did.
   List<String> get order => [...s.used, ...s.bat.where((b) => !s.used.contains(b))];
 
+  /// The two batters in at the start of each over of [overs]. For a wicket, the event's batter is the one who is out.
+  late final List<List<String>> pairs = () {
+    final out = <List<String>>[];
+    var pair = s.used.take(2).toList(), next = 2;
+    for (final o in overs) {
+      out.add(pair);
+      for (final e in o.o.events) {
+        if (!e.wicket) continue;
+        pair = [...pair.where((b) => b != e.batter), if (next < s.used.length) s.used[next]];
+        next++;
+      }
+    }
+    return out;
+  }();
+
   bool get chased => s.target != null && s.runs >= s.target!;
   Iterable<_Ov> inPhase(String ph) => overs.where((o) => o.phase == ph);
 }
@@ -201,9 +224,10 @@ class _Builder {
   /// Par runs for one over of a phase at this ground.
   double parOver(String ph) => m.par / 20 * _runsPerOver[ph]!;
 
-  void add(bool good, VerdictCat c, String text, String tag, double value, [Iterable<String> players = const []]) =>
+  void add(bool good, VerdictCat c, String text, String tag, double value,
+          [Iterable<String> players = const [], bool always = false]) =>
       out.add(Verdict(good, c, text, tag, value.abs(),
-          players: players.toSet(), big: value.abs() >= CaptainReport.bigRuns(m.maxOvers)));
+          players: players.toSet(), big: value.abs() >= CaptainReport.bigRuns(m.maxOvers), always: always));
 
   /// Runs above (+) or below (−) par in [l], runs only.
   double runsVsPar(List<_Ov> l) => sumD(l, (o) => o.o.runs - parOver(o.phase));
@@ -551,8 +575,11 @@ class _Builder {
       }
     }
 
+    // --- right player, right time: a spinner who was good v both batters. Those overs count against nobody below
+    final matched = _matchUps(inn);
+
     // --- team selection: part-timers had to bowl
-    final parts = inn.overs.where((o) => !frontline(o.o.bowler)).toList();
+    final parts = inn.overs.where((o) => !frontline(o.o.bowler) && !matched.contains(o)).toList();
     if (parts.isNotEmpty) {
       final val = -sumD(parts, (o) => o.batValue);
       final frontN = xi.where(frontline).length;
@@ -596,7 +623,7 @@ class _Builder {
           add(true, VerdictCat.phase,
               '${opened ? 'Right pick to open the bowling' : 'Smart bowling change'}: $b (economy ${f1(eco(b, ph))} in ${_thePhase[ph]}), ${spell(runs, bowlerWk(l), l.length)}.',
               tag, val, [b]);
-        } else if (ph != best && !usedBest && eco(b, ph) >= eco(b, best) + 1.2 && val <= -CaptainReport._minImpact) {
+        } else if (ph != best && !usedBest && eco(b, ph) >= eco(b, best) + 1.2 && val <= -CaptainReport._minImpact && !l.any(matched.contains)) {
           add(false, VerdictCat.phase,
               'Wrong time for $b: $runs off ${n(l.length, 'over')} in ${_thePhase[ph]}. '
               'Economy there is ${f1(eco(b, ph))}, but ${f1(eco(b, best))} in ${_thePhase[best]}.',
@@ -623,6 +650,57 @@ class _Builder {
 
     // --- bowling plans by phase
     _plans(inn, bat: false);
+  }
+
+  /// A spinner who turns the ball away from both batters in. Right when he bowled to them and got one of the two, or
+  /// went for less than the usual runs. Wrong when he could have bowled, was the better choice (as the list of bowlers
+  /// ranks them) and ended with overs unused, while the others cost more than usual in that phase, also with their
+  /// wickets counted. Returns the overs of the right calls.
+  Set<_Ov> _matchUps(_Inn inn) {
+    final pool = inn.s.bowl.where(canBowl).toList();
+    final cap = (m.maxOvers / 5).ceil();
+    final total = <String, int>{}, sofar = <String, int>{};
+    for (final o in inn.overs) {
+      total[o.o.bowler] = (total[o.o.bowler] ?? 0) + 1;
+    }
+    final right = <String, List<_Ov>>{}, got = <String>{};
+    final missed = <(String, String), List<_Ov>>{};
+    String? last;
+    for (final (i, o) in inn.overs.indexed) {
+      final pair = inn.pairs[i], b = o.o.bowler;
+      bool goodVBoth(String n) => pair.length == 2 && pair.every((x) => w.edge(x, n) > 0);
+      if (goodVBoth(b)) {
+        right.putIfAbsent(b, () => []).add(o);
+        if (o.o.events.any((e) => e.wicket && !e.how.startsWith('run out') && pair.contains(e.batter))) got.add(b);
+      } else {
+        final could = bowlersFor(pool, (n) => sofar[n] ?? 0, last, i, m.maxOvers)
+            .where((n) => goodVBoth(n) && (total[n] ?? 0) < cap);
+        final best = w.bestBowlers([b, ...could], o.phase, pair).first;
+        if (best != b) missed.putIfAbsent((best, o.phase), () => []).add(o);
+      }
+      sofar[b] = (sofar[b] ?? 0) + 1;
+      last = b;
+    }
+
+    final good = <_Ov>{};
+    right.forEach((b, l) {
+      if (!got.contains(b) && runsVsPar(l) >= 0) return;
+      good.addAll(l);
+      add(true, VerdictCat.phase, 'Right spinner for the pair: $b, good v both batters, ${spell(sum(l, (o) => o.o.runs), bowlerWk(l), l.length)}.',
+          '${oversList(l)} · ${inn.name}', math.max(0, -sumD(l, (o) => o.batValue)), [b], true);
+    });
+    missed.forEach((k, l) {
+      final (b, ph) = k;
+      final left = cap - (total[b] ?? 0);
+      // he could have bowled only as many of these overs as he had left
+      final cost = math.min(runsVsPar(l), sumD(l, (o) => o.batValue)) * math.min(1, left / l.length);
+      if (cost < CaptainReport._minImpact) return;
+      add(false, VerdictCat.phase,
+          'Spinner not used: $b was good v both batters and had ${n(left, 'over')} left. '
+          '${_and(l.map((o) => o.o.bowler).toSet())} went for ${sum(l, (o) => o.o.runs)} in ${n(l.length, 'over')} in ${_thePhase[ph]}.',
+          '${oversList(l)} · ${inn.name}', cost, [b]);
+    });
+    return good;
   }
 
   // ================================================================ plans, by phase

@@ -9,6 +9,7 @@ import 'controller.dart';
 import 'engine.dart';
 import 'captain_report.dart';
 import 'captain_report_screen.dart';
+import 'invite.dart';
 import 'match_awards.dart';
 import 'match_model.dart';
 import 'online_widgets.dart';
@@ -44,9 +45,9 @@ Future<void> confirmLeaveMatch(BuildContext context, GameController g) async {
   if (ok) _leave(g);
 }
 
-/// Goes back to the home page; after a finished match a full-screen ad may show.
+/// Goes back to the home page; after a finished online or My Club match a full-screen ad may show.
 void _leave(GameController g) {
-  if (g.match?.done ?? false) Ads.instance.matchLeft();
+  if (g.matchAds && (g.match?.done ?? false)) Ads.instance.matchLeft();
   g.backToLobby();
 }
 
@@ -87,7 +88,7 @@ class GameScreen extends StatelessWidget {
                               children: [OnlineBanner(g), _ResultPanel(g, awards)],
                             ),
                           ),
-                          const AdBanner('result'),
+                          if (g.matchAds) const AdBanner('result'),
                         ],
                       ),
               ),
@@ -589,15 +590,10 @@ class _ResultPanel extends StatelessWidget {
             : TvButton('Start another match', () => _leave(g), main: true, icon: Icons.play_arrow_rounded),
         if (g.tourCanRetry) ...[
           const SizedBox(height: 8),
-          TvButton(
-              'Retry challenge ${g.tourChallenge!.stage + 1} · ${g.tournament!.triesLeft} '
-              '${g.tournament!.triesLeft == 1 ? 'try' : 'tries'} left',
-              () {
-                Ads.instance.matchLeft();
-                g.retryTournament();
-              },
-              main: true,
-              icon: Icons.refresh_rounded),
+          RetryButton(
+              g.tournament!,
+              '${g.tournament!.triesLeft} ${g.tournament!.triesLeft == 1 ? 'try' : 'tries'} left',
+              onRetry: g.retryTournament),
         ],
       ],
     );
@@ -733,10 +729,10 @@ class ShareScoreCard extends StatelessWidget {
   /// The image's side in logical pixels; shared at 3× (1080 × 1080), the shape WhatsApp shows largest.
   static const side = 360.0;
 
-  /// The message sent with the image: both scores and the result.
+  /// The message sent with the image: both scores, the result and where to get the game.
   static String caption(MatchState m) {
     final lines = _ResultPanel.scoreLines(m).map((l) => '${l.$2} ${l.$1}').join(' v ');
-    return "$lines. ${m.resultTitle} 🏏 Captain's Call";
+    return "$lines. ${m.resultTitle} 🏏 Captain's Call\nCan you do better? $installLink";
   }
 
   @override

@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:captains_call/ads.dart';
 import 'package:captains_call/club.dart';
 import 'package:captains_call/controller.dart';
 import 'package:captains_call/engine.dart';
@@ -17,6 +20,24 @@ import 'club_world.dart';
 import 'fake_club_server.dart';
 import 'match_finders.dart';
 import 'real_fonts.dart';
+
+/// Ads that ask for one before a retry; the test ends each with [shown].
+class _RetryAds extends Ads {
+  final asked = <String>[], opened = <String>{};
+  late Completer<bool> shown;
+  @override
+  void prepareRetry(String key) {}
+  @override
+  bool retryNeedsAd(String key) => !opened.contains(key);
+  @override
+  Future<bool> watchForRetry(String key, {required bool Function() wanted}) async {
+    asked.add(key);
+    shown = Completer<bool>();
+    final ok = await shown.future;
+    if (ok) opened.add(key);
+    return ok && wanted();
+  }
+}
 
 /// The club server plus the tournament callables, with the rules of functions/src/cc/tournamentRules.ts.
 class FakeTourServer extends FakeClubServer {
@@ -484,6 +505,49 @@ void main() {
       expect(g.aiName, 'Harbour Titans');
     });
   }
+
+  testWidgets('each retry opens with an ad, a first try and an opened retry do not, and there is no banner', (tester) async {
+    final before = Ads.instance, ads = _RetryAds();
+    Ads.instance = ads;
+    addTearDown(() => Ads.instance = before);
+    final (g, server) = await signedIn();
+    await openPage(tester, g);
+    expect(find.byType(AdBanner), findsNothing);
+    await tester.tap(said('Play challenge 1'));
+    await tester.pump();
+    expect(g.phase, AppPhase.squad);
+    expect(ads.asked, isEmpty);
+    g.backToLobby();
+
+    for (var losses = 1; losses < 3; losses++) {
+      server.results.add(played(0, '150/6 v 151/9', -0.5, title: 'Royal Strikers won by 1 wicket'));
+      await openPage(tester, g);
+      expect(scrolls(tester), 0);
+      // closed early: no retry
+      await tester.tap(said('Watch ad to retry challenge 1'));
+      await tester.pump();
+      expect(said('Loading…'), findsOneWidget);
+      ads.shown.complete(false);
+      await tester.pumpAndSettle();
+      expect(g.phase, AppPhase.lobby);
+      // watched
+      await tester.tap(said('Watch ad to retry challenge 1'));
+      await tester.pump();
+      ads.shown.complete(true);
+      await tester.pumpAndSettle();
+      expect(g.phase, AppPhase.squad);
+      expect(ads.asked.length, losses * 2);
+      // left team selection before the XI was locked: the same retry needs no other ad
+      g.backToLobby();
+      await openPage(tester, g);
+      await tester.tap(said('Retry challenge 1'));
+      await tester.pump();
+      expect(g.phase, AppPhase.squad);
+      expect(ads.asked.length, losses * 2);
+      g.backToLobby();
+    }
+    expect(ads.asked.toSet().length, 2, reason: 'the second retry is another one');
+  });
 
   testWidgets('the page with the longest names, on narrow phones and with large text: nothing overflows', (tester) async {
     final (g, server) = await signedIn();

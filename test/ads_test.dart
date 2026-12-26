@@ -18,8 +18,11 @@ class _FakeAds extends Ads {
   void matchLeft() => left++;
 }
 
+final _unit = RegExp(r'^ca-app-pub-\d{16}/\d{10}$');
+
 const _banner = 'ca-app-pub-1234567890123456/1111111111';
 const _full = 'ca-app-pub-1234567890123456/2222222222';
+const _reward = 'ca-app-pub-1234567890123456/3333333333';
 
 /// The config for these console values, over the app's defaults, as a release build reads it.
 AdConfig _config(Map<String, String> console, {bool ios = false, bool testUnits = false}) => AdConfig.read(
@@ -30,18 +33,20 @@ const _on = {
   'ads_enabled': 'true',
   'ads_banner_id_android': _banner,
   'ads_interstitial_id_android': _full,
+  'ads_rewarded_id_android': _reward,
 };
 
 void main() {
   test('ads_enabled is the master switch', () {
     final on = _config(_on), off = _config({..._on, 'ads_enabled': 'false'});
-    expect([on.bannerOn('result'), on.interstitialOn], [true, true]);
-    expect([off.bannerOn('result'), off.interstitialOn], [false, false]);
+    expect([on.bannerOn('result'), on.interstitialOn, on.rewardedOn], [true, true, true]);
+    expect([off.bannerOn('result'), off.interstitialOn, off.rewardedOn], [false, false, false]);
   });
 
   test('each kind of ad and each page has its own switch', () {
     final c = _config({..._on, 'ads_interstitial_enabled': 'false', 'ads_banner_screens': ' Market , result'});
-    expect(c.interstitialOn, isFalse);
+    expect([c.interstitialOn, c.rewardedOn], [false, true]);
+    expect(_config({..._on, 'ads_rewarded_enabled': 'false'}).rewardedOn, isFalse);
     expect([for (final s in ['result', 'market', 'online', 'tournament']) c.bannerOn(s)], [true, true, false, false]);
     expect(_config({..._on, 'ads_banner_enabled': 'false'}).bannerOn('result'), isFalse);
     expect(_config({..._on, 'ads_banner_screens': ''}).bannerOn('result'), isFalse);
@@ -58,6 +63,7 @@ void main() {
     final c = _config(_on, testUnits: true);
     expect(c.bannerId, startsWith('ca-app-pub-3940256099942544/'));
     expect(c.interstitialId, startsWith('ca-app-pub-3940256099942544/'));
+    expect(c.rewardedId, startsWith('ca-app-pub-3940256099942544/'));
   });
 
   test('bad numbers and ratings fall back to safe ones', () {
@@ -86,11 +92,15 @@ void main() {
     String value(String k) => ((params[k] as Map)['defaultValue'] as Map)['value'] as String;
     expect(params.keys.toSet(), AdConfig.defaults.keys.toSet());
     for (final k in params.keys) {
+      if (k.contains('_id_') && value(k).isNotEmpty) {
+        expect(value(k), matches(_unit), reason: k); // the real ids may be filled in
+        continue;
+      }
       expect(value(k), k == 'ads_enabled' ? 'false' : AdConfig.defaults[k].toString(), reason: k);
     }
   });
 
-  testWidgets('leaving a finished match counts for ads; leaving one in play does not', (tester) async {
+  testWidgets('leaving a finished My Club match counts for ads; one in play and Quick Play do not', (tester) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(400, 5000);
     tester.view.devicePixelRatio = 1;
@@ -128,16 +138,20 @@ void main() {
     expect(g.phase, AppPhase.lobby);
     expect(ads.left, 0);
 
-    await start();
-    g.confirmOpeners(); // closes the openers popup
-    g.match!
-      ..done = true
-      ..resultTitle = 'Match tied';
-    g.dismissInningsBreak(); // redraws
-    await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.text('Start another match'));
-    await tester.pump(const Duration(seconds: 1));
-    expect(g.phase, AppPhase.lobby);
-    expect(ads.left, 1);
+    for (final club in [false, true]) {
+      await start();
+      g.clubMode = club; // as a My Club match from here on
+      g.confirmOpeners(); // closes the openers popup
+      g.match!
+        ..done = true
+        ..resultTitle = 'Match tied';
+      g.dismissInningsBreak(); // redraws
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(AdBanner), club ? findsOneWidget : findsNothing);
+      await tester.tap(find.text('Start another match'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(g.phase, AppPhase.lobby);
+      expect(ads.left, club ? 1 : 0);
+    }
   });
 }

@@ -23,14 +23,12 @@ class Panel extends StatelessWidget {
   final Widget child;
   final EdgeInsets padding;
   final Color? color, borderColor;
-  final Gradient? gradient;
   const Panel({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(12),
     this.color,
     this.borderColor,
-    this.gradient,
   });
   @override
   Widget build(BuildContext context) {
@@ -38,8 +36,7 @@ class Panel extends StatelessWidget {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: gradient == null ? (color ?? p.panel) : null,
-        gradient: gradient,
+        color: color ?? p.panel,
         border: Border.all(color: borderColor ?? p.line),
         borderRadius: BorderRadius.circular(12),
       ),
@@ -87,62 +84,6 @@ class PBtn extends StatelessWidget {
         ),
         child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
-    );
-  }
-}
-
-/// A labelled dropdown styled like the original <select>.
-class LabeledDrop<T> extends StatelessWidget {
-  final String label;
-  final T? value;
-  final Map<T, String> items;
-  final ValueChanged<T?>? onChanged;
-  final double fontSize;
-  const LabeledDrop({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.items,
-    required this.onChanged,
-    this.fontSize = 13,
-  });
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SmallLabel(label),
-        const SizedBox(height: 4),
-        Container(
-          height: 42,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-            color: p.field,
-            border: Border.all(color: p.line),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<T>(
-              isExpanded: true,
-              value: items.containsKey(value) ? value : null,
-              dropdownColor: p.panel2,
-              iconEnabledColor: p.muted,
-              style: TextStyle(color: p.text, fontSize: fontSize),
-              hint: Text('—', style: TextStyle(color: p.muted)),
-              items: [
-                for (final e in items.entries)
-                  DropdownMenuItem<T>(
-                    value: e.key,
-                    child: Text(e.value, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: onChanged,
-            ),
-          ),
-        ),
-      ],
     );
   }
 }
@@ -220,20 +161,6 @@ class BallDot extends StatelessWidget {
       ),
     ]);
   }
-}
-
-/// Role / keeper icons.
-String roleIcons(String role, bool keeper) {
-  final b = StringBuffer();
-  if (role == 'Bowler' || role == 'Bowling option') {
-    b.write('🔴');
-  } else if (role == 'All-rounder') {
-    b.write('🏏🔴');
-  } else {
-    b.write('🏏');
-  }
-  if (keeper) b.write('🧤');
-  return b.toString();
 }
 
 /// Centres content and caps its width on tablets.
@@ -527,7 +454,7 @@ class _PlayerRecord extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Semantics(header: true, child: NameLines(world, name, size: 26, ink: Colors.white)),
+                Semantics(header: true, child: NameLines(name, size: 26, ink: Colors.white)),
                 if (about.isNotEmpty) tvFit(Text(about, style: tvText(12, Colors.white, w5, 1.3))),
               ],
             ),

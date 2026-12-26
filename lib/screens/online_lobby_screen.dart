@@ -3,11 +3,12 @@ import 'dart:async';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../ads.dart';
 import '../club.dart';
 import '../controller.dart';
+import '../invite.dart';
+import '../loading_bars.dart';
 import '../player_plate.dart' show tvCard;
 import '../services/backend.dart';
 import '../settings.dart';
@@ -64,7 +65,9 @@ class OnlineRulesSheet extends StatelessWidget {
 /// the System (My Club). Once a match starts,
 /// the normal squad -> toss -> game screens take over, with the pool limited to your squad.
 class OnlineLobbyScreen extends StatefulWidget {
-  const OnlineLobbyScreen({super.key});
+  /// Only tests give one.
+  final TeamName? name;
+  const OnlineLobbyScreen({super.key, this.name});
 
   @override
   State<OnlineLobbyScreen> createState() => _OnlineLobbyScreenState();
@@ -84,7 +87,22 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
   int _run = 0; // bumps on cancel so stale async work stops
 
   // Team name: prefilled from the profile (or the Google name), saved on the server as a unique name.
-  final _name = TeamName();
+  late final _name = widget.name ?? TeamName();
+  Future<void>? _nameLoad;
+
+  /// The way to play that was tapped before the team name had come ('' = none): it goes on by itself once it has.
+  String _waitingFor = '';
+
+  Future<void> _whenReady(String way, VoidCallback go) async {
+    if (!_name.loading) return go();
+    if (_waitingFor == way) return;
+    setState(() => _waitingFor = way);
+    await _nameLoad;
+    if (!mounted || _waitingFor != way) return; // another way was tapped since
+    setState(() => _waitingFor = '');
+    // not if the name didn't come, or another page or sheet has been opened meanwhile
+    if (_name.loadError == null && !_limitReached && (ModalRoute.of(context)?.isCurrent ?? false)) go();
+  }
 
   GameController get _g => GameScope.of(context);
   bool get _signedIn => _g.clubReady;
@@ -128,8 +146,8 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
   Future<void> _loadAccount() async {
     final g = _g;
     if (g.clubOrNull == null && !g.clubBusy) g.loadClub();
-    await _name.load(g);
-    await _loadToday();
+    await (_nameLoad = _name.load(g));
+    if (mounted) await _loadToday();
   }
 
   void _stop({required bool leave}) {
@@ -410,6 +428,14 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
     final g = GameScope.of(context);
     final p = context.pal, side = PageSide.online(p);
     const most = Backend.maxOnlineMatchesPerDay;
+    Widget bar(String end) => SetupBar('Play Online',
+        end: end,
+        color: side.solid,
+        action: (
+          tip: 'How it works',
+          icon: Icons.info_outline_rounded,
+          onTap: () => showOnlineRules(context),
+        ));
     return GroundScaffold(
       bottomNavigationBar: _signedIn ? const AdBanner('online') : null,
       body: SafeArea(
@@ -425,17 +451,13 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      SetupBar('Play Online',
-                          end: _signedIn && _today != null ? '$_today of $most played today' : '',
-                          color: side.solid,
-                          action: (
-                            tip: 'How it works',
-                            icon: Icons.info_outline_rounded,
-                            onTap: () => showOnlineRules(context),
-                          )),
+                      if (_signedIn && (_name.loading || (g.clubBusy && g.clubOrNull == null)))
+                        SlowLoad(builder: (_, slow) => bar(slow ? slowLoading : ''))
+                      else
+                        bar(_signedIn && _today != null ? '$_today of $most played today' : ''),
                       if (_signedIn)
                         _ClubRow(g, _name,
-                            onName: _searching ? null : _editName, onMarket: _searching ? null : _openTransfers),
+                            onName: _searching || _name.loading ? null : _editName, onMarket: _searching ? null : _openTransfers),
                     ],
                   ),
                 ),
@@ -477,13 +499,25 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
   List<Widget> _play(GameController g, PageSide side) {
     final p = context.pal, ground = g.onlineWorld.venues[g.onlineGroundIdx];
     final problem = g.clubOrNull == null && !g.clubBusy ? g.clubError : '';
-    final blocked = _name.loading || _name.saving || _limitReached;
+    final errors = {if (_name.loadError != null) _name.loadError!, if (problem.isNotEmpty) problem};
+    final blocked = _name.saving || _limitReached;
     const gap = SizedBox(height: 10);
     return [
-      for (final e in [if (_name.loadError != null) _name.loadError!, if (problem.isNotEmpty) problem])
+      if (errors.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 8, left: 2),
-          child: Text(e, style: tvText(13, p.red, w5, 1.3)),
+          child: Row(
+            children: [
+              Expanded(child: Text(errors.join('\n'), style: tvText(13, p.red, w5, 1.3))),
+              const SizedBox(width: 8),
+              if (!_name.loading && !_searching)
+                TextButton.icon(
+                    onPressed: _loadAccount,
+                    style: TextButton.styleFrom(foregroundColor: p.text),
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: Text('Try again', style: tvText(14, p.text, w7, 1.2))),
+            ],
+          ),
         ),
       const SizedBox(height: 14),
       const SetupHead('Match'),
@@ -499,16 +533,23 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
           Icons.public,
           _limitReached
               ? 'Daily limit reached'
-              : (g.overs == 20 ? 'A random player online' : 'A random player · no prize money'),
+              : _waitingFor == 'find'
+                  ? 'Getting ready…'
+                  : (g.overs == 20 ? 'A random player online' : 'A random player · no prize money'),
           'Find opponent',
           prize: g.overs == 20 ? fmtMoney(winReward) : '',
           main: true,
-          onTap: blocked ? null : () => _find(g),
+          onTap: blocked ? null : () => _whenReady('find', () => _find(g)),
         ),
         gap,
-        _WayPlate(side, Icons.group_rounded, _limitReached ? 'Daily limit reached' : 'Make a room or join with a code',
+        _WayPlate(
+            side,
+            Icons.group_rounded,
+            _limitReached
+                ? 'Daily limit reached'
+                : (_waitingFor == 'friend' ? 'Getting ready…' : 'Make a room or join with a code'),
             'Play with a friend',
-            onTap: blocked ? null : () => _friend(g)),
+            onTap: blocked ? null : () => _whenReady('friend', () => _friend(g))),
         gap,
         _WayPlate(side, Icons.shield_rounded, g.clubBusy ? 'Loading your squad…' : 'Practice with your squad',
             'My Club v System',
@@ -522,6 +563,17 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
               style: tvText(13, p.muted, w5, 1.3),
             ),
           ),
+        const SizedBox(height: 6),
+        Center(
+          child: Builder(
+            builder: (context) => TextButton.icon(
+              onPressed: () => shareText(context, inviteText),
+              style: TextButton.styleFrom(foregroundColor: p.text, minimumSize: const Size(0, 48)),
+              icon: Icon(Icons.share_rounded, size: 18, color: p.muted),
+              label: Text('Invite friends', style: tvText(14, p.text, w7, 1.2)),
+            ),
+          ),
+        ),
       ] else if (_roomCode != null) ...[
         _RoomCard(code: _roomCode!, overs: g.overs, ground: groundName(ground)),
         const SizedBox(height: 12),
@@ -604,16 +656,19 @@ class _ClubRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal, k = largeText(context);
     final c = g.clubOrNull;
-    final none = g.clubBusy ? '…' : '–';
+    final none = g.clubBusy ? null : '–';
     final team = TeamName.tidy(name.text.text);
     final shown = name.loading ? 'Loading…' : (team.isEmpty ? 'No name yet' : team);
-    Widget figure(String label, String value) => MergeSemantics(
+    // null while the club is on its way
+    Widget figure(String label, String? value, double bar) => MergeSemantics(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                tvFit(Text(value, style: tvScore(20, p.text, 22)), Alignment.center),
+                value == null
+                    ? LoadingBar(bar, tvScore(20, p.text, 22))
+                    : tvFit(Text(value, style: tvScore(20, p.text, 22)), Alignment.center),
                 tvFit(Text(label, style: tvText(11.5, p.muted, w5, 1.2)), Alignment.center),
               ],
             ),
@@ -641,7 +696,9 @@ class _ClubRow extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (shown.length <= 16)
+                          if (name.loading)
+                            LoadingBar(120, tvTitle(20, p.text, 22))
+                          else if (shown.length <= 16)
                             tvFit(tvLabel(shown, tvTitle(20, p.text, 22)))
                           else // a long name takes two lines
                             Flexible(
@@ -659,9 +716,9 @@ class _ClubRow extends StatelessWidget {
                   ),
                 ),
               ),
-              figure('players', c == null ? none : '${c.squad.length}'),
+              figure('players', c == null ? none : '${c.squad.length}', 24),
               VerticalDivider(width: 1, thickness: 1, color: p.line, indent: 10, endIndent: 10),
-              figure('purse', c == null ? none : (g.wallet.balance < .005 ? '₹0' : fmtMoney(g.wallet.balance))),
+              figure('purse', c == null ? none : (g.wallet.balance < .005 ? '₹0' : fmtMoney(g.wallet.balance)), 52),
             ],
           ),
         ),
@@ -1106,7 +1163,6 @@ class _RoomCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final invite = "Play Captain's Call with me! Open Play Online → Play with a friend and join with the code $code";
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -1141,15 +1197,7 @@ class _RoomCard extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Builder(
-                  builder: (bc) => _IconBtn(Icons.share_rounded, 'Share', onPressed: () {
-                    final box = bc.findRenderObject() as RenderBox?;
-                    SharePlus.instance
-                        .share(ShareParams(
-                          text: invite,
-                          sharePositionOrigin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
-                        ))
-                        .catchError((_) => ShareResult.unavailable);
-                  }),
+                  builder: (bc) => _IconBtn(Icons.share_rounded, 'Share', onPressed: () => shareText(bc, roomInvite(code))),
                 ),
               ),
             ],

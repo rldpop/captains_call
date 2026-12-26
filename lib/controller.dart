@@ -50,14 +50,14 @@ String _clean(String s) {
 
 /// International T20 data eras offered for Quick Play.
 class Era {
-  final String label, sub, asset;
-  const Era(this.label, this.sub, this.asset);
+  final String label, asset;
+  const Era(this.label, this.asset);
 }
 
 const eras = [
-  Era('2005–15', 'Early T20I', 'assets/player_stats_till_2014.json'),
-  Era('2016–22', 'Middle era', 'assets/player_stats_2015_2022.json'),
-  Era('2023–26', 'Modern era', 'assets/player_stats_2023_2026.json'),
+  Era('2005–15', 'assets/player_stats_till_2014.json'),
+  Era('2016–22', 'assets/player_stats_2015_2022.json'),
+  Era('2023–26', 'assets/player_stats_2023_2026.json'),
 ];
 const defaultEra = 2;
 
@@ -210,7 +210,7 @@ class GameController extends ChangeNotifier {
 
   // ---- squad ----
   List<List<String>> selected = [[], []]; // 0 = you, 1 = the system
-  bool manualOrd = false, locked = false, showXI = true, hideTaken = false;
+  bool manualOrd = false, locked = false, hideTaken = false;
   String sqMsg = '';
   int? swapIdx;
   String query = '', roleFilter = 'all';
@@ -441,7 +441,7 @@ class GameController extends ChangeNotifier {
       return n.mark % 100 == 0 ? Cheer.hundred : Cheer.fifty;
     }
     final ranOut = e.how.startsWith('run out'), runs = s.batStats[e.batter]?.runs ?? 0;
-    if (!ranOut && bowlerWicketsInRow(e, s, over, bowler) >= 3) return Cheer.hatTrick;
+    if (!ranOut && bowlerWicketsInRow(s, over, bowler) >= 3) return Cheer.hatTrick;
     if (runs % 100 >= 90) return Cheer.ninety;
     if (runs == 0) return null;
     if (ranOut) return Cheer.runOut;
@@ -641,6 +641,7 @@ class GameController extends ChangeNotifier {
   void forgetClub() {
     _club = null;
     tournament = null;
+    tourError = '';
     _clubUid = null;
     wallet = Wallet();
     clubError = '';
@@ -818,7 +819,6 @@ class GameController extends ChangeNotifier {
     sortBy = 'price';
     countryFilter = 'all';
     hideTaken = false;
-    showXI = true;
     phase = AppPhase.squad;
     _n();
   }
@@ -926,7 +926,6 @@ class GameController extends ChangeNotifier {
     sortBy = 'price';
     countryFilter = 'all';
     hideTaken = false;
-    showXI = true;
     phase = AppPhase.squad;
     _n();
     return '';
@@ -1024,6 +1023,10 @@ class GameController extends ChangeNotifier {
     return tourMode && (match?.done ?? false) && t != null && c != null && t.isRetry && t.stage == c.stage;
   }
 
+  /// Ads may show around this match: online and My Club, never Quick Play. Daily Challenge has only the ad that opens a
+  /// retry (`RetryButton`).
+  bool get matchAds => isOnline || clubMode;
+
   /// Plays the same challenge again from the result panel: back to the squad screen for a new XI.
   void retryTournament() {
     if (!tourCanRetry) return;
@@ -1081,7 +1084,6 @@ class GameController extends ChangeNotifier {
     sortBy = 'price';
     countryFilter = 'all';
     hideTaken = false;
-    showXI = true;
     gameMsg = '';
     setGoer(null);
     selBatPlan = 'balanced';
@@ -1673,7 +1675,7 @@ class GameController extends ChangeNotifier {
       bx.how = e.how;
       if (!e.how.startsWith('run out')) bw.wickets++;
       s.fow.add('${s.runs}-${s.wickets} (${e.batter}, ${fmtOvers(s.legal)} ov)');
-      m.lastWicket = LastWicket(m.innings, e.batter, e.how, bx.runs, bx.balls, '${s.runs}/${s.wickets}');
+      m.lastWicket = LastWicket(m.innings, e.batter, e.how, bx.runs, bx.balls);
       return;
     }
     s.runs += e.runs;
@@ -1803,7 +1805,6 @@ class GameController extends ChangeNotifier {
       teams: [teams[mySide].toString(), teams[o].toString()],
       xi: [_strs(xi[mySide]), _strs(xi[o])],
       maxOvers: _i(cfg['overs']),
-      pitch: 'balanced',
       firstBat: g['firstBatSide'] == mySide ? 0 : 1,
     );
     ms.innings = _i(g['innings']);
@@ -1819,7 +1820,7 @@ class GameController extends ChangeNotifier {
     final lw = _mp(g['lastWicket']);
     if (lw.isNotEmpty) {
       ms.lastWicket = LastWicket(_i(lw['inn']), (lw['batter'] ?? '').toString(), (lw['how'] ?? '').toString(),
-          _i(lw['runs']), _i(lw['balls']), (lw['score'] ?? '').toString());
+          _i(lw['runs']), _i(lw['balls']));
     }
     return ms;
   }
@@ -2017,11 +2018,6 @@ class GameController extends ChangeNotifier {
 
   void setHide(bool v) {
     hideTaken = v;
-    _n();
-  }
-
-  void toggleXI() {
-    showXI = !showXI;
     _n();
   }
 
@@ -2338,7 +2334,6 @@ class GameController extends ChangeNotifier {
       teams: teams,
       xi: [selected[0].toList(), selected[1].toList()],
       maxOvers: overs,
-      pitch: 'balanced',
       firstBat: firstBat,
     );
     tossNote = _tossText(tossWinner, choice, aiName);
@@ -2426,42 +2421,12 @@ class GameController extends ChangeNotifier {
 
   bool get busy => overInPlay || syncMsg != null || _sending || _sentKey.isNotEmpty;
 
-  String bowlerLabel(String p) {
-    final st = match!.inn.bowlStats[p];
-    return '$p (${fmtOvers(st?.balls ?? 0)} ov)${world.bowlerBlurb(p, curPhase)}';
-  }
-
-  bool _canFinish(List<int> caps, int last, int r, Map<String, bool> memo) {
-    if (r <= 0) return true;
-    if (caps.fold<int>(0, (a, b) => a + max(0, b)) < r) return false;
-    final key = '${caps.join(',')}|$last|$r';
-    final hit = memo[key];
-    if (hit != null) return hit;
-    var ok = false;
-    for (int i = 0; i < caps.length && !ok; i++) {
-      if (i == last || caps[i] <= 0) continue;
-      caps[i]--;
-      ok = _canFinish(caps, i, r - 1, memo);
-      caps[i]++;
-    }
-    memo[key] = ok;
-    return ok;
-  }
-
   void _refreshBowler() {
     final m = match!;
     final s = m.inn;
-    final cap = (m.maxOvers / 5).ceil();
-    final pool = s.bowl.where(world.canBowl).toList();
-    int oversOf(String p) => (s.bowlStats[p]?.balls ?? 0) ~/ 6;
-    var el = pool.where((p) => oversOf(p) < cap && p != s.lastBowler).toList();
-    final r = m.maxOvers - (s.legal ~/ 6) - 1;
-    final safe = el.where((p) {
-      final caps = pool.map((q) => cap - oversOf(q) - (q == p ? 1 : 0)).toList();
-      return _canFinish(caps, pool.indexOf(p), r, {});
-    }).toList();
-    if (safe.isNotEmpty) el = safe;
-    eligible = el = world.bestBowlers(el, curPhase, atTheCrease);
+    final can = bowlersFor(s.bowl.where(world.canBowl), (p) => (s.bowlStats[p]?.balls ?? 0) ~/ 6, s.lastBowler,
+        s.legal ~/ 6, m.maxOvers);
+    final el = eligible = world.bestBowlers(can, curPhase, atTheCrease);
     // Each over starts with the bowler from that end, who bowled the one before last, for as long as he may bowl, and
     // otherwise with the best for the phase. Your own choice stays when the same over comes in again online.
     final over = '${s.num}|${s.overHistory.length}';
@@ -2577,7 +2542,7 @@ class GameController extends ChangeNotifier {
   ({double boundary, double out}) goOdds(String n) {
     final m = match!;
     return world.goForItOdds(
-        fx: m.fx, pitch: m.pitch, batterBalls: m.inn.batStats[n]?.balls ?? 0, batter: n, bowler: bowlerNow, phase: curPhase);
+        fx: m.fx, batterBalls: m.inn.batStats[n]?.balls ?? 0, batter: n, bowler: bowlerNow, phase: curPhase);
   }
 
   void setBowlPlan(String v) {
@@ -2681,7 +2646,6 @@ class GameController extends ChangeNotifier {
       phase: phaseOf(s.legal ~/ 6, m.maxOvers),
       runsBefore: s.runs,
       wkBefore: s.wickets,
-      overIdx: s.legal ~/ 6,
       goer: goer,
     );
     m.pending = ctx;
@@ -2718,8 +2682,6 @@ class GameController extends ChangeNotifier {
       final bx = s.batStats[batter]!;
       final outcome = world.chooseOutcome(
         fx: m.fx,
-        pitch: m.pitch,
-        maxOvers: m.maxOvers,
         batterBalls: bx.balls,
         batter: batter,
         bowler: ctx.bowler,
@@ -2761,7 +2723,7 @@ class GameController extends ChangeNotifier {
           bx.out = true;
           bx.how = dm.text;
           s.fow.add('${s.runs}-${s.wickets} ($batter, ${fmtOvers(s.legal)} ov)');
-          m.lastWicket = LastWicket(m.innings, batter, dm.text, bx.runs, bx.balls, '${s.runs}/${s.wickets}');
+          m.lastWicket = LastWicket(m.innings, batter, dm.text, bx.runs, bx.balls);
         } else {
           const map = {'dot': 0, 'one': 1, 'two': 2, 'three': 3, 'four': 4, 'six': 6};
           runs = map[outcome] ?? 1;
@@ -3074,7 +3036,7 @@ class GameController extends ChangeNotifier {
 /// What the innings-break card shows: the first innings' total, its top batters and bowlers, and what the
 /// chase needs. Built from [MatchState.finished] once the second innings has been set up.
 class InningsBreak {
-  final String batTeam, chaseTeam;
+  final String batTeam;
   final int runs, wickets, legal, target, maxOvers;
   final double par;
   /// True when the player's side (team 0) bats second.
@@ -3082,7 +3044,7 @@ class InningsBreak {
   final List<(String, BatStat)> topBat;
   final List<(String, BowlStat)> topBowl;
 
-  InningsBreak._(this.batTeam, this.chaseTeam, this.runs, this.wickets, this.legal, this.target, this.maxOvers,
+  InningsBreak._(this.batTeam, this.runs, this.wickets, this.legal, this.target, this.maxOvers,
       this.par, this.userChasing, this.topBat, this.topBowl);
 
   factory InningsBreak.of(MatchState m) {
@@ -3097,7 +3059,6 @@ class InningsBreak {
     ]..sort((a, b) => b.$2.wickets != a.$2.wickets ? b.$2.wickets - a.$2.wickets : a.$2.runs - b.$2.runs);
     return InningsBreak._(
       m.finishedTeams.first,
-      m.teams[m.batTeam],
       f.runs,
       f.wickets,
       f.legal,

@@ -93,7 +93,7 @@ class _TossScreenState extends State<TossScreen> with SingleTickerProviderStateM
                   height: 290,
                   child: AnimatedBuilder(
                     animation: _c,
-                    builder: (context, _) => _Coin(t: _started ? _c.value : 0, headsResult: headsWon, landed: _landed),
+                    builder: (context, _) => _Coin(t: _started ? _c.value : 0, headsResult: headsWon),
                   ),
                 ),
                 // both cards take the taller one's height ("You" adds a line to one of them)
@@ -233,8 +233,8 @@ class _FaceChip extends StatelessWidget {
 /// The flipping coin + ground shadow. [t] runs 0..1 over the flight.
 class _Coin extends StatelessWidget {
   final double t;
-  final bool headsResult, landed;
-  const _Coin({required this.t, required this.headsResult, required this.landed});
+  final bool headsResult;
+  const _Coin({required this.t, required this.headsResult});
 
   static const _size = 150.0;
 

@@ -48,7 +48,7 @@ const _xi = [
       final usual = both ? 'rotate' : (!one && ph == 'death' && wk < 7 ? 'aggressive' : 'balanced');
       final now = at - ball < overs * 6 && !(plan == 'shield' && !one) ? plan : usual;
       final r = w.chooseOutcome(
-          fx: null, pitch: '', maxOvers: 20, batterBalls: balls[s], batter: _xi[s], non: _xi[o],
+          fx: null, batterBalls: balls[s], batter: _xi[s], non: _xi[o],
           bowler: bowlers[ph]![over % bowlers[ph]!.length], batPlan: now, bowlPlan: bowlPlans[ph]!,
           phase: ph, ballNo: at % 6 + 1, freeHit: free);
       if (r == 'wide' || r == 'noBall') {

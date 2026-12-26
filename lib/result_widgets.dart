@@ -250,11 +250,12 @@ class ResultList extends StatelessWidget {
 }
 
 /// A row of a [ResultList]: an icon, a title with a few words at its [end], and the [text] under it, then a smaller
-/// [note].
+/// [note]. With [names], the players' names in the text are short and stand out.
 class ResultRow extends StatelessWidget {
   final IconData icon;
   final Color color;
   final String title, end, text, note;
+  final ShortNames? names;
   const ResultRow(
       {super.key,
       required this.icon,
@@ -262,7 +263,8 @@ class ResultRow extends StatelessWidget {
       required this.title,
       this.end = '',
       required this.text,
-      this.note = ''});
+      this.note = '',
+      this.names});
 
   @override
   Widget build(BuildContext context) {
@@ -290,7 +292,11 @@ class ResultRow extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 1),
-                Text(text, style: tvText(14.5, p.muted, w5, 1.35)),
+                Text.rich(
+                    TextSpan(
+                        children: names?.spans(text, TextStyle(color: p.text, fontWeight: FontWeight.w700)) ??
+                            [TextSpan(text: text)]),
+                    style: tvText(14.5, p.muted, w5, 1.35)),
                 if (note.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(note, style: tvText(12.5, p.muted, w5, 1.3)),

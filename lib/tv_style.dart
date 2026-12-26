@@ -96,7 +96,12 @@ Widget tvMoney(String amount, Color color, double size) {
 }
 
 /// "AB de Villiers" as ('AB', 'de Villiers'): the surname takes the small words before it.
-(String first, String last) splitName(String name) {
+(String first, String last) splitName(String name) => _split[name] ??= _splitName(name);
+
+/// Names split before: the lists and tables ask for the same few hundred each time they are drawn.
+final _split = <String, (String, String)>{};
+
+(String, String) _splitName(String name) {
   final w = name.trim().split(RegExp(r'\s+'));
   if (w.length == 1) return ('', w.first);
   var at = w.length - 1;
@@ -110,7 +115,11 @@ Widget tvMoney(String amount, Color color, double size) {
 (String first, String last) tvName(String name) => splitName(name);
 
 /// A name with one initial, as on a TV score card: "V Kohli", "S Yadav" for SA Yadav.
-String tvShortName(String name) {
+String tvShortName(String name) => _short[name] ??= _shortName(name);
+
+final _short = <String, String>{};
+
+String _shortName(String name) {
   final (first, last) = splitName(name);
   return first.isEmpty ? last : '${first.characters.first} $last';
 }

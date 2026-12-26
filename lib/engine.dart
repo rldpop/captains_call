@@ -33,6 +33,38 @@ String phaseOf(int overIdx, int maxOvers) {
   return f < .3 ? 'powerplay' : (f >= .8 ? 'death' : 'middle');
 }
 
+/// Who of [bowlers] may bowl the next over, after [done] overs of the innings: under a fifth of the overs so far, not the
+/// one who bowled the [last] over, and only those who leave a legal way to finish the innings, if there are any.
+List<String> bowlersFor(
+    Iterable<String> bowlers, int Function(String) oversOf, String? last, int done, int maxOvers) {
+  final cap = (maxOvers / 5).ceil();
+  final pool = bowlers.toList();
+  final el = pool.where((p) => oversOf(p) < cap && p != last).toList();
+  final memo = <String, bool>{}; // the same for every bowler, as its key says all that counts
+  final safe = el.where((p) {
+    final caps = pool.map((q) => cap - oversOf(q) - (q == p ? 1 : 0)).toList();
+    return _canFinish(caps, pool.indexOf(p), maxOvers - done - 1, memo);
+  }).toList();
+  return safe.isNotEmpty ? safe : el;
+}
+
+bool _canFinish(List<int> caps, int last, int r, Map<String, bool> memo) {
+  if (r <= 0) return true;
+  if (caps.fold<int>(0, (a, b) => a + max(0, b)) < r) return false;
+  final key = '${caps.join(',')}|$last|$r';
+  final hit = memo[key];
+  if (hit != null) return hit;
+  var ok = false;
+  for (int i = 0; i < caps.length && !ok; i++) {
+    if (i == last || caps[i] <= 0) continue;
+    caps[i]--;
+    ok = _canFinish(caps, i, r - 1, memo);
+    caps[i]++;
+  }
+  memo[key] = ok;
+  return ok;
+}
+
 List<T> stableSorted<T>(Iterable<T> it, int Function(T, T) cmp) {
   final l = it.toList();
   final order = List<int>.generate(l.length, (i) => i);
@@ -86,14 +118,12 @@ const Map<String, Map<String, double>> _batStr = {
 };
 const Map<String, Map<String, double>> _bowlPlan = {
   'yorker': {'four': .72, 'six': .65, 'wicket': 1.18, 'dot': 1.2, 'wide': 1.25},
-  'slower': {'wicket': 1.2, 'six': .78, 'four': .88, 'dot': 1.08},
   'attacking': {'wicket': 1.55, 'four': 1.05, 'six': 1.05, 'dot': .9},
   'contain': {'four': .7, 'six': .62, 'dot': 1.28, 'wicket': .88},
   'turn': {'four': .72, 'six': .65, 'wicket': 1.18, 'dot': 1.2, 'wide': 1.25}, // a spinner's, as the yorker
 };
 const Map<String, Map<String, double>> _bowlStr = {
   'yorker': {'powerplay': .4, 'middle': .6, 'death': 1.2},
-  'slower': {'powerplay': .5, 'middle': 1, 'death': 1.05},
   'attacking': {'powerplay': 1.1, 'middle': 1, 'death': .8},
   'contain': {'powerplay': .8, 'middle': 1.1, 'death': .8},
   'turn': {'powerplay': .6, 'middle': 1.1, 'death': .4},
@@ -121,12 +151,6 @@ const Map<String, double> _goForIt = {
 /// How strongly a batting or bowling plan works in a phase (1.0 = full effect; 1.0 for Balanced, Go
 /// for it and Shield tail, which have no phase scaling).
 double planStrength(String plan, String phase) => (_batStr[plan] ?? _bowlStr[plan])?[phase] ?? 1;
-
-const Map<String, Map<String, double>> _pitch = {
-  'batting': {'four': 1.2, 'six': 1.2, 'wicket': .85},
-  'bowling': {'dot': 1.15, 'wicket': 1.15, 'four': .85, 'six': .82},
-  'slow': {'dot': 1.2, 'two': 1.15, 'six': .8, 'wicket': 1.08},
-};
 
 class World {
   final List<Player> players;
@@ -182,7 +206,6 @@ class World {
 
   bool isKeeper(String n) => pmap[n]?.keeper ?? false;
   String countryOf(String n) => pmap[n]?.country ?? '';
-  String photoOf(String n) => pmap[n]?.photo ?? '';
 
   String roleOf(String n) => pmap[n]?.role ?? (canBowl(n) ? 'Bowling option' : 'Batter');
   double priceOf(String n) => price[n] ?? 2;
@@ -202,20 +225,6 @@ class World {
   GroundFx groundFactor(double par) {
     final g = clampD(.6, 1.5, par / leaguePar);
     return GroundFx(_pw(g, groundBoundK), _pw(g, -groundWkK));
-  }
-
-  String statLine(String n) {
-    final p = pmap[n];
-    if (p == null) return '';
-    final b = p.batting, w = p.bowling;
-    final parts = <String>[];
-    if (b.runs >= 100) {
-      parts.add('Bat ${b.runs.toInt()} runs · SR ${b.strikeRate.round()}${b.average > 0 ? ' · Avg ${b.average.round()}' : ''}');
-    }
-    if (w.wickets >= 3) {
-      parts.add('Bowl ${w.wickets.toInt()} wkts · Eco ${numStr(w.economy)} · SR ${numStr(w.strikeRate)}');
-    }
-    return parts.isEmpty ? 'Limited data' : parts.join('  |  ');
   }
 
   // ---------- baselines ----------
@@ -392,22 +401,7 @@ class World {
     return from.isEmpty || hand.isEmpty ? 0 : (hand.startsWith(from) ? 1 : -1);
   }
 
-  String bowlerBlurb(String n, String ph) {
-    final p = pmap[n];
-    if (p == null) return '';
-    final x = p.phase(ph);
-    final e = x.bowlBalls >= 12 ? x.economy : p.bowling.economy;
-    return ' · ${phaseShort[ph]} eco ${e > 0 ? numStr(e) : '—'}';
-  }
-
-  String batterBlurb(String n, String ph) {
-    if (pmap[n] == null) return '';
-    final s = batStat(n, ph);
-    return ' · ${phaseShort[ph]} SR ${s.sr.toStringAsFixed(0)} · Avg ${s.avg.toStringAsFixed(0)}';
-  }
-
-  /// The whole pool's strike rate and economy in a phase (the baselines the matchup compares against).
-  double poolSr(String ph) => _bSr[ph] ?? 140;
+  /// The whole pool's economy in a phase (the baseline the matchup compares against).
   double poolEco(String ph) => _bEco[ph] ?? 9;
 
   /// Economy used by the system to rank bowlers.
@@ -422,8 +416,6 @@ class World {
   // ---------- ball outcome ----------
   String chooseOutcome({
     required GroundFx? fx,
-    required String pitch,
-    required int maxOvers,
     required int batterBalls,
     required String batter,
     required String bowler,
@@ -435,7 +427,7 @@ class World {
     required bool freeHit,
   }) {
     final p = _weights(
-        fx: fx, pitch: pitch, batterBalls: batterBalls, batter: batter, bowler: bowler, batPlan: batPlan,
+        fx: fx, batterBalls: batterBalls, batter: batter, bowler: bowler, batPlan: batPlan,
         bowlPlan: bowlPlan, phase: phase, ballNo: ballNo, non: non, freeHit: freeHit);
     final total = p.values.fold<double>(0, (a, b) => a + b);
     var r = rnd.nextDouble() * total;
@@ -449,10 +441,10 @@ class World {
   /// The chance of a four or a six and of getting out, each ball, if [batter] goes for it against [bowler] (null when he
   /// isn't known). The bowling plan is hidden, so it is left out.
   ({double boundary, double out}) goForItOdds(
-      {required GroundFx? fx, required String pitch, required int batterBalls, required String batter,
+      {required GroundFx? fx, required int batterBalls, required String batter,
       required String? bowler, required String phase}) {
     final p = _weights(
-        fx: fx, pitch: pitch, batterBalls: batterBalls, batter: batter, bowler: bowler ?? '', batPlan: 'go',
+        fx: fx, batterBalls: batterBalls, batter: batter, bowler: bowler ?? '', batPlan: 'go',
         bowlPlan: '', phase: phase, ballNo: 1, non: null, freeHit: false);
     final total = p.values.fold<double>(0, (a, b) => a + b);
     return (boundary: (p['four']! + p['six']!) / total, out: p['wicket']! / total);
@@ -461,7 +453,6 @@ class World {
   /// How likely each outcome of a ball is, against the others.
   Map<String, double> _weights({
     required GroundFx? fx,
-    required String pitch,
     required int batterBalls,
     required String batter,
     required String bowler,
@@ -498,7 +489,6 @@ class World {
           ? {'one': 0, 'three': 0, 'two': .6, 'four': 1.2, 'six': 1.25, 'wicket': 1.15}
           : {'one': 1.7, 'two': .9, 'wicket': 1.1});
     }
-    if (_pitch.containsKey(pitch)) mult(_pitch[pitch]!);
     p['wicket'] = p['wicket']! * wicketScale;
     p['four'] = p['four']! * boundaryScale;
     p['six'] = p['six']! * boundaryScale;

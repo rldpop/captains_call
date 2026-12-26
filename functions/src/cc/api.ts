@@ -263,7 +263,7 @@ function playPendingOver(
   g: Game, pend: Record<string, any>,
 ) {
   const w = world();
-  startOver(w, g, pend.bowl.bowler, pend.bat.plan, pend.bowl.plan, pend.bat.goer ?? null);
+  startOver(g, pend.bowl.bowler, pend.bat.plan, pend.bowl.plan, pend.bat.goer ?? null);
   runOver(w, g);
   saveGame(tx, ref, m, g);
 }

@@ -116,8 +116,8 @@ abstract class ClubApi {
 
 /// Quota counts for a list of players.
 class SquadCounts {
-  final int total, batters, bowlers, keepers;
-  const SquadCounts(this.total, this.batters, this.bowlers, this.keepers);
+  final int batters, bowlers, keepers;
+  const SquadCounts(this.batters, this.bowlers, this.keepers);
 }
 
 /// Transfer rules on top of the squad's [World]: the online players at their club prices (the tournament prices).
@@ -141,14 +141,13 @@ class ClubRules {
   }
 
   SquadCounts counts(Iterable<String> squad) {
-    int b = 0, o = 0, k = 0, t = 0;
+    int b = 0, o = 0, k = 0;
     for (final n in squad) {
-      t++;
       if (isBatter(n)) b++;
       if (isBowler(n)) o++;
       if (isKeeper(n)) k++;
     }
-    return SquadCounts(t, b, o, k);
+    return SquadCounts(b, o, k);
   }
 
   double squadValue(Club c) => w.teamCost(c.squad);

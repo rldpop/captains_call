@@ -245,7 +245,7 @@ void main() {
     final s = g.match!.inn;
     g.oppBowler = 'Kuldeep Yadav';
     s.batStats[s.striker]!.out = true;
-    g.match!.lastWicket = LastWicket(1, s.striker, 'b Kuldeep Yadav', 30, 20, '104/3');
+    g.match!.lastWicket = LastWicket(1, s.striker, 'b Kuldeep Yadav', 30, 20);
     g
       ..planAfterWicket = true
       ..batterOpts = s.bat.sublist(2, 8);

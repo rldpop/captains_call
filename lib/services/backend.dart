@@ -49,7 +49,6 @@ class MySquad {
   final String captainId;
   final List<PlayerCard> xi;
   final List<PlayerCard> bench;
-  final List<String> bowlingOrder;
 
   const MySquad({
     required this.displayName,
@@ -57,7 +56,6 @@ class MySquad {
     required this.captainId,
     required this.xi,
     required this.bench,
-    required this.bowlingOrder,
   });
 }
 
@@ -209,21 +207,19 @@ class Backend {
 
   // ------------------------------------------------ server-authoritative matches (ccMatches)
 
-  // `teamName`: the name the player entered; empty -> the server uses their Google name.
-  static Future<String> ccCreate(int overs, int ground, {String teamName = ''}) async =>
-      (await call('ccCreate', {'overs': overs, 'ground': ground, 'teamName': teamName}))['matchId'] as String;
+  static Future<String> ccCreate(int overs, int ground) async =>
+      (await call('ccCreate', {'overs': overs, 'ground': ground}))['matchId'] as String;
 
   /// Random online opponent, no code. Returns {matchId, status ('waiting'|'lineup'), side ('A'|'B')}.
   /// While 'waiting', call again every ~15s with the returned matchId (keeps you in the queue).
-  static Future<({String id, String status, String side})> ccFindMatch(int overs, int ground,
-      {String? matchId, String teamName = ''}) async {
+  static Future<({String id, String status, String side})> ccFindMatch(int overs, int ground, {String? matchId}) async {
     final r = await call('ccFindMatch',
-        {'overs': overs, 'ground': ground, 'teamName': teamName, if (matchId != null) 'matchId': matchId});
+        {'overs': overs, 'ground': ground, if (matchId != null) 'matchId': matchId});
     return (id: r['matchId'] as String, status: r['status'] as String, side: r['side'] as String);
   }
 
-  static Future<void> ccJoin(String id, {String teamName = ''}) =>
-      call('ccJoin', {'matchId': id.trim().toUpperCase(), 'teamName': teamName});
+  static Future<void> ccJoin(String id) =>
+      call('ccJoin', {'matchId': id.trim().toUpperCase()});
   static Future<void> ccLineup(String id, List<String> xi) => call('ccLineup', {'matchId': id, 'xi': xi});
   static Future<void> ccToss(String id, String choice) => call('ccToss', {'matchId': id, 'choice': choice});
   static Future<void> ccOpeners(String id, String a, String b) => call('ccOpeners', {'matchId': id, 'a': a, 'b': b});
@@ -296,7 +292,6 @@ class Backend {
       captainId: (team['captain'] ?? '').toString(),
       xi: xi,
       bench: bench,
-      bowlingOrder: List<String>.from(team['bowlingOrder'] ?? const []),
     );
   }
 }

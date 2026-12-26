@@ -162,6 +162,7 @@ Use `store_listing/listing.md` for the text, plus:
 - App icon: `store_listing/app_icon_512.png`
 - Feature graphic: `store_listing/feature_graphic_1024x500.png`
 - Phone screenshots: the eight in `store_listing/screenshots/`, in order. The alt text for each is in `listing.md`.
+- Preview video: `store_listing/preview_video.mp4`, through YouTube. The steps are in `listing.md`.
 - Category: Games → Sports. Contact email: your support email. Website: `https://captains-call-83638.web.app`.
 
 ## Step 9. Upload to internal testing first
@@ -190,6 +191,9 @@ Use `store_listing/listing.md` for the text, plus:
 3. Optional: a staged rollout of 20% → 50% → 100%.
 4. Send for review. The first review usually takes from a few days to about a week. Fix any issues in the
    Publishing overview and resubmit.
+5. Once the game is public, set `RELEASED = true` in `hosting/public/play.html` and run
+   `firebase deploy --only hosting`. Every share in the app links to that page (`/play`); until then its button opens
+   the tester opt-in, which works only for people on your tester list.
 
 ## App Check (blocks calls that don't come from the app)
 
@@ -232,3 +236,4 @@ If something goes wrong, undo 6 and 7 the same way. It takes effect within minut
 - [ ] App Check set up (steps 1 to 4); enforced once players have the version with it (5 to 7)
 - [ ] Closed test with 12+ testers for 14 days; production access granted
 - [ ] Production release submitted
+- [ ] `RELEASED = true` in `hosting/public/play.html` once the game is public; hosting deployed

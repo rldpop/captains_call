@@ -102,6 +102,41 @@ void main() {
     });
   }
 
+  // Every player named, also those the call isn't about, and full names where two would read the same.
+  const named = CaptainReport([
+    Verdict(false, VerdictCat.phase,
+        'Spinner not used: Kuldeep Yadav was good v both batters and had 2 overs left. Mohammad Nawaz and Hardik Pandya '
+            'went for 41 in 3 overs in the middle overs.',
+        'Overs 9, 11, 13 · 1st innings', 14),
+    Verdict(true, VerdictCat.xi,
+        'Flying start: 58/1 in the powerplay. Travis Head and Phil Salt were the right hitters up top.',
+        'Overs 1–6 · 2nd innings', 12),
+    Verdict(true, VerdictCat.bat, 'Rotate strike in the middle overs paid off: 52/1 in 6 overs.',
+        'Overs 7–12 · 2nd innings', 8),
+  ], names: [
+    'Kuldeep Yadav', 'Mohammad Nawaz', 'Mohammad Nabi', 'Hardik Pandya', 'Harshit Pandya', 'Travis Head', 'Phil Salt', //
+  ]);
+
+  List<String> bold(WidgetTester tester) => [
+        for (final t in tester.widgetList<Text>(find.byType(Text)))
+          if (t.textSpan case final TextSpan s?)
+            for (final c in s.children ?? const <InlineSpan>[])
+              if (c is TextSpan && c.style != null) c.text!.replaceAll('\u00A0', ' '),
+      ];
+
+  for (final dark in [false, true]) {
+    testWidgets('the players stand out in every call, by their short names (${dark ? 'dark' : 'light'})', (tester) async {
+      const all = ['K Yadav', 'M Nawaz', 'Hardik Pandya', 'T Head', 'P Salt'];
+      await show(tester, const CaptainReportScreen(named), dark: dark);
+      await shot(tester, 'report_names_${dark ? 'dark' : 'light'}');
+      expect(bold(tester), unorderedEquals(all));
+      expect(
+          find.text('Flying start: 58/1 in the powerplay. T\u00A0Head and P\u00A0Salt were the right hitters up top.'), findsOneWidget);
+      await show(tester, card(named), dark: dark);
+      expect(bold(tester), unorderedEquals(all));
+    });
+  }
+
   testWidgets('larger text still fits', (tester) async {
     await show(tester, card(report), text: 1.5);
     await show(tester, const CaptainReportScreen(report), text: 1.5);

@@ -1230,7 +1230,7 @@ class _PlayerRow extends StatelessWidget {
   }
 }
 
-/// Team colours for the initials avatar shown when a player has no photo.
+/// Team colours for the initials avatar.
 const _countryColors = <String, (Color, Color)>{
   'India': (Color(0xFF1C6DD0), Color(0xFFFF9933)),
   'Australia': (Color(0xFF0B6E3D), Color(0xFFF4C542)),
@@ -1251,54 +1251,26 @@ String _initials(String name) {
   return (parts.first[0] + parts.last[0]).toUpperCase();
 }
 
-/// Round avatar: the player's photo when the data has one, else two initials on team colours.
-/// [world] is the data the player comes from (default: the current match's).
-class PlayerPhoto extends StatelessWidget {
+/// Round avatar: the player's two initials on team colours.
+class PlayerAvatar extends StatelessWidget {
   final GameController g;
   final String name;
   final double size;
-  final World? world;
-
-  /// Ring colour; null is the default white ring. A [ringWidth] of 0 draws no ring.
-  final Color? ring;
-  final double ringWidth;
-  final bool shadow;
-  const PlayerPhoto(this.g, this.name,
-      {super.key, this.size = 56, this.ring, this.ringWidth = 2, this.shadow = true, this.world});
+  const PlayerAvatar(this.g, this.name, {super.key, required this.size});
 
   @override
   Widget build(BuildContext context) {
-    final w = world ?? g.world;
-    final cols = _countryColors[w.countryOf(name)] ?? (const Color(0xFF2E5E4E), const Color(0xFF1F4D36));
-    final avatar = Container(
+    final cols = _countryColors[g.world.countryOf(name)] ?? (const Color(0xFF2E5E4E), const Color(0xFF1F4D36));
+    return Container(
+      width: size,
+      height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
+        shape: BoxShape.circle,
         gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [cols.$1, cols.$2]),
       ),
       child: Text(_initials(name),
           style: TextStyle(fontSize: size * .36, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: .5)),
-    );
-    final url = w.photoOf(name);
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: ringWidth > 0 ? Border.all(color: ring ?? Colors.white.withValues(alpha: .85), width: ringWidth) : null,
-        boxShadow: shadow ? const [BoxShadow(color: Colors.black26, blurRadius: 6, offset: Offset(0, 2))] : null,
-      ),
-      child: ClipOval(
-        child: url.isEmpty
-            ? avatar
-            : Image.network(
-                url,
-                fit: BoxFit.cover,
-                alignment: Alignment.topCenter,
-                filterQuality: FilterQuality.medium,
-                loadingBuilder: (_, child, prog) => prog == null ? child : avatar,
-                errorBuilder: (_, __, ___) => avatar,
-              ),
-      ),
     );
   }
 }
@@ -1874,7 +1846,7 @@ class _SlotRow extends StatelessWidget {
                 _SlotNumber(i + 1, p.text),
                 RoleTile(g, n, width: 40, icon: 20),
                 const SizedBox(width: 10),
-                Expanded(child: NameLines(g.world, n, size: 18)),
+                Expanded(child: NameLines(n, size: 18)),
                 if (!g.noPurse)
                   Padding(
                     padding: const EdgeInsets.only(left: 6),
@@ -2018,7 +1990,7 @@ class _SlotPicker extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      NameLines(g.world, name, size: 21, ink: Colors.white),
+                      NameLines(name, size: 21, ink: Colors.white),
                       tvFit(Text(playerRecord(g.world, name).map((r) => '${r.$1} ${r.$2}').join(' · '),
                           style: tvText(13, Colors.white, w5, 1.3))),
                     ],

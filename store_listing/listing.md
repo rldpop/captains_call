@@ -57,8 +57,25 @@ Cricket, Sports, Strategy, Simulation
 ## Graphics (in this folder)
 
 - App icon 512×512: `app_icon_512.png`
-- Feature graphic 1024×500: `feature_graphic_1024x500.png`
+- Feature graphic 1024×500: `feature_graphic_1024x500.png`, drawn by `flutter test tool/store_banner.dart`. Alt text:
+
+  Captain's Call: they need 9 off 6 balls, with three bowling plans to choose from, Attack, Yorkers and Contain.
+
 - Phone screenshots 1080×1920: the eight in `screenshots/`, described below
+- Preview video, 28 seconds, 1080×1920: `preview_video.mp4`, drawn by `flutter test tool/store_video.dart`
+
+## Preview video (through YouTube)
+
+1. Upload `preview_video.mp4` to YouTube as **Public** or **Unlisted**, not Private.
+2. Audience: not age-restricted. Monetization: off. Leave **Allow embedding** on.
+3. Paste its link in Play Console → Main store listing → Graphics → Preview video, as
+   `https://www.youtube.com/watch?v=ID` with nothing after the ID. YouTube may show an upright video as a Short: take the
+   ID from the end of its `/shorts/ID` link.
+
+Title: Captain's Call: T20 Cricket Strategy
+
+Description: You don't bat. You don't bowl. You captain. Pick the XI, choose the bowler and the plan for every over, and
+watch each ball play out from real T20 international records.
 
 ## Phone screenshots (upload in this order)
 
@@ -67,7 +84,7 @@ of these screens changes, draw them all again: `flutter test tool/store_screensh
 
 1. `1_make_the_call.png`: **Make the call.** Pick the bowler and the plan for every over
 
-   Bowling screen before over 17: the other side needs 46 off 24 balls. Choose a bowler, then Attack, Yorkers or Contain.
+   Bowling screen before over 11: a wrist spinner marked good v A Patel, who is on strike, and Big turn tagged as the best plan now.
 
 2. `2_draft_your_xi.png`: **Draft your XI.** Choose an era and pick players in turns
 

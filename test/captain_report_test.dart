@@ -75,7 +75,7 @@ void main() {
         // ignore: avoid_print
         print('    ${v.grade.label} [${v.cat.name}] ${v.text}  (${v.tag}, ${v.impact.round()})');
       }
-      expect(r.all.every((v) => v.impact >= 5), isTrue);
+      expect(r.all.every((v) => v.impact >= 5 || v.always), isTrue);
       final top = r.headline;
       expect(top.where((v) => v.good).length, lessThanOrEqualTo(2));
       expect(top.where((v) => !v.good).length, lessThanOrEqualTo(2));
@@ -165,7 +165,6 @@ void main() {
         teams: const ['You', 'System'],
         xi: [xi, others],
         maxOvers: overs,
-        pitch: 'balanced',
         firstBat: target == null ? 0 : 1);
     final me = innings(xi, bowlers, mine, target: target, sentIn: sentIn);
     final them = innings(others, bowlers, usual().take(overs).toList(), target: target == null ? me.runs + 1 : null);
@@ -255,6 +254,71 @@ void main() {
     expect(r, isNot(has('too slow for the death overs')), reason: 'one call for the same overs');
     final rash = [for (final (i, o) in usual().indexed) i == 8 ? ov(3, 2, 'aggressive') : o];
     expect(wrong(report(plain, rash, target: 110)), has('but you went Aggressive and lost 2 wickets. Singles were enough.'));
+  });
+
+  group('a spinner who is good v both batters', () {
+    final lefties = w.players.where((p) => p.role == 'Batter' && p.battingStyle.startsWith('Left')).map((p) => p.name).take(6).toList();
+    final spinners = w.players.where((p) => p.role == 'Bowler' && p.turnsFrom == 'Left').map((p) => p.name).toList();
+    final spin = w.bestBowlers(spinners, 'middle').first;
+    // the worst pacers in the middle overs, so that the spinner is always the better choice
+    final pace = w
+        .bestBowlers(w.players.where((p) => p.role == 'Bowler' && !p.spinner).map((p) => p.name), 'middle')
+        .reversed
+        .take(5)
+        .toList();
+    final mine = [spin, ...pace, ...batters.map((p) => p.name).where((n) => !lefties.contains(n)).take(5)];
+
+    /// The player bowls first. Over 8 is [over8], by [bowler], and [spinOvers] are the spinner's others; the rest is usual.
+    CaptainReport bowled(String bowler, (int, int) over8, {String how = 'b X', List<int> spinOvers = const []}) {
+      final bat = [...lefties, ...bowlers];
+      final m = MatchState(
+          groundName: 'Test ground',
+          par: 171,
+          fx: w.groundFactor(171),
+          teams: const ['You', 'System'],
+          xi: [mine, bat],
+          maxOvers: 20,
+          firstBat: 1);
+      final s = Innings(bat, mine, 1, null);
+      for (var i = 0; i < 20; i++) {
+        final (runs, wk) = i == 7 ? over8 : (phaseOf(i, 20) == 'middle' ? 7 : 8, 0);
+        s.overHistory.add(OverRecord(i + 1, runs, wk,
+            i == 7 ? bowler : (spinOvers.contains(i + 1) ? spin : pace[i % 5]), 'balanced', '', [
+          for (var b = 0; b < 6; b++)
+            BallEvent(outcome: '', desc: '', runs: b == 0 ? runs : 0, legal: true, wicket: b < wk, batter: s.used[b < wk ? b : 0],
+                freeHit: false, how: b < wk ? how : ''),
+        ]));
+        for (var b = 0; b < wk; b++) {
+          s.used.add(bat[s.used.length]);
+        }
+        s.runs += runs;
+        s.wickets += wk;
+        s.legal += 6;
+      }
+      m.finished.addAll([s, innings(mine, bowlers, usual(), target: s.runs + 1)]);
+      m.done = true;
+      return CaptainReport.of(m, w)!;
+    }
+
+    List<String> spinCalls(CaptainReport r, bool good) => [
+          for (final v in r.all)
+            if (v.good == good && (v.text.startsWith('Right spinner') || v.text.startsWith('Spinner not used'))) v.text
+        ];
+
+    test('is a good call when he gets one of them or keeps the runs down', () {
+      expect(spinCalls(bowled(spin, (12, 1)), true), ['Right spinner for the pair: $spin, good v both batters, 1 for 12 in 1 over.']);
+      expect(spinCalls(bowled(spin, (6, 0)), true), ['Right spinner for the pair: $spin, good v both batters, 6 runs and no wicket in 1 over.']);
+      expect(spinCalls(bowled(spin, (12, 0)), true), isEmpty);
+      expect(spinCalls(bowled(spin, (12, 1), how: 'run out (X)'), true), isEmpty, reason: 'a run out is not his');
+    });
+
+    test('is a wrong call when he was free and another cost more than usual', () {
+      final name = pace[2];
+      expect(spinCalls(bowled(name, (24, 0)), false), hasLength(1));
+      expect(spinCalls(bowled(name, (24, 0)), false).single, startsWith('Spinner not used: $spin was good v both batters and had 4 overs left. '));
+      expect(spinCalls(bowled(name, (7, 0)), false), isEmpty, reason: 'it cost nothing');
+      expect(spinCalls(bowled(name, (24, 0), spinOvers: [9, 11, 13, 15]), false), isEmpty, reason: 'he bowled all his overs');
+    });
   });
 
   test('words and stars for how big the calls were', () {

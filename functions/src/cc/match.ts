@@ -122,7 +122,7 @@ export function eligibleBowlers(w: World, g: Game): string[] {
 }
 
 // ---- playing balls ----
-export function startOver(w: World, g: Game, bowler: string, batPlan: string, bowlPlan: string, goer: string | null = null): void {
+export function startOver(g: Game, bowler: string, batPlan: string, bowlPlan: string, goer: string | null = null): void {
   const s = g.inn;
   g.ctx = {
     bowler, batPlan, bowlPlan, batPlans: [batPlan], bowlPlans: [bowlPlan], phase: phaseOf(Math.floor(s.legal / 6), g.maxOvers),

@@ -13,9 +13,9 @@ const _testAds = kDebugMode || bool.fromEnvironment('ADS_TEST');
 /// What Firebase Remote Config says about ads. Every `ads_` parameter can be changed in the Firebase console
 /// without an app update; see ADMOB_GUIDE.md.
 class AdConfig {
-  final bool enabled, bannerEnabled, interstitialEnabled;
+  final bool enabled, bannerEnabled, interstitialEnabled, rewardedEnabled;
 
-  /// The pages that show a banner: result, tournament, online and market.
+  /// The pages that show a banner: result, online and market.
   final Set<String> bannerScreens;
 
   /// A full-screen ad after every this many finished matches, and never sooner than [gap] after the last one.
@@ -23,7 +23,7 @@ class AdConfig {
   final Duration gap;
 
   /// AdMob ad unit ids; '' when missing or malformed, which turns that kind of ad off.
-  final String bannerId, interstitialId;
+  final String bannerId, interstitialId, rewardedId;
 
   /// The strongest content an ad may have: G, PG or T.
   final String maxRating;
@@ -32,11 +32,13 @@ class AdConfig {
     this.enabled = false,
     this.bannerEnabled = false,
     this.interstitialEnabled = false,
+    this.rewardedEnabled = false,
     this.bannerScreens = const {},
     this.interstitialEvery = 2,
     this.gap = const Duration(minutes: 3),
     this.bannerId = '',
     this.interstitialId = '',
+    this.rewardedId = '',
     this.maxRating = 'PG',
   });
 
@@ -47,15 +49,18 @@ class AdConfig {
   static const defaults = <String, Object>{
     'ads_enabled': _testAds,
     'ads_banner_enabled': true,
-    'ads_banner_screens': 'result,tournament,online,market',
+    'ads_banner_screens': 'result,online,market',
     'ads_interstitial_enabled': true,
     'ads_interstitial_every_matches': 2,
     'ads_interstitial_min_gap_seconds': 180,
+    'ads_rewarded_enabled': true,
     'ads_max_content_rating': 'PG',
     'ads_banner_id_android': '',
     'ads_banner_id_ios': '',
     'ads_interstitial_id_android': '',
     'ads_interstitial_id_ios': '',
+    'ads_rewarded_id_android': '',
+    'ads_rewarded_id_ios': '',
   };
 
   static final _unitId = RegExp(r'^ca-app-pub-\d{16}/\d{10}$');
@@ -67,6 +72,8 @@ class AdConfig {
     'ads_banner_id_ios': 'ca-app-pub-3940256099942544/2934735716',
     'ads_interstitial_id_android': 'ca-app-pub-3940256099942544/1033173712',
     'ads_interstitial_id_ios': 'ca-app-pub-3940256099942544/4411468910',
+    'ads_rewarded_id_android': 'ca-app-pub-3940256099942544/5224354917',
+    'ads_rewarded_id_ios': 'ca-app-pub-3940256099942544/1712485313',
   };
 
   /// Reads the parameters as text, as Remote Config stores them. A bad value falls back to something safe.
@@ -88,6 +95,7 @@ class AdConfig {
       enabled: flag('ads_enabled'),
       bannerEnabled: flag('ads_banner_enabled'),
       interstitialEnabled: flag('ads_interstitial_enabled'),
+      rewardedEnabled: flag('ads_rewarded_enabled'),
       bannerScreens: {
         for (final s in get('ads_banner_screens').split(','))
           if (s.trim().isNotEmpty) s.trim().toLowerCase(),
@@ -96,6 +104,7 @@ class AdConfig {
       gap: Duration(seconds: number('ads_interstitial_min_gap_seconds', 60)),
       bannerId: unit('banner'),
       interstitialId: unit('interstitial'),
+      rewardedId: unit('rewarded'),
       maxRating: const {'G', 'PG', 'T'}.contains(rating) ? rating : 'PG',
     );
   }
@@ -104,19 +113,23 @@ class AdConfig {
 
   bool get interstitialOn => enabled && interstitialEnabled && interstitialId.isNotEmpty;
 
+  bool get rewardedOn => enabled && rewardedEnabled && rewardedId.isNotEmpty;
+
   /// Whether a full-screen ad may show now, [matches] finished matches after the last one.
   bool interstitialDue(int matches, DateTime? lastShown, DateTime now) =>
       interstitialOn && matches >= interstitialEvery && (lastShown == null || now.difference(lastShown) >= gap);
 }
 
 /// AdMob ads, switched on and tuned from Firebase Remote Config. Ads show only away from play: a banner on
-/// the result and menu pages, and a full-screen ad on leaving a finished match. Nothing shows until
+/// the result and menu pages, a full-screen ad on leaving a finished match, and a rewarded ad that opens each
+/// Daily Challenge retry. Quick Play has none, and Daily Challenge only the rewarded one. Nothing shows until
 /// [start] has the config and, where the law asks for it, the player's consent.
 class Ads extends ChangeNotifier {
   /// Replaced in tests.
   static Ads instance = Ads();
 
   static const _kMatches = 'cc-ads-matches';
+  static const _kRetry = 'cc-ads-retry';
 
   /// AdMob drops a loaded full-screen ad after an hour.
   static const _adLife = Duration(minutes: 55);
@@ -133,6 +146,11 @@ class Ads extends ChangeNotifier {
   int _matches = 0; // finished matches since the last full-screen ad
   DateTime? _lastShown;
 
+  RewardedAd? _reward;
+  Completer<void>? _rewardLoad; // completes when the ad has loaded or failed to
+  Timer? _rewardTimer; // drops an old one
+  String _openRetry = ''; // the retry an ad was watched for
+
   AdConfig get config => _config;
 
   bool bannerOn(String screen) => _ready && _config.bannerOn(screen);
@@ -147,7 +165,9 @@ class Ads extends ChangeNotifier {
     final ios = defaultTargetPlatform == TargetPlatform.iOS;
     if (!ios && defaultTargetPlatform != TargetPlatform.android) return;
     try {
-      _matches = (await SharedPreferences.getInstance()).getInt(_kMatches) ?? 0;
+      final prefs = await SharedPreferences.getInstance();
+      _matches = prefs.getInt(_kMatches) ?? 0;
+      _openRetry = prefs.getString(_kRetry) ?? '';
       final rc = FirebaseRemoteConfig.instance;
       await rc.setConfigSettings(RemoteConfigSettings(
         fetchTimeout: const Duration(seconds: 20),
@@ -177,6 +197,7 @@ class Ads extends ChangeNotifier {
   Future<void> _apply(AdConfig c) async {
     _config = c;
     if (!c.interstitialOn || (_ad != null && _ad!.adUnitId != c.interstitialId)) _dropAd();
+    if (!c.rewardedOn || (_reward != null && _reward!.adUnitId != c.rewardedId)) _dropReward();
     if (c.enabled && !_ready) {
       await _startSdk();
     } else if (_ready) {
@@ -241,6 +262,7 @@ class Ads extends ChangeNotifier {
       });
       _ready = _ready && await ConsentInformation.instance.canRequestAds();
       _dropAd(); // loaded under the old choice
+      _dropReward();
       await _apply(_config);
     } catch (e) {
       debugPrint('Ads: privacy options: $e');
@@ -249,7 +271,7 @@ class Ads extends ChangeNotifier {
 
   // ===================== the full-screen ad =====================
 
-  /// The player is leaving a finished match: shows a full-screen ad if one is due and loaded. Never waits for
+  /// The player is leaving a finished match of a mode with ads (`matchAds` in controller.dart): shows a full-screen ad if one is due and loaded. Never waits for
   /// one to load, so the player never waits either.
   void matchLeft() {
     _matches++;
@@ -334,6 +356,111 @@ class Ads extends ChangeNotifier {
     _timer?.cancel();
     _ad?.dispose();
     _ad = null;
+  }
+
+  // ===================== the ad for a Daily Challenge retry =====================
+
+  /// How long a tap on Retry waits for an ad that is still loading.
+  static const _rewardWait = Duration(seconds: 8);
+
+  /// The retry [key] (`Tournament.retryKey`) opens with an ad. False once it has been watched, and while ads are off.
+  bool retryNeedsAd(String key) => _ready && _config.rewardedOn && key != _openRetry;
+
+  /// A retry is on the screen: loads its ad, so that a tap needn't wait.
+  void prepareRetry(String key) {
+    if (retryNeedsAd(key)) {
+      _loadReward();
+    } else if (_config.enabled && !_ready) {
+      // offline at launch, so the consent check could not finish: try again
+      _apply(_config).catchError((Object e) => debugPrint('Ads: not started: $e'));
+    }
+  }
+
+  /// Shows the ad that opens the retry [key]. True when the retry may start: the ad was watched to its reward, or
+  /// there is none to show, as a player must not lose a try because no ad came. False when it was closed early, or
+  /// when [wanted] says that the player has left the page while it loaded.
+  Future<bool> watchForRetry(String key, {required bool Function() wanted}) async {
+    if (!retryNeedsAd(key)) return true;
+    if (_reward == null) {
+      _loadReward();
+      await _rewardLoad?.future.timeout(_rewardWait, onTimeout: () {});
+    }
+    if (!wanted()) return false; // the ad is kept for the next tap
+    final ad = _reward;
+    if (ad == null) return true;
+    _rewardTimer?.cancel();
+    _reward = null;
+    final done = Completer<bool>();
+    var earned = false;
+    void finish(bool ok) {
+      if (done.isCompleted) return;
+      ad.dispose();
+      done.complete(ok);
+    }
+
+    ad.fullScreenContentCallback = FullScreenContentCallback(
+      onAdDismissedFullScreenContent: (_) => finish(earned),
+      onAdFailedToShowFullScreenContent: (_, e) {
+        debugPrint('Ads: could not show: ${e.message}');
+        finish(true);
+      },
+    );
+    ad.show(onUserEarnedReward: (_, __) {
+      earned = true;
+      _openRetry = key; // kept, so leaving team selection doesn't cost another ad
+      _saveRetry();
+    }).catchError((Object e) {
+      debugPrint('Ads: could not show: $e');
+      finish(true);
+    });
+    final ok = await done.future;
+    if (earned) {
+      notifyListeners();
+    } else {
+      prepareRetry(key);
+    }
+    return ok;
+  }
+
+  Future<void> _saveRetry() async {
+    try {
+      await (await SharedPreferences.getInstance()).setString(_kRetry, _openRetry);
+    } catch (_) {}
+  }
+
+  void _loadReward() {
+    if (_reward != null || _rewardLoad != null) return;
+    final unit = _config.rewardedId, load = _rewardLoad = Completer<void>();
+    void loaded() {
+      _rewardLoad = null;
+      load.complete();
+    }
+
+    RewardedAd.load(
+      adUnitId: unit,
+      request: const AdRequest(),
+      rewardedAdLoadCallback: RewardedAdLoadCallback(
+        onAdLoaded: (ad) {
+          if (_ready && _config.rewardedOn && _config.rewardedId == unit) {
+            _reward = ad;
+            _rewardTimer = Timer(_adLife, _dropReward);
+          } else {
+            ad.dispose(); // the config changed while it loaded
+          }
+          loaded();
+        },
+        onAdFailedToLoad: (e) {
+          debugPrint('Ads: rewarded ad did not load: ${e.message}');
+          loaded();
+        },
+      ),
+    );
+  }
+
+  void _dropReward() {
+    _rewardTimer?.cancel();
+    _reward?.dispose();
+    _reward = null;
   }
 }
 

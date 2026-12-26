@@ -400,6 +400,10 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   The 60 seconds for the XI run on and show in it. After *Pick your XI* a strip in the header keeps the ground in view, and a tap
   reopens the sheet. The percentages are the engine's `groundFactor`; never say more of a pitch (turn, grass), as spin and pace
   play the same on every ground.
+- **Inviting friends** (built 2026-12-25; `lib/invite.dart`): *Invite friends* in the ☰ menu and under the ways to play in Play
+  Online opens the phone's share sheet with a message and `installLink`. The room code's Share and the result card's message
+  carry the same link. It opens `hosting/public/play.html` (`/play`), whose button goes to the tester opt-in until
+  `RELEASED` there is true, then to the store page. No reward for inviting, as spare accounts could farm it.
 - **Team name:** each player saves a team name that no one else can use. Opponents see it.
 - **The server runs the match.** Phones never write match data. Each over, the bowling side sends its bowler
   and plan first. The batting side, which now sees the bowler, sends its plan last, and the server plays the
@@ -482,6 +486,13 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
   players and purse, then a *Transfer Market* row), the overs (the picked one outlined) and stadium on one line, whose
   stadium opens the same table, and a plain plate for each way to play, its icon without a tile: *Find opponent*, outlined
   in teal with what a win pays, *Play with a friend* and *My Club v System*.
+- **Loading** (B, picked and built 2026-12-25 over last-known values kept on the phone and a spinning ball; `lib/loading_bars.dart`):
+  on the home page, Play Online and Daily Challenge, soft grey bars (`LoadingBar`) stand where the server's words and figures
+  will be, at their size, so nothing moves when they arrive. They breathe slowly, or stay still with animations reduced. After 5
+  seconds *Slow connection, still trying…* shows (`SlowLoad`), in the card's line or the page's bar. A home card that failed
+  says *Couldn’t load · tap to retry*, and that tap asks again instead of opening the page; Play Online has *Try again* beside the
+  error. A tap on *Find opponent* or *Play with a friend* before the team name has come is remembered (*Getting ready…*) and
+  goes on by itself (`_whenReady`).
 - The home page has no tagline under the title (taken out 2026-12-21). The lawn below its cards is empty unless
   Settings → *Home animations* is on (`homeAnimations` in `lib/settings.dart`, off by default since 2026-12-21). Off, a
   double tap on the grass brings out the batter for that visit, an easter egg (`_egg` in `lib/lobby_screen.dart`). On,
@@ -622,7 +633,7 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
 - A four, a six, a wicket and a no-ball have no banner: the over strip in the panel shows them. Only news that the online
   clock ran out gets one (`ClockNews`), over the foot of the cards. A wicket has no full-screen effect either (the flying
   stumps and the shake went 2026-12-18); the next ball or the popup waits 1.5 seconds (`wicketMs`). The phone vibrates lightly. Every effect ends before the next ball (`_flashFor` and `pauseAfter` in
-  `lib/controller.dart`). The old full-screen six effect is still in `lib/effects.dart` but is not played.
+  `lib/controller.dart`).
 - Milestones have no popup (picked 2026-12-18): they show in the panel, under the ball. Under the *FOUR* bar, at the same
   moment, comes *FIFTY UP*, *CENTURY* or *150 UP* (or the commentary's livelier words, or his own line) in lime, then the batter with his score and his fours and sixes, or *50 PARTNERSHIP* (100, 150
   and so on) with what each batter made of it, *V Kohli 29 (17)*, over the stand's runs, balls and extras. The over waits
@@ -744,10 +755,17 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
 - The result card has a bar, green for *Match won* and grey for *Match lost* or *Match tied* (red is for wickets), both
   totals, and the result once, in lime for a win. The panel names a player of the match and up to 3 key moments (the biggest
   over, the turning wicket, then the winning hit or the best spell), throws confetti when the player wins, and shares a score
-  card image. Player of the match uses impact points against the match run rate R: runs + (runs − balls × R/6) +
-  5 for a 50 (10 for a 100), plus 25 a wicket of a batter, all-rounder or keeper and 10 of a bowler (`isTail`), plus
-  10 × (R − economy) after 2 overs or more (balls × R/6 − runs conceded after fewer; changed 2026-12-21). It goes to the winners' best unless a loser has 1.5 times the points. Code:
-  `lib/match_awards.dart`.
+  card image. Player of the match uses impact points against the match run rate R: runs + (runs − balls × R/6), times
+  1.5 past 20 balls and 2 past 30, + 5 for a 50 (10 for a 100), + 10 for a batter not out in a chase won, with 30 or more and
+  scoring faster than R (his line then says *Unbeaten in the chase with 85 runs…*); plus 25 a wicket of a batter, all-rounder or keeper and 10 of a bowler (`isTail`), 5 more for each
+  who came in at 1, 2 or 3 (`used`), plus (R − economy) × 5 from 2 overs, 7.5 from 3 and 10 from 4, and nothing under 2 overs, so none
+  in a 5-over match (weights changed 2026-12-26; they count against a slow batter or a dear bowler too). It goes to the
+  winners' best unless a loser has 1.5 times the points. His figures have the half worth more points first, and leave out
+  the bat or the ball if it was worth under 5 points (or under 5 runs). Code: `lib/match_awards.dart`.
+- The turning wicket (changed 2026-12-26) is the one that ended the losing side's biggest stand (20 or more), only if the
+  batter out isn't a bowler, made more than 25 and scored faster than the match run rate. Otherwise it is the wicket of
+  their batter with the most impact points. A wicket on the last ball of the 20 (or 5) overs never counts
+  (`_turningWicket`).
 - After an online match that paid, a *Club purse* card under the result shows the amount dropping into the purse while the
   balance counts up (`PurseCredit` in `lib/result_widgets.dart`). The app adds it to its own copy of the balance at once
   and fetches the club again, so the home page is right straight away.
@@ -770,9 +788,18 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
     A chase that got there has no weak finish. The PP and FIN chips in team selection use another rule (`phaseTags`).
   - *Smart bowling change* is only for a bowler brought on as a change; one whose first over in that phase was over 1
     or 2 gets *Right pick to open the bowling*. The full report lists only the groups with a call in them.
+  - **Spin match-ups** (built 2026-12-26; `_matchUps`), by the two batters in at the start of each over. *Right spinner for
+    the pair*: a spinner good v both got one of the two, or went for less than the usual runs, over all such overs of
+    his. It shows however few runs it was worth (`Verdict.always`), and those overs count for no *Wrong time for* or
+    part-timer call. *Spinner not used*: he could have bowled, the bowler list would have put him above the one who did, he
+    ended with overs left, and those overs cost 5 runs or more over the usual in that phase, also with their wickets
+    counted. Who may bowl an over is `bowlersFor` in `lib/engine.dart`, for the match and the report.
   - A bowler who bowled at least half his overs in his best phase isn't blamed for the rest going elsewhere (the
     quota and the no-two-in-a-row rule force that). Each player appears in at most one right call and one wrong
-    call, the biggest. It is worked out on the phone and stored nowhere. Code: `lib/captain_report.dart`,
+    call, the biggest.
+  - Players' names stand out in the calls (A, picked and built 2026-12-26 over the name as a heading and a tint): the short
+    name in bold and the colour of the text, in the grey sentence, for everyone in the match (`ShortNames.spans`).
+  - It is worked out on the phone and stored nowhere. Code: `lib/captain_report.dart`,
     `lib/captain_report_screen.dart`.
 - The player record popup (`showPlayerInfo` in `lib/widgets.dart`, opened from an avatar or name in team
   selection, matches, the market and the tournament) has the player's name plate on top: the role's icon and flag, the
@@ -792,10 +819,16 @@ are exchanges and online matches: six online wins (₹6 Cr) buy the cheapest pla
 - AdMob ads, all in `lib/ads.dart` and controlled from Firebase Remote Config (`ads_*` parameters, with the app's
   defaults in `AdConfig.defaults`). A release build shows none until `ads_enabled` is true and the real ad unit
   ids are set there. Debug builds always use Google's test units. Console changes reach open apps at once.
-- **Banner** (320 × 50, `AdBanner`): at the bottom of the result page, Daily Challenge, Play Online and the
-  Transfer Market (the last three only when signed in). Never on the home page, where players tap the grass, nor
+- **By mode** (asked for 2026-12-25): Quick Play has no ads at all, and Daily Challenge only the rewarded ad for a retry.
+  The result page and the full-screen ad below are for online and My Club matches (`matchAds` in `lib/controller.dart`).
+- **Banner** (320 × 50, `AdBanner`): at the bottom of that result page, Play Online and the
+  Transfer Market (the last two only when signed in). Never on the home page, where players tap the grass, nor
   during team selection, the toss or a match.
-- **Full-screen ad:** only on leaving a finished match (`Ads.matchLeft`), after every 2 matches and at least 3
+- **Rewarded ad:** one opens each Daily Challenge retry, on the page and the result panel (`RetryButton` in
+  `lib/screens/tournament_screen.dart`): *Watch ad to retry challenge 2*. Closed early, there is no retry. Once watched,
+  that retry stays open (`Tournament.retryKey`), also after leaving team selection. With ads off, or if none loads
+  within 8 seconds, the retry is free, so nobody is locked out. The server doesn't check it.
+- **Full-screen ad:** only on leaving a finished match of those modes (`Ads.matchLeft`), after every 2 matches and at least 3
   minutes apart. It never waits for an ad to load. No ad shows while an online clock is running.
 - **Consent:** Google's form shows where the law asks for it, and Settings then has *Ad privacy choices*.
 - The AdMob app ID is `admobAppId` in `android/gradle.properties` (Google's test ID until replaced). It can't come

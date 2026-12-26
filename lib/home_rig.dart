@@ -15,8 +15,8 @@ class V3 {
   const V3(this.x, this.y, this.z);
   V3 operator +(V3 o) => V3(x + o.x, y + o.y, z + o.z);
   V3 operator -(V3 o) => V3(x - o.x, y - o.y, z - o.z);
-  V3 operator *(double k) => V3(x * k, y * k, z * k);
   V3 operator -() => V3(-x, -y, -z);
+  V3 operator *(double k) => V3(x * k, y * k, z * k);
   double dot(V3 o) => x * o.x + y * o.y + z * o.z;
   V3 cross(V3 o) => V3(y * o.z - z * o.y, z * o.x - x * o.z, x * o.y - y * o.x);
   double get len => math.sqrt(dot(this));
@@ -274,9 +274,9 @@ void paintPlate(Canvas c, SceneLook l, Size area, double x, double y, String? ti
 }
 
 /// The line that says how to play, across the middle of the scene.
-void paintHint(Canvas c, SceneLook l, double width, double y, String s, [double alpha = 1]) {
-  if (alpha <= 0 || s.isEmpty) return;
-  paintText(c, s, width / 2, y, 13, l.hint.withValues(alpha: l.hint.a * alpha.clamp(0, 1)),
+void paintHint(Canvas c, SceneLook l, double width, double y, String s) {
+  if (s.isEmpty) return;
+  paintText(c, s, width / 2, y, 13, l.hint,
       font: textFont, weight: FontWeight.w500, middle: true);
 }
 
@@ -349,7 +349,7 @@ typedef Foot = (double, double, double, double);
 
 /// How a man stands. Hands are given from his neck: x to his right, y up, z in front of him.
 class ManPose {
-  final double yaw, hip, sh, crouch, hop, rise, lean, side, hs, pitch;
+  final double yaw, hip, sh, crouch, hop, lean, side, hs, pitch;
   final double? head;
   final Foot lf, rf;
   final V3 lh, rh;
@@ -360,7 +360,6 @@ class ManPose {
     this.sh = 0,
     this.crouch = 0,
     this.hop = 0,
-    this.rise = 0,
     this.lean = 0,
     this.side = 0,
     this.hs = 1,
@@ -379,7 +378,6 @@ class ManPose {
     double? sh,
     double? crouch,
     double? hop,
-    double? rise,
     double? lean,
     double? hs,
     double? pitch,
@@ -397,7 +395,6 @@ class ManPose {
         sh: sh ?? this.sh,
         crouch: crouch ?? this.crouch,
         hop: hop ?? this.hop,
-        rise: rise ?? this.rise,
         lean: lean ?? this.lean,
         side: side,
         hs: hs ?? this.hs,
@@ -416,9 +413,6 @@ class ManPose {
 
   /// Hands on his head.
   ManPose ohNo() => copyWith(lh: const V3(-.07, .36, -.05), rh: const V3(.07, .36, -.05), lp: const V3(-1, .3, .2), rp: const V3(1, .3, .2));
-
-  /// Hands on his hips.
-  ManPose hips() => copyWith(lh: const V3(-.185, -.43, -.05), rh: const V3(.185, -.43, -.05), lp: const V3(-1, -.05, -.3), rp: const V3(1, -.05, -.3));
 }
 
 class Leg {
@@ -436,17 +430,17 @@ class Arm {
 
 /// A man's joints.
 class Man {
-  final V3 pel, sp, nk, wa, hm, fh, rh, fs, rs, hd, hf, hr, hu;
+  final V3 pel, sp, nk, wa, hm, rh, fs, rs, hd, hf, hr, hu;
   final double hs;
   final List<Leg> legs;
   final List<Arm> arms;
-  Man._(this.pel, this.sp, this.nk, this.wa, this.hm, this.fh, this.rh, this.fs, this.rs, this.hd, this.hf, this.hr, this.hu,
+  Man._(this.pel, this.sp, this.nk, this.wa, this.hm, this.rh, this.fs, this.rs, this.hd, this.hf, this.hr, this.hu,
       this.hs, this.legs, this.arms);
 
   factory Man(ManPose o) {
     final hy = o.yaw + o.hip, sy = o.yaw + o.sh, cr = o.crouch, hop = o.hop;
     final fh = fw(hy), rh = rt(hy), fs = fw(sy), rs = rt(sy);
-    final pel = up3 * (.972 - .27 * cr + hop + o.rise) + fh * (-.12 * cr);
+    final pel = up3 * (.972 - .27 * cr + hop) + fh * (-.12 * cr);
     final sp = (up3 + fh * (o.lean + cr * .8) + rh * o.side).n;
     V3 at(double k) => pel + sp * k;
     final nk = at(.54);
@@ -466,7 +460,7 @@ class Man {
     final yaw = o.head ?? o.yaw, pt = o.pitch;
     final hd = nk + sp * .1 + V3(0, .125 * o.hs, 0);
     final hf = V3(sn(yaw) * cs(pt), sn(pt), cs(yaw) * cs(pt)), hr = rt(yaw);
-    return Man._(pel, sp, nk, at(.13), at(-.05), fh, rh, fs, rs, hd, hf, hr, hf.cross(hr).n, o.hs, legs, arms);
+    return Man._(pel, sp, nk, at(.13), at(-.05), rh, fs, rs, hd, hf, hr, hf.cross(hr).n, o.hs, legs, arms);
   }
 }
 
@@ -493,7 +487,7 @@ void manShadow(Rig r, Man j, double lx, double lz, Color color) {
 /// Draws a man in his kit. [full] is for the one close up: the stripe down his trousers, the name and number on
 /// his back, his collar, ears and the seams of his cap.
 void drawMan(Rig r, Man j, ManKit kit,
-    {bool full = false, String name = '', String number = '', Tone? skin, Tone? gloves, bool bare = false}) {
+    {bool full = false, String name = '', String number = '', Tone? skin, Tone? gloves}) {
   final sk = skin ?? skins[0], hd = j.hd, hf = j.hf, hr = j.hr, hu = j.hu, hs = j.hs;
   void b(List<(V3, double)> cc, Tone tone, [double dz = 0]) => r.blob(cc, tone, dz: dz);
   for (final l in j.legs) {
@@ -569,7 +563,6 @@ void drawMan(Rig r, Man j, ManKit kit,
       r.blob([(on(0, -.02, s * .113), .026)], (sk.$1, sk.$1), at: top - .006 + s * hr.dot(eye3) * -.01);
     }
   }
-  if (bare) return;
   r.blob([
     (on(0, .058, 0), .109 * hs),
     for (var a = 0.0; a < 360; a += 30) (on(sn(a) * .12, .022, cs(a) * .12), .004),

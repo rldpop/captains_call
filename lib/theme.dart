@@ -5,18 +5,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 @immutable
 class Pal extends ThemeExtension<Pal> {
   final Color bg, panel, panel2, line, text, muted, green, lime, orange, red, blue;
-  final Color field, row, onGreen;
+  final Color field, onGreen;
   final Color fourBg, fourFg, fourLine, sixBg, sixFg, sixLine, wktBg, wktFg, wktLine, ballBg, ballLine;
-  /// The free hit: its flash, ball ring and pill ([fhLine]), and the solid FH badge ([fhBadge]).
-  final Color fhBg, fhFg, fhLine, fhBadge;
+  /// The free hit: its ball ring and pill ([fhLine]), and the solid FH badge ([fhBadge]).
+  final Color fhLine, fhBadge;
   /// Text on [lime].
   final Color onLime;
   /// The match screen's colours for the side you're on, green for batting and teal for bowling, so that red is left for
   /// a wicket: a solid one under white text (banner, score, over), a tint under normal text (blocks, the bowler's row),
   /// the icon's tile of the plan you picked, and the line round that plan. [bowlMark] counts the bowler's overs.
   final Color batSolid, batFill, batTile, batEdge, bowlSolid, bowlFill, bowlTile, bowlEdge, bowlMark;
-  /// The box that says who is out, in the popups after a wicket.
-  final Color wktFill;
 
   /// The Daily Challenge's old gold, softer than a six's: the solid one with its dark ink, a tint under normal text, and
   /// the one for icons and the line round its button.
@@ -41,7 +39,6 @@ class Pal extends ThemeExtension<Pal> {
     required this.red,
     required this.blue,
     required this.field,
-    required this.row,
     required this.onGreen,
     required this.fourBg,
     required this.fourFg,
@@ -54,8 +51,6 @@ class Pal extends ThemeExtension<Pal> {
     required this.wktLine,
     required this.ballBg,
     required this.ballLine,
-    required this.fhBg,
-    required this.fhFg,
     required this.fhLine,
     required this.fhBadge,
     required this.onLime,
@@ -68,7 +63,6 @@ class Pal extends ThemeExtension<Pal> {
     required this.bowlTile,
     required this.bowlEdge,
     required this.bowlMark,
-    required this.wktFill,
     required this.goldSolid,
     required this.goldInk,
     required this.goldFill,
@@ -94,7 +88,6 @@ class Pal extends ThemeExtension<Pal> {
     red: Color(0xFFFE8F93),
     blue: Color(0xFF79B8FF),
     field: Color(0xFF112F1E),
-    row: Color(0x3D061E12),
     onGreen: Color(0xFF06170E),
     fourBg: Color(0xFF2E72D9),
     fourFg: Color(0xFFFFFFFF),
@@ -107,8 +100,6 @@ class Pal extends ThemeExtension<Pal> {
     wktLine: Color(0xFFD63A4A),
     ballBg: Color(0xFF1F3E2C),
     ballLine: Color(0xFF466A53),
-    fhBg: Color(0xFF2C1240),
-    fhFg: Color(0xFFF0D6FF),
     fhLine: Color(0xFFD28CFF),
     fhBadge: Color(0xFF7A1FA2),
     onLime: Color(0xFF171D06),
@@ -121,7 +112,6 @@ class Pal extends ThemeExtension<Pal> {
     bowlTile: Color(0xFF0F7280),
     bowlEdge: Color(0xFF55BFCD),
     bowlMark: Color(0xFF79D6E2),
-    wktFill: Color(0xFF561C27),
     goldSolid: Color(0xFFCFA857),
     goldInk: Color(0xFF1F1606),
     goldFill: Color(0xFF493B1C),
@@ -147,7 +137,6 @@ class Pal extends ThemeExtension<Pal> {
     red: Color(0xFFBC2539),
     blue: Color(0xFF1B5DC0),
     field: Color(0xFFF2F9F0),
-    row: Color(0xFFEFF7EC),
     onGreen: Color(0xFFFFFFFF),
     fourBg: Color(0xFF2A66C8),
     fourFg: Color(0xFFFFFFFF),
@@ -160,8 +149,6 @@ class Pal extends ThemeExtension<Pal> {
     wktLine: Color(0xFFCB2C40),
     ballBg: Color(0xFFF1F8EE),
     ballLine: Color(0xFFAEC5AB),
-    fhBg: Color(0xFFF6EAFD),
-    fhFg: Color(0xFF5E1785),
     fhLine: Color(0xFFA855D6),
     fhBadge: Color(0xFF7A1FA2),
     onLime: Color(0xFFFFFFFF),
@@ -174,7 +161,6 @@ class Pal extends ThemeExtension<Pal> {
     bowlTile: Color(0xFF09545F),
     bowlEdge: Color(0xFF0B6674),
     bowlMark: Color(0xFF0B6674),
-    wktFill: Color(0xFFFBDEE0),
     goldSolid: Color(0xFFD2AA55),
     goldInk: Color(0xFF1F1606),
     goldFill: Color(0xFFF5E8C8),
@@ -262,16 +248,12 @@ class Ground extends StatelessWidget {
 /// A [Scaffold] on the [Ground].
 class GroundScaffold extends StatelessWidget {
   final PreferredSizeWidget? appBar;
-  final Widget? body, floatingActionButton, bottomNavigationBar, drawer;
-  final bool? resizeToAvoidBottomInset;
+  final Widget? body, bottomNavigationBar;
   const GroundScaffold({
     super.key,
     this.appBar,
     this.body,
-    this.floatingActionButton,
     this.bottomNavigationBar,
-    this.drawer,
-    this.resizeToAvoidBottomInset,
   });
   @override
   Widget build(BuildContext context) {
@@ -288,10 +270,7 @@ class GroundScaffold extends StatelessWidget {
           backgroundColor: Colors.transparent,
           appBar: appBar,
           body: body,
-          floatingActionButton: floatingActionButton,
           bottomNavigationBar: bottomNavigationBar,
-          drawer: drawer,
-          resizeToAvoidBottomInset: resizeToAvoidBottomInset,
         ),
       );
 }

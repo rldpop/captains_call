@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controller.dart';
+import '../invite.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'how_to_play_screen.dart';
@@ -8,7 +9,8 @@ import 'profile_screen.dart';
 import 'settings_screen.dart';
 import 'tutorial_screen.dart';
 
-/// The home page's ☰ menu: the account, Profile, the theme, Settings, the tutorial, How to play, and sign in / out.
+/// The home page's ☰ menu: the account, Profile, the theme, Settings, the tutorial, How to play,
+/// Invite friends, and sign in / out.
 class AppMenu extends StatelessWidget {
   final ThemeController themeCtl;
   const AppMenu({super.key, required this.themeCtl});
@@ -100,6 +102,14 @@ class AppMenu extends StatelessWidget {
               leading: Icon(Icons.help_outline, color: p.text),
               title: Text('How to play', style: item),
               onTap: () => _open(context, const HowToPlayScreen()),
+            ),
+            Builder(
+              builder: (context) => ListTile(
+                leading: Icon(Icons.share_outlined, color: p.text),
+                title: Text('Invite friends', style: item),
+                subtitle: Text('Send a link to get the game', style: TextStyle(fontSize: 12, color: p.muted)),
+                onTap: () => shareText(context, inviteText),
+              ),
             ),
             const Spacer(),
             if (g.onlineAvailable) ...[

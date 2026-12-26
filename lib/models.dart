@@ -3,10 +3,8 @@
 double _d(dynamic v) => v is num ? v.toDouble() : 0.0;
 
 class PhaseStats {
-  final double runs, balls, strikeRate, dismissals, bowlBalls, economy, wickets, fours, sixes;
+  final double runs, balls, strikeRate, dismissals, bowlBalls, economy, wickets;
   const PhaseStats({
-    this.fours = 0,
-    this.sixes = 0,
     this.runs = 0,
     this.balls = 0,
     this.strikeRate = 0,
@@ -23,22 +21,17 @@ class PhaseStats {
         bowlBalls: _d(j['bowlBalls']),
         economy: _d(j['economy']),
         wickets: _d(j['wickets']),
-        fours: _d(j['fours']),
-        sixes: _d(j['sixes']),
       );
 }
 
 class Batting {
-  final double runs, balls, strikeRate, dismissals, average, fours, sixes, dotPct;
+  final double runs, balls, strikeRate, dismissals, average;
   const Batting({
     this.runs = 0,
     this.balls = 0,
     this.strikeRate = 0,
     this.dismissals = 0,
     this.average = 0,
-    this.fours = 0,
-    this.sixes = 0,
-    this.dotPct = 0,
   });
   factory Batting.fromJson(Map<String, dynamic>? j) => j == null
       ? const Batting()
@@ -48,9 +41,6 @@ class Batting {
           strikeRate: _d(j['strikeRate']),
           dismissals: _d(j['dismissals']),
           average: _d(j['average']),
-          fours: _d(j['fours']),
-          sixes: _d(j['sixes']),
-          dotPct: _d(j['dotPct']),
         );
 }
 
@@ -123,8 +113,6 @@ class Player {
   /// National team (international eras only; '' when unknown).
   final String country;
 
-  /// Optional head-shot URL ('' when none); cards fall back to an initials avatar.
-  final String photo;
   /// "Left Handed" and "Right-arm fast", say ('' when not known).
   final String battingStyle, bowlingStyle;
   final bool canBowl, keeper;
@@ -155,7 +143,6 @@ class Player {
     required this.name,
     required this.role,
     this.country = '',
-    this.photo = '',
     this.battingStyle = '',
     this.bowlingStyle = '',
     required this.canBowl,
@@ -224,7 +211,6 @@ class Player {
       name: j['name'] as String,
       role: (j['role'] as String?) ?? 'Batter',
       country: (j['country'] as String?) ?? '',
-      photo: (j['photo'] as String?) ?? '',
       battingStyle: (j['battingStyle'] as String?) ?? '',
       bowlingStyle: (j['bowlingStyle'] as String?) ?? '',
       canBowl: j['canBowl'] == true,
@@ -248,14 +234,6 @@ class Venue {
     final i = n.lastIndexOf(',');
     if (i > 0) n = n.substring(0, i).trim();
     return n;
-  }
-
-  String get city {
-    final n = name.replaceAll('Bharat Ratna Shri Atal Bihari Vajpayee Ekana Cricket Stadium', 'Ekana Stadium');
-    final i = n.lastIndexOf(',');
-    if (i > 0) return n.substring(i + 1).trim();
-    final m = RegExp(r'^(.*)\s\((.*)\)$').firstMatch(n);
-    return m != null ? m.group(2)! : '';
   }
 }
 

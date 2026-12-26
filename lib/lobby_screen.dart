@@ -6,6 +6,7 @@ import 'engine.dart' show teamBudget;
 import 'home_batter.dart';
 import 'home_captain.dart';
 import 'home_ground.dart';
+import 'loading_bars.dart';
 import 'settings.dart';
 import 'theme.dart';
 import 'tv_style.dart';
@@ -16,28 +17,46 @@ import 'screens/tutorial_screen.dart';
 import 'screens/vs_system_screen.dart';
 import 'widgets.dart';
 
-/// What a home card says: a line under its title, and a figure with its unit at the end.
-typedef _Say = ({String line, String figure, String unit});
+/// What a home card says: a line under its title, and a figure with its unit at the end. While the server's answer is on
+/// its way there are grey bars in their place; if it didn't come, a tap on the card asks again.
+class _Say {
+  final String line, figure, unit;
+  final bool loading;
+  final VoidCallback? retry;
+  const _Say(this.line, this.figure, [this.unit = '', this.retry]) : loading = false;
+  const _Say.loading()
+      : line = '',
+        figure = '',
+        unit = '',
+        loading = true,
+        retry = null;
+  const _Say.failed(VoidCallback retry) : this('Couldn’t load · tap to retry', '', '', retry);
+}
 
 _Say _onlineSay(GameController g) {
-  if (!g.onlineAvailable) return (line: 'Not available on this device', figure: '–', unit: '');
-  if (!g.clubReady) return (line: 'My Club · Transfer Market', figure: 'Sign in', unit: 'with Google');
+  if (!g.onlineAvailable) return const _Say('Not available on this device', '–');
+  if (!g.clubReady) return const _Say('My Club · Transfer Market', 'Sign in', 'with Google');
   final c = g.clubOrNull;
-  if (c == null) return (line: g.clubBusy ? 'Loading your club…' : 'My Club · Transfer Market', figure: '–', unit: '');
-  return (line: 'My Club · ${c.squad.length} players', figure: fmtMoney(g.wallet.balance), unit: 'club purse');
+  if (c == null) {
+    if (g.clubBusy) return const _Say.loading();
+    return g.clubError.isEmpty ? const _Say('My Club · Transfer Market', '–') : _Say.failed(g.loadClub);
+  }
+  return _Say('My Club · ${c.squad.length} players', fmtMoney(g.wallet.balance), 'club purse');
 }
 
 _Say _tourSay(GameController g) {
-  if (!g.onlineAvailable) return (line: 'Not available on this device', figure: '–', unit: '');
+  if (!g.onlineAvailable) return const _Say('Not available on this device', '–');
   final t = g.tournament;
-  if (!g.clubReady) return (line: '3 challenges a day', figure: '0/3', unit: 'won'); // signed out
+  if (!g.clubReady) return const _Say('3 challenges a day', '0/3', 'won'); // signed out
   if (t == null) {
-    return (line: g.tourBusy ? 'Loading today’s challenges…' : '3 challenges a day', figure: '–', unit: '');
+    // after a sign-in the club comes first, then the challenges
+    if (g.tourBusy || (g.clubBusy && g.clubOrNull == null && g.tourError.isEmpty)) return const _Say.loading();
+    return g.tourError.isEmpty ? const _Say('3 challenges a day', '–') : _Say.failed(g.loadTournament);
   }
   final line = t.champion
       ? 'Champion today!'
       : (t.out ? 'New challenges at midnight' : (t.next == null ? '3 challenges a day' : 'Next: ${t.next!.team}'));
-  return (line: line, figure: '${t.stage}/${t.challenges.length}', unit: 'won');
+  return _Say(line, '${t.stage}/${t.challenges.length}', 'won');
 }
 
 /// Home: Quick Play opens a sheet over this page, Daily Challenge and Play Online their own pages.
@@ -115,7 +134,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                         _HomePlate(
                           icon: Icons.sports_cricket,
                           title: 'Quick Play',
-                          say: (line: 'Pick an era · v the System', figure: '₹${fmtCr(teamBudget)} Cr', unit: 'purse'),
+                          say: _Say('Pick an era · v the System', '₹${fmtCr(teamBudget)} Cr', 'purse'),
                           look: look,
                           tile: look.quick,
                           onTap: () => showQuickPlay(context),
@@ -306,6 +325,8 @@ class _HomePlate extends StatelessWidget {
   Widget build(BuildContext context) {
     final ink = context.pal.text, screen = MediaQuery.sizeOf(context), wide = screen.width >= 400;
     const radius = BorderRadius.all(cardRadius);
+    final small = tvText(13, look.soft, w5, 1.2), unit = tvText(12.5, look.soft, w5, 1.2);
+    final figure = tvFigure(wide ? 24 : 22, ink, (wide ? 24 : 22) * .98);
     return Opacity(
       opacity: onTap == null ? .55 : 1,
       child: DecoratedBox(
@@ -319,7 +340,7 @@ class _HomePlate extends StatelessWidget {
               button: true,
               enabled: onTap != null,
               child: InkWell(
-                onTap: onTap,
+                onTap: onTap == null ? null : say.retry ?? onTap,
                 child: SizedBox(
                   // a little taller on a tall phone; on a short one the lawn needs the room
                   height: (screen.height * .108).clamp(78.0, 92.0) * largeText(context),
@@ -340,7 +361,12 @@ class _HomePlate extends StatelessWidget {
                           children: [
                             tvFit(tvLabel(title, tvTitle(wide ? 26 : 23.5, ink, 27))),
                             const SizedBox(height: 2),
-                            tvFit(Text(say.line, style: tvText(13, look.soft, w5, 1.2))),
+                            if (say.loading)
+                              SlowLoad(
+                                  builder: (_, slow) => tvFit(
+                                      slow ? Text(slowLoading, style: small) : LoadingBar(140, small, says: true)))
+                            else
+                              tvFit(Text(say.line, style: small)),
                           ],
                         ),
                       ),
@@ -352,10 +378,17 @@ class _HomePlate extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            tvFit(tvMoney(say.figure, ink, wide ? 24 : 22), Alignment.centerRight),
+                            if (say.loading) ...[
+                              LoadingBar(56, figure),
+                              const SizedBox(height: 3),
+                              LoadingBar(40, unit),
+                            ] else if (say.retry != null)
+                              Icon(Icons.refresh_rounded, size: 24, color: look.soft)
+                            else
+                              tvFit(tvMoney(say.figure, ink, wide ? 24 : 22), Alignment.centerRight),
                             if (say.unit.isNotEmpty) ...[
                               const SizedBox(height: 3),
-                              tvFit(Text(say.unit, style: tvText(12.5, look.soft, w5, 1.2)), Alignment.centerRight),
+                              tvFit(Text(say.unit, style: unit), Alignment.centerRight),
                             ],
                           ],
                         ),

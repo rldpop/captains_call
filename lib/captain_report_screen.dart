@@ -4,6 +4,7 @@ import 'captain_report.dart';
 import 'player_plate.dart' show tvCard;
 import 'result_widgets.dart';
 import 'setup_widgets.dart';
+import 'stat_table.dart' show ShortNames;
 import 'theme.dart';
 import 'tv_style.dart';
 import 'widgets.dart';
@@ -17,7 +18,7 @@ class CaptainReportCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal, n = report.all.length;
-    final top = report.headline;
+    final top = report.headline, names = ShortNames(report.names);
     return ResultList(
       "Captain's report",
       [
@@ -27,7 +28,7 @@ class CaptainReportCard extends StatelessWidget {
             child: Text('A steady match: no big calls, good or bad.', style: tvText(14.5, p.muted, w5, 1.35)),
           )
         else
-          for (final v in top) VerdictRow(v, showTag: false),
+          for (final v in top) VerdictRow(v, names: names, showTag: false),
         if (n > 0)
           InkWell(
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => CaptainReportScreen(report))),
@@ -78,12 +79,13 @@ Color gradeColor(Pal p, Grade g) => switch (g) {
       Grade.mistake => p.red,
     };
 
-/// One right or wrong call: an icon in its colour, the word for how big it was ([Grade]), then the call. The full report
-/// ([showTag]) adds the overs it covers.
+/// One right or wrong call: an icon in its colour, the word for how big it was ([Grade]), then the call, with the
+/// players' names in bold (picked 2026-12-26). The full report ([showTag]) adds the overs it covers.
 class VerdictRow extends StatelessWidget {
   final Verdict v;
+  final ShortNames names;
   final bool showTag;
-  const VerdictRow(this.v, {super.key, this.showTag = true});
+  const VerdictRow(this.v, {super.key, required this.names, this.showTag = true});
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -99,6 +101,7 @@ class VerdictRow extends StatelessWidget {
           color: gradeColor(context.pal, v.grade),
           title: v.grade.label,
           text: v.text,
+          names: names,
           note: showTag ? v.tag : '',
         ),
       );
@@ -114,6 +117,7 @@ class CaptainReportScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
+    final names = ShortNames(report.names);
     final good = report.all.where((v) => v.good).length, bad = report.all.length - good;
     const gap = SizedBox(height: 10);
     return GroundScaffold(
@@ -162,7 +166,7 @@ class CaptainReportScreen extends StatelessWidget {
                             ...report.ofCat(c).where((v) => v.good),
                             ...report.ofCat(c).where((v) => !v.good),
                           ])
-                            VerdictRow(v),
+                            VerdictRow(v, names: names),
                         ]),
                         gap,
                       ],

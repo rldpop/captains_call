@@ -102,8 +102,7 @@ void main() {
           bowlPlan: 'attacking',
           phase: 'powerplay',
           runsBefore: 0,
-          wkBefore: 0,
-          overIdx: 0);
+          wkBefore: 0);
       return [
         for (final r in runs)
           () {

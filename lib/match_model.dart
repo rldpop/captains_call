@@ -84,7 +84,7 @@ class OverCtx {
 
   /// Who goes for it, with the plan 'go': the other batter plays Balanced ([planFor]). The last one of the over.
   String? goer;
-  final int runsBefore, wkBefore, overIdx;
+  final int runsBefore, wkBefore;
   final List<BallEvent> events = [];
   int legalThis = 0, attempts = 0;
   OverCtx({
@@ -94,7 +94,6 @@ class OverCtx {
     required this.phase,
     required this.runsBefore,
     required this.wkBefore,
-    required this.overIdx,
     this.goer,
   })  : batPlans = [batPlan],
         bowlPlans = [bowlPlan];
@@ -111,8 +110,8 @@ class OverCtx {
 
 class LastWicket {
   final int inn, runs, balls;
-  final String batter, how, score;
-  const LastWicket(this.inn, this.batter, this.how, this.runs, this.balls, this.score);
+  final String batter, how;
+  const LastWicket(this.inn, this.batter, this.how, this.runs, this.balls);
 }
 
 class MatchState {
@@ -122,7 +121,6 @@ class MatchState {
   final List<String> teams;
   final List<List<String>> xi;
   final int maxOvers;
-  final String pitch;
   final int firstBat;
   int innings = 1;
   late Innings inn;
@@ -141,7 +139,6 @@ class MatchState {
     required this.teams,
     required this.xi,
     required this.maxOvers,
-    required this.pitch,
     required this.firstBat,
   }) {
     inn = Innings(xi[firstBat], xi[1 - firstBat], 1, null);
